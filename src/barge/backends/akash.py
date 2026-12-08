@@ -5,6 +5,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -222,6 +223,7 @@ deployment:
             )["data"]
             dseq = str(dep["dseq"])
             created = time.time()
+            print(f"deployment {dseq} created", file=sys.stderr, flush=True)
             chosen = None
             try:
                 all_offers = self.bids(dseq)
@@ -256,8 +258,17 @@ deployment:
                         },
                     )
                 except AkashError as exc:
-                    print(f"lease call said: {exc} (checking whether it exists)", flush=True)
+                    print(
+                        f"lease call said: {exc} (checking whether it exists)",
+                        file=sys.stderr,
+                        flush=True,
+                    )
 
+                print(
+                    f"leased {chosen.provider} {chosen.gpu_model} at ${chosen.usd_hr:.2f}/h",
+                    file=sys.stderr,
+                    flush=True,
+                )
                 uri = None
                 t0 = time.time()
                 while time.time() - t0 < 600:
@@ -277,8 +288,10 @@ deployment:
                         if not uri.startswith("http")
                         else uri.replace("http://", "https://")
                     )
-                    health = self._wait_health(url, token, timeout * 60)
+                    print(f"ingress {url}", file=sys.stderr, flush=True)
+                    health = self._wait_health(url, token, timeout * 60, chosen.usd_hr)
                     if health:
+                        print("container ready", file=sys.stderr, flush=True)
                         return Handle(
                             name=spec.name,
                             backend=self.name,
@@ -296,7 +309,7 @@ deployment:
                         )
 
                 last_error = f"provider {chosen.provider} did not bring the box up"
-                print(f"{last_error}, closing {dseq}", flush=True)
+                print(f"{last_error}, closing {dseq}", file=sys.stderr, flush=True)
             except NoBid:
                 self._close_verified(dseq)
                 raise
@@ -309,10 +322,12 @@ deployment:
 
         raise StartFailed(f"gave up after {attempts} attempts: {last_error}")
 
-    def _wait_health(self, url: str, token: str, timeout_s: float) -> dict[str, Any] | None:
+    def _wait_health(
+        self, url: str, token: str, timeout_s: float, usd_hr: float
+    ) -> dict[str, Any] | None:
         t0 = time.time()
-        last: str | int | None = None
         seen: str | int = 0
+        next_report = 0.0
         while time.time() - t0 < timeout_s:
             try:
                 resp = requests.get(
@@ -325,11 +340,24 @@ deployment:
                 seen = resp.status_code
             except requests.RequestException as exc:
                 seen = type(exc).__name__
-            if seen != last:
-                print(f"  {round(time.time() - t0)}s: ingress says {seen}", flush=True)
-                last = seen
+            elapsed = time.time() - t0
+            if elapsed >= next_report:
+                spent = usd_hr * elapsed / 3600
+                print(
+                    f"  {round(elapsed)}s: ingress says {seen}, ~${spent:.4f} spent",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                next_report = elapsed + 15
             time.sleep(10)
         return None
+
+    def balance(self) -> float | None:
+        try:
+            data = self.api("GET", "/balances")["data"]
+            return float(data["total"]) / 1e6
+        except Exception:
+            return None
 
     def status(self, h: Handle) -> BoxStatus:
         dep = self.api("GET", f"/deployments/{h.dseq}")["data"]
@@ -375,7 +403,7 @@ deployment:
         self,
         installation_id: str,
         owned_run_ids: set[str],
-        intents: dict[str, dict[str, Any]],
+        orphans: set[str],
     ) -> dict[str, list[str]]:
         out: dict[str, list[str]] = {"closed": [], "foreign": []}
         for handle in self.list_active():
@@ -393,11 +421,8 @@ deployment:
                 continue
             if tag in owned_run_ids:
                 continue
-            intent = intents.get(tag)
-            if intent is None:
-                out["foreign"].append(f"{handle.dseq}:{tag} (own install, no intent)")
-                continue
-            if time.time() < float(intent.get("deadline") or 0):
+            if tag not in orphans:
+                out["foreign"].append(f"{handle.dseq}:{tag} (own install, not orphan)")
                 continue
             self._close_verified(handle.dseq)
             out["closed"].append(handle.dseq)

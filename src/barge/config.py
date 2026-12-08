@@ -24,6 +24,7 @@ class Config:
     usd_per_act: float = 1.0
     deny_providers: list[str] = field(default_factory=list)
     require_pilot: bool = False
+    orphan_grace_s: float = 600.0
     state_dir: Path = DEFAULT_STATE
     installation_id: str = ""
 
@@ -36,6 +37,10 @@ class Config:
         return self.state_dir / "intents"
 
     @property
+    def locks_dir(self) -> Path:
+        return self.state_dir / "locks"
+
+    @property
     def installation_path(self) -> Path:
         return self.state_dir / "installation.json"
 
@@ -46,6 +51,7 @@ class Config:
     def ensure(self) -> None:
         self.boxes_dir.mkdir(parents=True, exist_ok=True)
         self.intents_dir.mkdir(parents=True, exist_ok=True)
+        self.locks_dir.mkdir(parents=True, exist_ok=True)
         self.installation_id = self._ensure_installation()
 
     def _ensure_installation(self) -> str:
@@ -78,6 +84,15 @@ def _num(name: str, default):
         return default
 
 
+def _keyring_key() -> str:
+    try:
+        import keyring
+
+        return keyring.get_password("barge", "akash") or ""
+    except Exception:
+        return ""
+
+
 def load_config(path: Path | None = None) -> Config:
     path = path or DEFAULT_CONFIG
     data: dict = {}
@@ -90,7 +105,9 @@ def load_config(path: Path | None = None) -> Config:
     ).expanduser()
 
     cfg = Config(
-        api_key=os.environ.get("AKASH_API_KEY", "") or str(data.get("api_key", "")),
+        api_key=os.environ.get("AKASH_API_KEY", "")
+        or str(data.get("api_key", ""))
+        or _keyring_key(),
         budget_usd_per_day=_num("BARGE_BUDGET_USD_PER_DAY", data.get("budget_usd_per_day")),
         start_timeout_min=_num("BARGE_START_TIMEOUT_MIN", data.get("start_timeout_min", 10)),
         gpu_start_timeout_min=_num(
@@ -105,6 +122,7 @@ def load_config(path: Path | None = None) -> Config:
         usd_per_act=_num("AKASH_USD_PER_ACT", data.get("usd_per_act", 1.0)),
         deny_providers=[x.strip() for x in str(data.get("deny", "")).split(",") if x.strip()],
         require_pilot=bool(data.get("require_pilot", False)),
+        orphan_grace_s=_num("BARGE_ORPHAN_GRACE_S", data.get("orphan_grace_s", 600)),
         state_dir=state,
     )
     cfg.ensure()

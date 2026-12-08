@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Any
 
 from ..backends.base import BoxSpec, BoxStatus, Handle, Offer, OwnedDeployment
 from ..errors import CloseFailed, Crash
@@ -111,10 +110,9 @@ class SimBackend:
         self,
         installation_id: str,
         owned_run_ids: set[str],
-        intents: dict[str, dict[str, Any]],
+        orphans: set[str],
     ) -> dict[str, list[str]]:
         out: dict[str, list[str]] = {"closed": [], "foreign": []}
-        now = time.time()
         for dep in self.deployments.values():
             if dep.state != "active" or not dep.run_id:
                 continue
@@ -123,11 +121,8 @@ class SimBackend:
                 continue
             if dep.run_id in owned_run_ids:
                 continue
-            intent = intents.get(dep.run_id)
-            if intent is None:
-                out["foreign"].append(f"{dep.dseq}:{dep.run_id} (own install, no intent)")
-                continue
-            if now < float(intent.get("deadline") or 0):
+            if dep.run_id not in orphans:
+                out["foreign"].append(f"{dep.dseq}:{dep.run_id} (own install, not orphan)")
                 continue
             dep.state = "closed"
             out["closed"].append(dep.dseq)

@@ -10,7 +10,7 @@ from typing import Any
 from ..backends.base import DEFAULT_GPU_MODELS, BoxSpec, BoxStatus, Handle, OwnedDeployment
 from ..box.client import BoxClient
 from ..config import Config, load_config
-from ..errors import CloseFailed, JobLost, Unreachable
+from ..errors import BargeError, CloseFailed, Crash, JobLost, Unreachable
 from . import ledger as ledger_mod
 from .decisions import JobOutcome, OutcomeKind, job_outcome
 from .state import State
@@ -51,6 +51,9 @@ class Box:
         self._t0 = 0.0
         self.restarts = 0
         self.last_cost = 0.0
+        self.outputs: list[str] = []
+        self.receipt: dict[str, Any] = {}
+        self._lock_fd: int | None = None
 
         if spec is None:
             models = spec_models(gpu)
@@ -106,15 +109,29 @@ class Box:
                 "name": self.name,
                 "created": self._t0,
                 "deadline": self._t0 + self.spec.hours * 3600,
+                "phase": "creating",
+                "pid": os.getpid(),
+                "proc_start": self.state.proc_start(os.getpid()),
                 "spec": self.spec.to_dict(),
             },
         )
+        self._lock_fd = self.state.acquire_lock(run_id)
+        if self._lock_fd is None:
+            raise BargeError("another barge process holds this run")
         try:
             self.reconcile()
             handle = self.backend.create(self.spec)
+        except Crash:
+            self.state.release_lock(self._lock_fd)
+            self._lock_fd = None
+            raise
         except CloseFailed:
+            self.state.release_lock(self._lock_fd)
+            self._lock_fd = None
             raise
         except Exception as exc:
+            self.state.release_lock(self._lock_fd)
+            self._lock_fd = None
             self.state.close_intent(run_id, type(exc).__name__)
             ledger_mod.append(
                 self.cfg.ledger_path,
@@ -168,8 +185,12 @@ class Box:
 
     def close(self, exit_code: int | None = None, note: str = "") -> None:
         if self._closed or not self.handle:
+            self.state.release_lock(self._lock_fd)
+            self._lock_fd = None
             self._closed = True
             return
+        self.state.release_lock(self._lock_fd)
+        self._lock_fd = None
         status = None
         try:
             status = self.backend.status(self.handle)
@@ -219,6 +240,24 @@ class Box:
         )
         if self.handle.run_id:
             self.state.close_intent(self.handle.run_id, "closed")
+        active = None
+        try:
+            active = len(self.backend.list_active())
+        except Exception:
+            pass
+        ours_open = sum(1 for data in self.state.all() if not data.get("closed"))
+        self.receipt = {
+            "box": self.name,
+            "gpu": self.handle.gpu,
+            "provider": self.handle.provider,
+            "usd_hr": self.handle.usd_hr,
+            "wall_s": round(closed - self.handle.created, 1),
+            "cost_usd": est,
+            "restarts": self.restarts,
+            "outputs": list(self.outputs),
+            "account_active": active,
+            "ours_open": ours_open,
+        }
 
     def reconcile(self) -> dict[str, list[str]]:
         owned = {
@@ -231,7 +270,23 @@ class Box:
             for data in self.state.intents()
             if not data.get("closed") and data.get("run_id")
         }
-        return self.backend.reconcile(self.cfg.installation_id, owned, intents)
+        now = time.time()
+        orphans: set[str] = set()
+        for run_id, intent in intents.items():
+            if run_id in owned or self.state.lock_held(run_id):
+                continue
+            if now < float(intent.get("created") or 0) + self.cfg.orphan_grace_s:
+                continue
+            name = str(intent.get("name") or "")
+            if (
+                intent.get("phase") == "open"
+                and name
+                and self.state.exists(name)
+                and not self.state.load(name).get("closed")
+            ):
+                continue
+            orphans.add(run_id)
+        return self.backend.reconcile(self.cfg.installation_id, owned, orphans)
 
     def down(self, exit_code: int | None = None) -> None:
         self.close(exit_code=exit_code, note="down")
@@ -390,6 +445,7 @@ class Job:
             remote, _, local = spec.partition(":")
             try:
                 n = self.box.get(remote, local or None)
+                self.box.outputs.append(local or remote)
                 print(f"got {local or remote} {n} bytes, checksum ok", file=sys.stderr)
             except BaseException as exc:
                 print(f"could not get {remote}: {exc}", file=sys.stderr)

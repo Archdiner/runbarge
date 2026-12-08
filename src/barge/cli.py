@@ -7,9 +7,10 @@ import shlex
 import signal
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
-from . import __version__
+from . import __version__, onboarding
 from .backends.akash import AkashBackend
 from .backends.base import DEFAULT_GPU_MODELS, BoxSpec
 from .config import Config, load_config
@@ -21,6 +22,7 @@ from .errors import (
     BargeError,
     BoxError,
     BudgetError,
+    CloseFailed,
     JobLost,
     NoBid,
     StartFailed,
@@ -30,6 +32,22 @@ from .errors import (
 
 def _json_out(obj: Any) -> None:
     print(json.dumps(obj, indent=1, sort_keys=True))
+
+
+def _receipt(box: Box) -> None:
+    r = box.receipt
+    if not r:
+        return
+    print("receipt")
+    print(f"gpu       {r['gpu']}")
+    print(f"provider  {r['provider']}")
+    print(f"wall      {r['wall_s']}s")
+    print(f"cost      ${r['cost_usd']:.4f} at ${r['usd_hr']:.3f}/h")
+    print(f"outputs   {len(r['outputs'])}")
+    for path in r["outputs"]:
+        print(f"          {path}")
+    account = "unknown" if r["account_active"] is None else r["account_active"]
+    print(f"account   {account} active, {r['ours_open']} ours")
 
 
 def _add_box_args(p: argparse.ArgumentParser, require_cap: bool = False) -> None:
@@ -207,6 +225,19 @@ def build_parser() -> argparse.ArgumentParser:
         x = sub.add_parser(name)
         x.add_argument("name")
 
+    sub.add_parser("login", help="store an Akash Console API key in the OS keychain")
+    sub.add_parser("doctor", help="check version, key, balance, network and open boxes")
+    sk = sub.add_parser("skill", help="install agent instructions")
+    sk_sub = sk.add_subparsers(dest="skill_cmd", required=True)
+    si = sk_sub.add_parser("install")
+    si.add_argument("--path", default=".", help="project root")
+    si.add_argument("--force", action="store_true")
+    sub.add_parser("demo", help="one-minute end-to-end run")
+    sub.add_parser("update", help="upgrade the runbarge package")
+    un = sub.add_parser("uninstall", help="remove the keychain entry and local state")
+    un.add_argument("--yes", action="store_true")
+    un.add_argument("--purge", action="store_true", help="also delete local state")
+
     sub.add_parser("ls", help="active deployments on the account")
     g = sub.add_parser("gc", help="close tracked boxes past their deadline")
     g.add_argument("--yes", action="store_true")
@@ -217,8 +248,43 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _explain(exc: BaseException) -> str:
+    if isinstance(exc, AkashError):
+        if exc.status in (401, 403):
+            return "the Akash key was rejected. Run `barge login` with a new Console API key"
+        if exc.status == 402:
+            return (
+                "Akash says insufficient funds. Top up at https://console.akash.network, then retry"
+            )
+        if exc.status == 0:
+            return "cannot reach https://console-api.akash.network on 443. Check the network"
+        return f"Akash returned {exc.status}: {exc.message}"
+    if isinstance(exc, CloseFailed):
+        return (
+            "close was not confirmed. Run `barge ls`, then `barge gc --yes`; "
+            "do not assume it closed"
+        )
+    if isinstance(exc, StartFailed):
+        return f"{exc}. Run `barge quote` to see bids, or retry with a larger --start-timeout"
+    if isinstance(exc, BudgetError):
+        return f"{exc}. Raise --budget or lower --hours"
+    if isinstance(exc, NoBid):
+        return str(exc)
+    if isinstance(exc, BoxError) and exc.status in (401, 403):
+        return (
+            "the box token was rejected. Run `barge ls`, then `barge down NAME` or `barge gc --yes`"
+        )
+    if isinstance(exc, KeyError):
+        return f"{exc}. Run `barge ls` to see box names"
+    return str(exc)
+
+
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    raw = list(sys.argv[1:] if argv is None else argv)
+    wants_json = "--json" in raw
+    raw = [item for item in raw if item != "--json"]
+    args = build_parser().parse_args(raw)
+    args.json = bool(getattr(args, "json", False) or wants_json)
     cfg = load_config()
 
     def _term(signum, frame):
@@ -262,9 +328,23 @@ def main(argv: list[str] | None = None) -> int:
             box = Box(name=args.name, cfg=cfg, **_box_kwargs(spec))
             box.open()
             assert box.handle is not None
+            if args.json:
+                _json_out(
+                    {
+                        "id": box.name,
+                        "dseq": box.handle.dseq,
+                        "provider": box.handle.provider,
+                        "url": box.handle.url,
+                        "gpu": box.handle.gpu,
+                        "usd_hr": box.handle.usd_hr,
+                        "hours": box.handle.hours,
+                    }
+                )
+                return 0
             print(f"id       {box.name}")
             print(f"dseq     {box.handle.dseq}")
             print(f"provider {box.handle.provider}")
+            print(f"gpu      {box.handle.gpu}")
             print(f"url      {box.handle.url}")
             print(f"price    ${box.handle.usd_hr:.3f}/h   limit {box.handle.hours:g}h")
             return 0
@@ -290,6 +370,10 @@ def main(argv: list[str] | None = None) -> int:
                     every=args.every,
                     unreachable_min=args.unreachable_min,
                 )
+                if args.json:
+                    _json_out({"exit": rc, "receipt": box.receipt})
+                else:
+                    _receipt(box)
             return rc
 
         if args.cmd in (
@@ -309,20 +393,36 @@ def main(argv: list[str] | None = None) -> int:
             box = Box.attach(args.name, cfg=cfg)
             if args.cmd == "exec":
                 job = box.run(args.job, args.command, resume=args.resume)
-                print(f"job {job.name} on {box.name}")
+                if args.json:
+                    _json_out({"job": job.name, "box": box.name})
+                else:
+                    print(f"job {job.name} on {box.name}")
             elif args.cmd == "put":
                 n = box.put(args.local, args.remote)
-                print(f"put {args.remote or args.local} {n} bytes, checksum ok")
+                if args.json:
+                    _json_out({"path": args.remote or args.local, "bytes": n})
+                else:
+                    print(f"put {args.remote or args.local} {n} bytes, checksum ok")
             elif args.cmd == "get":
                 n = box.get(args.remote, args.local)
-                print(f"got {args.local or args.remote} {n} bytes, checksum ok")
+                if args.json:
+                    _json_out({"path": args.local or args.remote, "bytes": n})
+                else:
+                    print(f"got {args.local or args.remote} {n} bytes, checksum ok")
             elif args.cmd == "sh":
                 out = box.sh(args.command, timeout=args.timeout)
-                sys.stdout.write(out.get("out", ""))
-                sys.stderr.write(out.get("err", "") or (out.get("error", "") + "\n"))
+                if args.json:
+                    _json_out(out)
+                else:
+                    sys.stdout.write(out.get("out", ""))
+                    sys.stderr.write(out.get("err", "") or (out.get("error", "") + "\n"))
                 return int(out.get("code", 1))
             elif args.cmd == "logs":
-                print(box.job(args.job, tail=args.tail).get("log", ""))
+                text = box.job(args.job, tail=args.tail).get("log", "")
+                if args.json:
+                    _json_out({"log": text})
+                else:
+                    print(text)
             elif args.cmd == "job":
                 info = box.job(args.job, tail=args.tail)
                 log = info.pop("log", "")
@@ -334,12 +434,18 @@ def main(argv: list[str] | None = None) -> int:
                 print(box.kill(args.job))
             elif args.cmd == "wait":
                 job = Job(box, args.job)
-                return job.wait(
+                rc = job.wait(
                     get=args.get,
                     down=args.down,
                     every=args.every,
                     unreachable_min=args.unreachable_min,
                 )
+                if args.down:
+                    if args.json:
+                        _json_out({"exit": rc, "receipt": box.receipt})
+                    else:
+                        _receipt(box)
+                return rc
             elif args.cmd == "cost":
                 _json_out(box.cost())
             elif args.cmd == "status":
@@ -359,8 +465,84 @@ def main(argv: list[str] | None = None) -> int:
                 )
             elif args.cmd == "down":
                 box.down()
-                print(f"closed {args.name}")
-                _print_active(cfg)
+                if args.json:
+                    _json_out(box.receipt)
+                else:
+                    _receipt(box)
+                    _print_active(cfg)
+            return 0
+
+        if args.cmd == "login":
+            result = onboarding.login(cfg)
+            if args.json:
+                _json_out(result)
+            else:
+                print(
+                    f"key {result.get('key', 'from AKASH_API_KEY')} "
+                    f"valid, balance ${result['balance_usd'] or 0:.2f}"
+                )
+                print("stored in the OS keychain" if result["stored"] else "using AKASH_API_KEY")
+            return 0
+
+        if args.cmd == "doctor":
+            result = onboarding.doctor(cfg)
+            if args.json:
+                _json_out(result)
+                return 0 if result["key_valid"] and not result["next"] else 1
+            print(f"barge {result['version']}")
+            print(f"key        {result['key_source']}  {'ok' if result['key_valid'] else 'not ok'}")
+            if result["balance_usd"] is not None:
+                print(f"balance    ${result['balance_usd']:.2f}")
+            print(f"network    {'ok' if result['network'] else 'not ok'}")
+            print(f"active     {result['active']} on the account, {result['ours']} tracked")
+            if result["next"]:
+                print("next:")
+                for step in result["next"]:
+                    print(f"  {step}")
+            else:
+                print("next: run `barge demo`")
+            return 0 if result["key_valid"] and not result["next"] else 1
+
+        if args.cmd == "skill":
+            written = onboarding.skill_install(Path(args.path), args.force)
+            if args.json:
+                _json_out(written)
+            else:
+                for key, value in written.items():
+                    print(f"{key}: {value}")
+            return 0
+
+        if args.cmd == "demo":
+            result = onboarding.demo(cfg)
+            if args.json:
+                _json_out(result)
+            else:
+                kind = "trial GPU" if result["trial_gpu"] else "CPU"
+                print(f"{kind}  {result['gpu']}  {result['provider']}")
+                print(f"exit   {result['exit']}")
+                print(f"cost   ${result['cost_usd']:.4f}")
+                print(f"output {result['output'].strip()}")
+            return 0 if result["exit"] == 0 else 4
+
+        if args.cmd == "update":
+            rc = onboarding.update(quiet=args.json)
+            if args.json:
+                _json_out({"exit": rc})
+            return rc
+
+        if args.cmd == "uninstall":
+            if not args.yes:
+                extra = " and local state" if args.purge else ""
+                print("this removes the keychain entry" + extra)
+                print("rerun with --yes")
+                return 0
+            result = onboarding.uninstall(cfg, args.purge)
+            if args.json:
+                _json_out(result)
+            else:
+                print(f"keyring removed: {result['keyring_removed']}")
+                print(f"state removed:   {result['state_removed']}")
+                print("package left installed; remove it with `pip uninstall runbarge`")
             return 0
 
         if args.cmd == "ls":
@@ -391,18 +573,42 @@ def main(argv: list[str] | None = None) -> int:
                 and now > float(d.get("created", 0)) + float(d.get("hours", 0)) * 3600 + 120
             ]
             if not victims:
-                print("nothing past its deadline")
+                if args.json:
+                    _json_out(
+                        {"closed": result["closed"], "foreign": result["foreign"], "victims": []}
+                    )
+                else:
+                    print("nothing past its deadline")
                 return 0
             if not args.yes:
-                print("would close (rerun with --yes):")
-                for d in victims:
-                    print(f"  {d.get('name')} dseq={d.get('dseq')} provider={d.get('provider')}")
+                plan = [d.get("name") for d in victims]
+                if args.json:
+                    _json_out(
+                        {
+                            "closed": result["closed"],
+                            "foreign": result["foreign"],
+                            "would_close": plan,
+                        }
+                    )
+                else:
+                    print("would close (rerun with --yes):")
+                    for d in victims:
+                        print(
+                            f"  {d.get('name')} dseq={d.get('dseq')} provider={d.get('provider')}"
+                        )
                 return 0
+            closed = []
             for data in victims:
                 box = Box.attach(data["name"], cfg=cfg)
                 box.close(note="gc: past deadline")
+                closed.append(data["name"])
                 print(f"closed {data['name']} dseq={data.get('dseq')}")
-            _print_active(cfg)
+            if args.json:
+                _json_out(
+                    {"closed": result["closed"], "foreign": result["foreign"], "closed_now": closed}
+                )
+            else:
+                _print_active(cfg)
             return 0
 
         if args.cmd == "ledger":
@@ -445,19 +651,19 @@ def main(argv: list[str] | None = None) -> int:
             return serve(cfg)
 
     except (NoBid, StartFailed, BudgetError, Unreachable) as exc:
-        print(f"barge: {exc}", file=sys.stderr)
+        print(f"barge: {_explain(exc)}", file=sys.stderr)
         return 4
     except JobLost as exc:
-        print(f"barge: {exc}", file=sys.stderr)
+        print(f"barge: {_explain(exc)}", file=sys.stderr)
         return 3
     except (AkashError, BoxError, BargeError) as exc:
-        print(f"barge: {exc}", file=sys.stderr)
+        print(f"barge: {_explain(exc)}", file=sys.stderr)
         return 2
     except KeyError as exc:
-        print(f"barge: {exc}", file=sys.stderr)
+        print(f"barge: {_explain(exc)}", file=sys.stderr)
         return 2
     except ValueError as exc:
-        print(f"barge: {exc}", file=sys.stderr)
+        print(f"barge: {_explain(exc)}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         return 130

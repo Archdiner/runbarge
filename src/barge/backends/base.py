@@ -135,5 +135,5 @@ class Backend(Protocol):
         self,
         installation_id: str,
         owned_run_ids: set[str],
-        intents: dict[str, dict],
+        orphans: set[str],
     ) -> dict[str, list[str]]: ...
