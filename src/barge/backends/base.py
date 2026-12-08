@@ -131,4 +131,9 @@ class Backend(Protocol):
 
     def list_active(self) -> list[Handle]: ...
 
-    def reconcile(self, owned_run_ids: set[str], intents: set[str]) -> list[str]: ...
+    def reconcile(
+        self,
+        installation_id: str,
+        owned_run_ids: set[str],
+        intents: dict[str, dict],
+    ) -> dict[str, list[str]]: ...

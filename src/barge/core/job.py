@@ -97,7 +97,7 @@ class Box:
                 return self
 
         self._t0 = time.time()
-        run_id = secrets.token_hex(8)
+        run_id = f"{self.cfg.installation_id}:{secrets.token_hex(8)}"
         self.spec.run_id = run_id
         self.state.write_intent(
             run_id,
@@ -220,18 +220,18 @@ class Box:
         if self.handle.run_id:
             self.state.close_intent(self.handle.run_id, "closed")
 
-    def reconcile(self) -> list[str]:
+    def reconcile(self) -> dict[str, list[str]]:
         owned = {
             str(data.get("run_id"))
             for data in self.state.all()
             if not data.get("closed") and data.get("run_id")
         }
         intents = {
-            str(data.get("run_id"))
+            str(data.get("run_id")): data
             for data in self.state.intents()
             if not data.get("closed") and data.get("run_id")
         }
-        return self.backend.reconcile(owned, intents)
+        return self.backend.reconcile(self.cfg.installation_id, owned, intents)
 
     def down(self, exit_code: int | None = None) -> None:
         self.close(exit_code=exit_code, note="down")

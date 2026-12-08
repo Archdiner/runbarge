@@ -5,9 +5,13 @@ Cheap, restart-tolerant GPU boxes on Akash, controlled over HTTPS on 443.
 ```
 barge up exp1 --gpu a100,h100 --hours 3 --max-usd-hr 1.0 --persist 50Gi
 barge put exp1 data.tgz
-barge run exp1 train --resume "python train.py --epochs 40"
+barge exec exp1 train --resume "python train.py --epochs 40"
 barge wait exp1 train --get out/:/tmp/out --down
 ```
+
+`up` and `run` rent a box, and both require `--max-usd-hr`. `exec`, `put`,
+`get`, `sh`, `logs`, `job`, `jobs`, `kill`, `wait`, `cost`, `status` and `down`
+attach to an existing box and never spend.
 
 The command is `barge`. The PyPI distribution is `runbarge`, because `barge`
 is taken there. `docs/SPEC.md` is the original spec and predates the name.
@@ -18,7 +22,8 @@ is taken there. `docs/SPEC.md` is the original spec and predates the name.
 |---|---|
 | CPU box: probe, up, put/get with sha256, job, wait with download, down, ls | passed 2026-12-08, ~$0.0002 |
 | A100-SXM4-40GB: `torch.cuda` true, `nvidia-smi` clean | passed 2026-12-08, $0.0209 |
-| Fake backend: 0 B to 3.5 MB, checksums, jobs, kill, lost job, restart, resume | 42 tests |
+| Fake backend and job outcomes: files, restarts, lost, non-zero, 503 retries | 48 tests (1 live skipped) |
+| TLC model: G1 liveness with fairness only on the runtime limit | 57 states, no error |
 | Ownership simulator: crash after create, close failure, foreign deployments | 2,000 seeds in `scripts/simulate.py` |
 
 The guarantees are G1 to G7; see `docs/GUARANTEES.md` for the code and test
@@ -58,7 +63,7 @@ MCP need a mnemonic and cannot spend that balance.
 barge quote --gpu a100,h100 --hours 3 --max-usd-hr 1.0
 
 # Print the SDL without deploying.
-barge up exp1 --gpu a100 --persist 50Gi --dry-run
+barge up exp1 --gpu a100 --persist 50Gi --max-usd-hr 1.0 --dry-run
 
 # Rent, then drive it.
 barge up exp1 --gpu a100,h100 --hours 3 --max-usd-hr 1.0 --persist 50Gi \
@@ -66,7 +71,7 @@ barge up exp1 --gpu a100,h100 --hours 3 --max-usd-hr 1.0 --persist 50Gi \
 barge put exp1 data.tgz
 barge put exp1 train.py
 barge sh  exp1 'tar xzf data.tgz && nvidia-smi'
-barge run exp1 train --resume 'python train.py --epochs 40'
+barge exec exp1 train --resume 'python train.py --epochs 40'
 barge job exp1 train
 barge logs exp1 train --tail 6000
 barge cost exp1
@@ -149,8 +154,12 @@ you / agent ── HTTPS 443 ──► provider ingress ──► box agent :800
 - **Readiness is `/health`, not provider status.** A 503 or 404 while the image
   pulls is "not yet", until the start deadline (10 min CPU, 20 min GPU).
 - **Write-ahead before rent.** `intents/RUN_ID.json` is written before
-  `POST /deployments`, and the SDL carries `BARGE_RUN_ID`. A crash between the
-  two leaves a tagged deployment that the next `up`, `run` or `gc` closes.
+  `POST /deployments`, and the SDL carries `BARGE_RUN_ID=<installation>:<run>`.
+  A crash between the two leaves a tagged deployment that the next `up`, `run`
+  or `gc` closes once the intent deadline passes.
+- **Installation-scoped cleanup.** Each install has its own ID. Cleanup only
+  closes its own tags after the deadline and only reports other installations'
+  boxes. Two machines can share one Akash account safely.
 - **Close is verified.** `DELETE` is followed by a read until the deployment
   says `closed`; a failed close is an error, not a success.
 - **Owned only.** `Backend.close` accepts an `OwnedDeployment`, which is built
@@ -175,7 +184,7 @@ you / agent ── HTTPS 443 ──► provider ingress ──► box agent :800
 | Control | Behaviour |
 |---|---|
 | `--hours` | Hard limit; becomes `runtimeLimitHours` |
-| `--max-usd-hr` | Bids above it are never taken; the SDL price ceiling enforces it |
+| `--max-usd-hr` | Required on `up` and `run`; bids above it are never taken; the SDL ceiling enforces it |
 | `--max-uact` | Optional explicit SDL ceiling; otherwise derived from `--max-usd-hr` |
 | `--budget` | Total USD cap for this box; refuses if `max_usd_hr × hours` exceeds it |
 | `budget_usd_per_day` | Optional in `~/.config/barge/config.toml`; `up` refuses over the worst case |
@@ -238,9 +247,11 @@ PYTHONPATH=src python3 scripts/simulate.py --seeds 2000
 
 ## Not built yet
 
-- TLA+ model exists in `spec/Barge.tla`; TLC is not in CI.
-- 100,000-seed nightly, mutation testing and OpenAPI contract tests are
-  configured but not running on a schedule.
+- TLC runs in CI; the local run is 57 distinct states with no error.
+- 100,000-seed nightly, mutation testing and the live canary are wired in
+  `.github/workflows/ci.yml` but not observed running here.
+- OpenAPI drift is a script (`scripts/openapi_check.py`), not a scheduled job
+  yet.
 - `barge replay` and trace capture are not implemented.
 - M3: log follow by byte offset across calls, output validation hook, more
   image presets, warm-image provider hints.

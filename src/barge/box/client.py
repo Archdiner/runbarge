@@ -5,6 +5,7 @@ import os
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any, cast
 
 import requests
 
@@ -20,7 +21,7 @@ class BoxClient:
         self.headers = {"X-Box-Token": token}
         self.timeout = timeout
 
-    def req(self, method: str, path: str, tries: int = 5, **kw):
+    def req(self, method: str, path: str, tries: int = 5, **kw: Any) -> requests.Response:
         timeout = kw.pop("timeout", self.timeout)
         last = None
         for attempt in range(tries):
@@ -46,20 +47,24 @@ class BoxClient:
             return resp
         raise BoxError(0, str(last))
 
-    def health(self) -> dict:
-        return self.req("GET", "/health").json()
+    @staticmethod
+    def _dict(resp: requests.Response) -> dict[str, Any]:
+        return cast(dict[str, Any], resp.json())
 
-    def stat(self, remote: str) -> dict:
-        return self.req("GET", f"/stat/{quote(remote)}").json()
+    def health(self) -> dict[str, Any]:
+        return self._dict(self.req("GET", "/health"))
+
+    def stat(self, remote: str) -> dict[str, Any]:
+        return self._dict(self.req("GET", f"/stat/{quote(remote)}"))
 
     def sha(self, remote: str) -> str:
-        return self.req("GET", f"/sha/{quote(remote)}").json()["sha256"]
+        return str(self._dict(self.req("GET", f"/sha/{quote(remote)}"))["sha256"])
 
-    def files(self, path: str = "") -> list:
-        return self.req("GET", f"/ls/{quote(path)}").json()
+    def files(self, path: str = "") -> list[Any]:
+        return cast(list[Any], self.req("GET", f"/ls/{quote(path)}").json())
 
-    def rm(self, remote: str) -> dict:
-        return self.req("POST", f"/rm/{quote(remote)}").json()
+    def rm(self, remote: str) -> dict[str, Any]:
+        return self._dict(self.req("POST", f"/rm/{quote(remote)}"))
 
     def put(self, local: str, remote: str, par: int = 8) -> int:
         size = os.path.getsize(local)
@@ -88,7 +93,7 @@ class BoxClient:
         info = self.stat(remote)
         if "size" not in info:
             raise BoxError(404, f"missing {remote}")
-        size = info["size"]
+        size = int(info["size"])
         os.makedirs(os.path.dirname(os.path.abspath(local)), exist_ok=True)
         part = local + ".barge-part"
         with open(part, "wb") as fh:
@@ -115,30 +120,34 @@ class BoxClient:
             raise
         return size
 
-    def run(self, name: str, cmd: str, resume: bool = False) -> dict:
-        return self.req("POST", "/run", json={"name": name, "cmd": cmd, "resume": resume}).json()
+    def run(self, name: str, cmd: str, resume: bool = False) -> dict[str, Any]:
+        return self._dict(
+            self.req("POST", "/run", json={"name": name, "cmd": cmd, "resume": resume})
+        )
 
-    def job(self, name: str, tail: int = 4000) -> dict:
+    def job(self, name: str, tail: int = 4000) -> dict[str, Any]:
         try:
-            return self.req("GET", f"/job/{quote(name)}?tail={int(tail)}", tries=2).json()
+            return self._dict(self.req("GET", f"/job/{quote(name)}?tail={int(tail)}", tries=2))
         except BoxError as exc:
             if exc.status == 404:
                 return {"name": name, "running": False, "unknown": True}
             raise
 
-    def jobs(self) -> dict:
-        return self.req("GET", "/jobs").json()
+    def jobs(self) -> dict[str, Any]:
+        return self._dict(self.req("GET", "/jobs"))
 
-    def kill(self, name: str) -> dict:
-        return self.req("POST", f"/kill/{quote(name)}").json()
+    def kill(self, name: str) -> dict[str, Any]:
+        return self._dict(self.req("POST", f"/kill/{quote(name)}"))
 
-    def sh(self, cmd: str, timeout: float = 50.0) -> dict:
-        return self.req(
-            "POST",
-            "/sh",
-            json={"cmd": cmd, "timeout": timeout},
-            timeout=timeout + 20,
-        ).json()
+    def sh(self, cmd: str, timeout: float = 50.0) -> dict[str, Any]:
+        return self._dict(
+            self.req(
+                "POST",
+                "/sh",
+                json={"cmd": cmd, "timeout": timeout},
+                timeout=timeout + 20,
+            )
+        )
 
 
 def quote(path: str) -> str:

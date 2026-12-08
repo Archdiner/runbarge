@@ -5,26 +5,36 @@ lives, and how it is tested.
 
 | # | Contract | Code | Test |
 |---|---|---|---|
-| G1 | No orphan billing. Every deployment Barge creates is eventually closed, even if the client dies. | `State.write_intent` before `create`; `AkashBackend._close_verified`; `Box.reconcile`; `AkashBackend.reconcile` | `test_g1_crash_after_create_leaves_no_orphan`, `test_g1_close_failure_does_not_claim_closed`, 200-seed simulation |
-| G2 | Never touches a deployment it did not create. | `OwnedDeployment` is the only type `Backend.close` accepts; `reconcile` only closes deployments carrying `BARGE_RUN_ID` | `test_g2_foreign_deployment_is_untouched` |
+| G1 | No orphan billing. Every deployment Barge creates is eventually closed, even if the client dies. | `State.write_intent` before `create`; `BARGE_RUN_ID=<installation>:<run>`; `_close_verified`; `Box.reconcile`; `AkashBackend.reconcile` | crash/close tests, 200-seed simulation, TLC `EventuallyClosed` |
+| G2 | Never touches a deployment it did not create, including another Barge installation on the same account. | `OwnedDeployment` only; cleanup filters by installation ID and reports others | foreign-install test, 200-seed simulation |
 | G3 | Money caps hold. No bid above `max_usd_hr`, no denied provider, no worst case over budget. | `core.decisions.choose_offer`, `budget_allows`, `BoxSpec.validate` | `test_g3_offer_choice_never_denied_or_over_cap` |
-| G4 | Never lies. Success only on an observed exit 0; every other ending is typed. | `core.decisions.job_outcome`, `JobOutcome`, `Job.outcome` | `test_g4_success_only_on_exit_zero` |
-| G5 | Outputs are exact or absent. | Agent writes `.barge-part` and renames on `/commit`; client downloads to `.part` and renames after sha256 | `test_g5_download_is_exact_or_absent`, `test_g5_bad_commit_leaves_no_final_file` |
-| G6 | Progress when a usable offer exists and a provider stays up. | `AkashBackend.create` retries, start deadline, `--resume` | live CPU and GPU smoke; fake backend resume test |
-| G7 | A repeated command never rents a second box. | State keyed by name; `Box.open` returns the existing open box; intent is written before create | `test_g7_open_is_idempotent`, 200-seed simulation |
+| G4 | Never lies. Success only on an observed exit 0; every other ending is typed. | `core.decisions.job_outcome`, `JobOutcome`, `Job.outcome` | `test_g4_success_only_on_exit_zero`, real-server non-zero/lost tests |
+| G5 | Outputs are exact or absent. | Agent `.barge-part` + `/commit`; client `.part` + rename after sha256 | chunk reorder/drop/dup tests, bad commit test |
+| G6 | Progress when a usable offer exists and a provider stays up. | `AkashBackend.create` retries, start deadline, `--resume` | live CPU and GPU smoke, real-server resume and 503 retry tests |
+| G7 | A repeated command never rents a second box. | State keyed by name; `Box.open` returns the existing box; intent before create | `test_g7_open_is_idempotent`, 200-seed simulation |
 
 ## How G1 works
 
 ```
-write intent(run_id) ──► POST /deployments (SDL carries BARGE_RUN_ID) ──► lease ──► save open state
+write intent(run_id) ──► POST /deployments (SDL: BARGE_RUN_ID=<install>:<run>)
         │                                   │
         │ crash here                         │ crash here
         ▼                                   ▼
   intent remains                     deployment is tagged
-        └──────────── reconcile: list active, find our tag, close, verify ────────┘
+        └──── reconcile: own install, not owned, deadline passed? close and verify ────┘
+
+other installation's tag: report only, never close.
 ```
 
-The runtime limit is the backstop when no client survives to reconcile.
+The intent deadline is the run's `--hours` runtime limit. The runtime limit is
+the backstop when no client survives to reconcile.
+
+## Installation scoping
+
+`~/.local/share/barge/installation.json` holds a random installation ID. The
+tag is `<installation>:<run>`. Cleanup only closes tags with the local
+installation ID whose intent deadline has passed. Other installations' tags
+are reported by `gc` and left alone. Two machines can share one Akash key.
 
 ## How G5 works
 
@@ -40,19 +50,27 @@ A partial upload is invisible as `x`; a partial download never appears as
 ## Simulator
 
 `scripts/simulate.py --seeds 100000` runs the ownership lifecycle with seeded
-faults: crash after create, close failure, foreign deployments. It asserts
-that no owned deployment stays active and that foreign deployments are
-untouched.
+faults: crash after create, close failure, foreign installations. It asserts
+that no owned deployment stays active and that other installations' deployments
+are untouched.
+
+## TLC
+
+`spec/Barge.tla` models create, a lost local record, reconcile, and the
+runtime limit. `EventuallyClosed` is checked as a temporal property with weak
+fairness only on the runtime limit. Local result: 57 distinct states, no error.
+CI runs TLC on every push.
 
 ## What is not proven yet
 
-- TLA+ model in `spec/Barge.tla` is written but TLC has not been run in CI.
-- The 100,000-seed nightly and mutation testing are scripts/config, not a
-  running pipeline.
-- Contract tests against the live OpenAPI spec and `barge replay` are not
-  implemented.
+- 100,000-seed nightly, mutation testing and the live canary are wired in
+  `.github/workflows/ci.yml` but not observed running here.
+- OpenAPI drift is a script (`scripts/openapi_check.py`), not a scheduled job
+  yet.
+- `barge replay` and trace capture are not implemented.
 - `--resume` is at-least-once: a container restart between process exit and
   the exit file write can run the job twice. Jobs must be idempotent.
+- TLC covers ownership and liveness, not jobs or money arithmetic.
 
 ## Live evidence
 
@@ -60,3 +78,4 @@ untouched.
 |---|---|---|
 | 2026-12-08 | CPU box, put/sh/job/wait/get/down | passed, ~$0.0002 |
 | 2026-12-08 | A100-SXM4-40GB, torch CUDA | passed, $0.0209 |
+| 2026-12-08 | live contract: command reached the container | passed, ~$0.001 |

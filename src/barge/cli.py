@@ -32,26 +32,27 @@ def _json_out(obj: Any) -> None:
     print(json.dumps(obj, indent=1, sort_keys=True))
 
 
-def _add_box_args(p: argparse.ArgumentParser) -> None:
+def _add_box_args(p: argparse.ArgumentParser, require_cap: bool = False) -> None:
     p.add_argument("--gpu", default=",".join(DEFAULT_GPU_MODELS), help="comma list, or 'any'")
     p.add_argument("--gpus", type=int, default=1, help="0 for a CPU-only box")
     p.add_argument("--cpu", type=float, default=8.0)
     p.add_argument("--mem", default="48Gi")
     p.add_argument("--disk", default="60Gi")
-    p.add_argument("--persist", default="", help="persistent /w size, e.g. 50Gi; survives restarts")
+    p.add_argument("--persist", default="", help="persistent /w size, e.g. 50Gi")
     p.add_argument("--image", default=None)
-    p.add_argument("--setup", default="", help="shell run before the box agent starts")
+    p.add_argument("--setup", default="")
     p.add_argument("--hours", type=float, default=3.0, help="hard runtime limit")
-    p.add_argument("--max-usd-hr", type=float, default=1.0)
     p.add_argument(
-        "--max-uact", type=int, default=0, help="SDL ceiling; 0 derives it from --max-usd-hr"
+        "--max-usd-hr",
+        type=float,
+        default=None if require_cap else 1.0,
+        required=require_cap,
     )
-    p.add_argument("--deny", default="", help="comma list of providers to never lease")
+    p.add_argument("--max-uact", type=int, default=0)
+    p.add_argument("--deny", default="")
     p.add_argument("--retries", type=int, default=2)
-    p.add_argument(
-        "--start-timeout", type=float, default=0, help="minutes; 0 uses the config default"
-    )
-    p.add_argument("--budget", type=float, default=None, help="total USD cap for this box")
+    p.add_argument("--start-timeout", type=float, default=0)
+    p.add_argument("--budget", type=float, default=None)
     p.add_argument("--require-pilot", action="store_true")
 
 
@@ -141,17 +142,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     u = sub.add_parser("up", help="deploy, take the cheapest acceptable bid, wait for /health")
     u.add_argument("name")
-    _add_box_args(u)
+    _add_box_args(u, require_cap=True)
     u.add_argument("--dry-run", action="store_true", help="print the SDL and stop")
 
-    r = sub.add_parser("run", help="one-shot: up, put, run, wait, get, down")
+    r = sub.add_parser(
+        "run", help="one-shot: rents a box, runs, fetches, closes; use exec to attach"
+    )
     r.add_argument("--name", default=None)
     r.add_argument("--put", action="append", default=[], metavar="LOCAL[:REMOTE]")
     r.add_argument("--get", action="append", default=[], metavar="REMOTE[:LOCAL]")
     r.add_argument("--resume", action="store_true")
     r.add_argument("--every", type=float, default=60.0)
     r.add_argument("--unreachable-min", type=float, default=20.0)
-    _add_box_args(r)
+    _add_box_args(r, require_cap=True)
     r.add_argument("command_argv", nargs=argparse.REMAINDER)
 
     x = sub.add_parser("put")
@@ -159,7 +162,7 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("local")
     x.add_argument("remote", nargs="?", default=None)
 
-    x = sub.add_parser("exec", help="start a background job on an existing box")
+    x = sub.add_parser("exec", help="start a job on an existing box; never rents")
     x.add_argument("name")
     x.add_argument("job")
     x.add_argument("command")
@@ -268,28 +271,10 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.cmd == "run":
             raw = list(args.command_argv)
-            had_dash = bool(raw and raw[0] == "--")
-            cmd = raw[1:] if had_dash else raw
+            cmd = raw[1:] if raw and raw[0] == "--" else raw
             if not cmd:
                 print("barge: run needs a command after --", file=sys.stderr)
                 return 2
-
-            if not had_dash and len(cmd) >= 3 and State(cfg).exists(cmd[0]):
-                data = State(cfg).load(cmd[0])
-                if not data.get("closed"):
-                    box = Box.attach(cmd[0], cfg=cfg)
-                    for pair in args.put:
-                        local, _, remote = pair.partition(":")
-                        box.put(local, remote or None)
-                    if args.get:
-                        print(
-                            "barge: --get belongs to `barge wait` for an existing box",
-                            file=sys.stderr,
-                        )
-                    job = box.run(cmd[1], shlex.join(cmd[2:]), resume=args.resume)
-                    print(f"job {job.name} on {box.name}")
-                    return 0
-
             spec = _spec(args)
             _check_budget(cfg, spec, args.require_pilot)
             name = args.name or ("run-" + secrets.token_hex(4))
@@ -389,13 +374,15 @@ def main(argv: list[str] | None = None) -> int:
                 str(d.get("run_id")) for d in state.all() if not d.get("closed") and d.get("run_id")
             }
             intents = {
-                str(d.get("run_id"))
+                str(d.get("run_id")): d
                 for d in state.intents()
                 if not d.get("closed") and d.get("run_id")
             }
-            orphans = backend.reconcile(owned, intents)
-            for dseq in orphans:
+            result = backend.reconcile(cfg.installation_id, owned, intents)
+            for dseq in result["closed"]:
                 print(f"closed orphan {dseq}")
+            for tag in result["foreign"]:
+                print(f"foreign {tag}")
             now = time.time()
             victims = [
                 d

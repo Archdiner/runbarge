@@ -132,5 +132,10 @@ class FakeBackend:
             if proc.poll() is None
         ]
 
-    def reconcile(self, owned_run_ids: set[str], intents: set[str]) -> list[str]:
-        return []
+    def reconcile(
+        self,
+        installation_id: str,
+        owned_run_ids: set[str],
+        intents: dict[str, dict],
+    ) -> dict[str, list[str]]:
+        return {"closed": [], "foreign": []}

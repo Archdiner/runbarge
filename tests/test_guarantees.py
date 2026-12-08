@@ -36,7 +36,17 @@ class GuaranteeTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def active_owned(self, sim: SimBackend) -> list[str]:
-        return [d.dseq for d in sim.deployments.values() if d.state == "active" and d.run_id]
+        return [
+            d.dseq
+            for d in sim.deployments.values()
+            if d.state == "active" and d.run_id.startswith(f"{self.cfg.installation_id}:")
+        ]
+
+    def expire_intents(self) -> None:
+        state = State(self.cfg)
+        for intent in state.intents():
+            if not intent.get("closed"):
+                state.update_intent(intent["run_id"], deadline=0)
 
     def test_g1_crash_after_create_leaves_no_orphan(self):
         sim = SimBackend(crash_after_create=1)
@@ -44,6 +54,7 @@ class GuaranteeTest(unittest.TestCase):
         with self.assertRaises(Crash):
             box.open()
         self.assertEqual(len(self.active_owned(sim)), 1)
+        self.expire_intents()
         Box(name="b", backend=sim, cfg=self.cfg, gpus=0, hours=1).reconcile()
         self.assertEqual(self.active_owned(sim), [])
 
@@ -61,10 +72,14 @@ class GuaranteeTest(unittest.TestCase):
         sim = SimBackend(foreign=1)
         box = Box(name="a", backend=sim, cfg=self.cfg, gpus=0, hours=1)
         box.open()
-        box.reconcile()
-        self.assertEqual(
-            len([d for d in sim.deployments.values() if d.run_id == "" and d.state == "active"]), 1
-        )
+        result = box.reconcile()
+        active_foreign = [
+            d
+            for d in sim.deployments.values()
+            if not d.run_id.startswith(f"{self.cfg.installation_id}:") and d.state == "active"
+        ]
+        self.assertEqual(len(active_foreign), 1)
+        self.assertTrue(result["foreign"])
         box.close()
 
     def test_g3_offer_choice_never_denied_or_over_cap(self):
@@ -206,6 +221,9 @@ class SimulationTest(unittest.TestCase):
                 except Crash:
                     crashed = True
                 if crashed:
+                    for intent in State(cfg).intents():
+                        if not intent.get("closed"):
+                            State(cfg).update_intent(intent["run_id"], deadline=0)
                     Box(name=f"r{seed}", backend=sim, cfg=cfg, gpus=0, hours=1).reconcile()
                 else:
                     try:
@@ -219,10 +237,10 @@ class SimulationTest(unittest.TestCase):
                     if not d.get("closed") and d.get("run_id")
                 }
                 for dep in sim.deployments.values():
-                    if dep.state == "active" and dep.run_id:
+                    if dep.state == "active" and dep.run_id.startswith(f"{cfg.installation_id}:"):
                         self.assertIn(dep.run_id, open_owned)
                 for dep in sim.deployments.values():
-                    if dep.run_id == "":
+                    if not dep.run_id.startswith(f"{cfg.installation_id}:"):
                         self.assertEqual(dep.state, "active")
 
 
