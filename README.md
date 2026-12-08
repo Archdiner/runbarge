@@ -148,10 +148,10 @@ prices, as of 2026-12-08.
 
 | Supply | GPU | USD per hour | Source |
 |---|---|---|---|
-| Akash, observed | A100 40/80 GB | 0.50 to 1.56 | barge ledger, 2026-12-08 |
-| Akash, observed | H100 80 GB | 2.56 | barge ledger, 2026-12-08 |
-| RunPod, list | A100 | 1.2 to 1.9 | runpod.io pricing cited in the spec |
-| Modal, list | H100 sandbox | 3.95 | modal.com sandbox page cited in the spec |
+| Akash, observed | A100 40/80 GB | 0.50 to 1.56 | barge ledger and https://akash.network/pricing/gpus, 2026-12-08 |
+| Akash, observed | H100 80 GB | 2.56 | barge ledger and https://akash.network/pricing/gpus, 2026-12-08 |
+| RunPod, list | A100 | 1.2 to 1.9 | https://www.runpod.io/pricing, 2026-12-08 |
+| Modal, list | H100 sandbox | 3.95 | https://modal.com/pricing, 2026-12-08 |
 
 Akash prices move by the minute. Always run `barge quote` and set a cap.
 
