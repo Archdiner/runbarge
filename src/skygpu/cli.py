@@ -17,6 +17,7 @@ import argparse
 import json
 import secrets
 import shlex
+import signal
 import sys
 import time
 from typing import Any
@@ -214,6 +215,14 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     cfg = load_config()
+
+    def _term(signum, frame):
+        raise SystemExit(128 + signum)
+
+    try:
+        signal.signal(signal.SIGTERM, _term)
+    except Exception:
+        pass
     if getattr(args, "start_timeout", 0):
         cfg.start_timeout_min = args.start_timeout
         cfg.gpu_start_timeout_min = args.start_timeout
