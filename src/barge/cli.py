@@ -43,6 +43,12 @@ def _receipt(box: Box) -> None:
     print(f"provider  {r['provider']}")
     print(f"wall      {r['wall_s']}s")
     print(f"cost      ${r['cost_usd']:.4f} at ${r['usd_hr']:.3f}/h")
+    funding = (
+        "trial GPU credit, your balance was not charged"
+        if r.get("funding") == "trial"
+        else "your balance"
+    )
+    print(f"funding   {funding}")
     print(f"outputs   {len(r['outputs'])}")
     for path in r["outputs"]:
         print(f"          {path}")
@@ -516,9 +522,13 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 kind = "trial GPU" if result["trial_gpu"] else "CPU"
                 print(f"{kind}  {result['gpu']}  {result['provider']}")
-                print(f"exit   {result['exit']}")
-                print(f"cost   ${result['cost_usd']:.4f}")
-                print(f"output {result['output'].strip()}")
+                print(f"exit    {result['exit']}")
+                print(f"cost    ${result['cost_usd']:.4f} list price")
+                if result["trial_gpu"]:
+                    print("funding trial GPU credit, your balance was not charged")
+                else:
+                    print("funding your balance")
+                print(f"output  {result['output'].strip()}")
             return 0 if result["exit"] == 0 else 4
 
         if args.cmd == "update":
@@ -550,7 +560,9 @@ def main(argv: list[str] | None = None) -> int:
             state = State(cfg)
             backend = AkashBackend(cfg)
             owned = {
-                str(d.get("run_id")) for d in state.all() if not d.get("closed") and d.get("run_id")
+                str(d.get("run_id"))
+                for d in state.all()
+                if not d.get("closed") and d.get("url") and d.get("run_id")
             }
             intents = {
                 str(d.get("run_id")): d
@@ -569,6 +581,7 @@ def main(argv: list[str] | None = None) -> int:
                 d
                 for d in state.all()
                 if not d.get("closed")
+                and d.get("url")
                 and now > float(d.get("created", 0)) + float(d.get("hours", 0)) * 3600 + 120
             ]
             if not victims:
@@ -685,7 +698,9 @@ def _print_active(cfg: Config, json_out: bool = False) -> None:
                     {
                         "name": d.get("name"),
                         "dseq": d.get("dseq"),
-                        "state": "closed" if d.get("closed") else "open",
+                        "state": "closed"
+                        if d.get("closed")
+                        else ("starting" if not d.get("url") else "open"),
                         "url": d.get("url"),
                     }
                     for d in tracked
@@ -698,8 +713,13 @@ def _print_active(cfg: Config, json_out: bool = False) -> None:
         print("no boxes")
         return
     for d in tracked:
-        state = "closed" if d.get("closed") else "open"
-        print(f"{d.get('name')!s:16s} dseq={d.get('dseq')!s:16s} {state:6s} {d.get('url') or ''}")
+        if d.get("closed"):
+            state = "closed"
+        elif not d.get("url"):
+            state = "starting"
+        else:
+            state = "open"
+        print(f"{d.get('name')!s:16s} dseq={d.get('dseq')!s:16s} {state:8s} {d.get('url') or ''}")
     if untracked:
         print("untracked active deployments (not touched by gc):")
         for dseq in untracked:

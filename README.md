@@ -22,7 +22,7 @@ is taken there. `docs/SPEC.md` is the original spec and predates the name.
 |---|---|
 | CPU box: probe, up, put/get with sha256, job, wait with download, down, ls | passed 2026-12-08, ~$0.0002 |
 | A100-SXM4-40GB: `torch.cuda` true, `nvidia-smi` clean | passed 2026-12-08, $0.0209 |
-| Fake backend and job outcomes: files, restarts, lost, non-zero, 503 retries | 52 tests (1 live skipped) |
+| Fake backend and job outcomes: files, restarts, lost, non-zero, 503 retries | 54 tests (1 live skipped) |
 | Onboarding: doctor, env login, skill install, demo on trial V100 | demo 2m25, $0.0076 |
 | TLC model: G1 liveness with fairness only on the runtime limit | 361 states, no error |
 | Ownership simulator: crash after create, close failure, foreign deployments | 2,000 seeds in `scripts/simulate.py` |
@@ -176,10 +176,17 @@ barge jobs exp1
 barge wait exp1 "lr_3e-4" --get out/3e-4.json:./3e-4.json
 ```
 
-Serve-style is not supported yet. The box agent owns the ingress port, and
-there is no separate proxy to a model server. Use a plain HTTP server inside
-the box through `exec` and `sh` if you need a quick check, or wait for the
-proxy.
+Serve on localhost inside the box. There is still no public proxy to a second
+port, so clients must run inside the box too.
+
+```bash
+barge exec exp1 serve --resume "vllm serve org/model --port 8000"
+barge job exp1 serve
+barge sh exp1 'curl -sf localhost:8000/health && echo up'
+barge exec exp1 eval 'python client.py --base http://localhost:8000'
+barge kill exp1 serve
+barge down exp1
+```
 
 ## How it works
 
@@ -199,7 +206,11 @@ you / agent ── HTTPS 443 ──► provider ingress ──► box agent :800
 - **Write-ahead before rent.** `intents/RUN_ID.json` is written before
   `POST /deployments`, and the SDL carries `BARGE_RUN_ID=<installation>:<run>`.
   A crash between the two leaves a tagged deployment that the next `up`, `run`
-  or `gc` closes once the intent deadline passes.
+  or `gc` closes once the intent deadline passes. `quote` writes the same
+  intent, so a quote that dies before closing is reaped too.
+- **Tracked at deploy time.** The box record is written as soon as the
+  deployment exists, so `ls` shows `starting` instead of calling your own box
+  untracked while it waits for ingress.
 - **Installation-scoped cleanup.** Each install has its own ID. Cleanup only
   closes its own tags after the deadline and only reports other installations'
   boxes. Two machines can share one Akash account safely.

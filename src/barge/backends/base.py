@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from typing import Any, Protocol
 
@@ -123,7 +124,12 @@ class Backend(Protocol):
 
     def quote(self, spec: BoxSpec) -> list[Offer]: ...
 
-    def create(self, spec: BoxSpec, offer: Offer | None = None) -> Handle: ...
+    def create(
+        self,
+        spec: BoxSpec,
+        offer: Offer | None = None,
+        on_deploy: Callable[[str], None] | None = None,
+    ) -> Handle: ...
 
     def status(self, h: Handle) -> BoxStatus: ...
 

@@ -93,6 +93,11 @@ class Box:
         if self.state.exists(self.name):
             data = self.state.load(self.name)
             if not data.get("closed"):
+                if not data.get("url"):
+                    raise BargeError(
+                        f"box {self.name} was left mid-start; `barge gc` cleans it up "
+                        "after the grace period"
+                    )
                 self.handle = Handle.from_dict(data)
                 self.client = BoxClient(self.handle.url, self.handle.token)
                 self.restarts = int(data.get("restarts", 0))
@@ -118,9 +123,32 @@ class Box:
         self._lock_fd = self.state.acquire_lock(run_id)
         if self._lock_fd is None:
             raise BargeError("another barge process holds this run")
+
+        def track(dseq: str) -> None:
+            self.state.save(
+                self.name,
+                {
+                    "name": self.name,
+                    "backend": getattr(self.backend, "name", "akash"),
+                    "dseq": dseq,
+                    "phase": "creating",
+                    "run_id": run_id,
+                    "provider": "",
+                    "url": "",
+                    "token": "",
+                    "usd_hr": 0.0,
+                    "created": self._t0,
+                    "hours": self.spec.hours,
+                    "gpu": "",
+                    "persist": self.spec.persist,
+                    "restarts": 0,
+                    "spec": self.spec.to_dict(),
+                },
+            )
+
         try:
             self.reconcile()
-            handle = self.backend.create(self.spec)
+            handle = self.backend.create(self.spec, on_deploy=track)
         except Crash:
             self.state.release_lock(self._lock_fd)
             self._lock_fd = None
@@ -132,6 +160,7 @@ class Box:
         except Exception as exc:
             self.state.release_lock(self._lock_fd)
             self._lock_fd = None
+            self._untrack(f"start failed: {type(exc).__name__}")
             self.state.close_intent(run_id, type(exc).__name__)
             ledger_mod.append(
                 self.cfg.ledger_path,
@@ -158,7 +187,7 @@ class Box:
         self.state.update_intent(run_id, dseq=handle.dseq, phase="open")
         self.state.save(
             self.name,
-            {**handle.to_dict(), "restarts": 0, "spec": self.spec.to_dict()},
+            {**handle.to_dict(), "phase": "open", "restarts": 0, "spec": self.spec.to_dict()},
         )
         self._opened = True
         return self
@@ -170,6 +199,8 @@ class Box:
     def attach(cls, name: str, *, cfg: Config | None = None, backend=None) -> Box:
         cfg = cfg or load_config()
         data = State(cfg).load(name)
+        if not data.get("url"):
+            raise BargeError(f"box {name} is still starting; run `barge ls` again")
         spec = BoxSpec.from_dict(data.get("spec") or {})
         spec.name = name
         box = cls(name=name, cfg=cfg, backend=backend, spec=spec)
@@ -254,16 +285,24 @@ class Box:
             "wall_s": round(closed - self.handle.created, 1),
             "cost_usd": est,
             "restarts": self.restarts,
+            "funding": "balance",
             "outputs": list(self.outputs),
             "account_active": active,
             "ours_open": ours_open,
         }
 
+    def _untrack(self, note: str) -> None:
+        if not self.state.exists(self.name):
+            return
+        data = self.state.load(self.name)
+        if not data.get("closed"):
+            self.state.close(self.name, closed=time.time(), note=note)
+
     def reconcile(self, apply: bool = True) -> dict[str, list[str]]:
         owned = {
             str(data.get("run_id"))
             for data in self.state.all()
-            if not data.get("closed") and data.get("run_id")
+            if not data.get("closed") and data.get("url") and data.get("run_id")
         }
         intents = {
             str(data.get("run_id")): data

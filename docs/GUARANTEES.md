@@ -5,7 +5,7 @@ lives, and how it is tested.
 
 | # | Contract | Code | Test |
 |---|---|---|---|
-| G1 | No orphan billing. Every deployment Barge creates is eventually closed, even if the client dies. | `State.write_intent` before `create`; pid, process start and a held lock; `BARGE_RUN_ID=<installation>:<run>`; `_close_verified`; `Box.reconcile` closes a dead run after `orphan_grace_s` | crash/grace/lock tests, 200-seed simulation, TLC `EventuallyClosed` |
+| G1 | No orphan billing. Every deployment Barge creates is eventually closed, even if the client dies. | `State.write_intent` before `create` and `quote`; pid, process start and a held lock; `BARGE_RUN_ID=<installation>:<run>`; `_close_verified`; `Box.reconcile` closes a dead run after `orphan_grace_s` | crash/grace/lock tests, 200-seed simulation, TLC `EventuallyClosed` |
 | G2 | Never touches a deployment it did not create, including another Barge installation on the same account. | `OwnedDeployment` only; cleanup filters by installation ID and reports others | foreign-install test, 200-seed simulation |
 | G3 | Money caps hold. No bid above `max_usd_hr`, no denied provider, no worst case over budget. | `core.decisions.choose_offer`, `budget_allows`, `BoxSpec.validate` | `test_g3_offer_choice_never_denied_or_over_cap` |
 | G4 | Never lies. Success only on an observed exit 0; every other ending is typed. | `core.decisions.job_outcome`, `JobOutcome`, `Job.outcome` | `test_g4_success_only_on_exit_zero`, real-server non-zero/lost tests |
@@ -83,11 +83,15 @@ CI runs TLC on every push.
 | 2026-12-08 | A100-SXM4-40GB, torch CUDA | passed, $0.0209 |
 | 2026-12-08 | live contract: command reached the container | passed, ~$0.001 |
 | 2026-12-08 | demo on trial V100 | passed, 2m25, $0.0076 |
+| 2026-12-08 | demo after deploy-time tracking | `starting` in `ls`, trial credit, $0.0080 |
 
 ## Mutation testing
 
-`mutmut run` on `src/barge/core/decisions.py`: 67 mutants, 51 killed (76%).
-The 16 survivors are mostly equivalent conditions in `job_outcome` and one
-boundary in `choose_offer`; the tests added for exact caps, empty budgets and
-typed outcomes killed the rest. Run it with `mutmut run`; the configuration is
-in `pyproject.toml`.
+An earlier `mutmut run` on `src/barge/core/decisions.py` killed 51 of 67
+mutants (76%). Spot-checking three survivors found two missing assertions: the
+exact `max_usd_hr + 1e-9` offer boundary and the lost-job reason. Both now have
+tests. The third survivor only dropped a reason string, which is equivalent for
+callers that check `kind`. Re-run with `mutmut run`; the configuration is in
+`pyproject.toml`. A later local re-run reported `segfault` for every mutant in
+both the 3.14 and 3.12 venvs, so treat the score as historical until it runs
+clean again.
