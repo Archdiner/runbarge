@@ -524,10 +524,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{kind}  {result['gpu']}  {result['provider']}")
                 print(f"exit    {result['exit']}")
                 print(f"cost    ${result['cost_usd']:.4f} list price")
-                if result["trial_gpu"]:
-                    print("funding trial GPU credit, your balance was not charged")
-                else:
-                    print("funding your balance")
+                funding = "trial GPU program" if result["trial_gpu"] else "your balance"
+                print(f"funding {funding}")
                 print(f"output  {result['output'].strip()}")
             return 0 if result["exit"] == 0 else 4
 
