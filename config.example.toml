@@ -1,0 +1,30 @@
+# Copy to ~/.config/skygpu/config.toml (mode 600).
+
+# Read the key from the environment instead of storing it here.
+# api_key = "..."
+
+# Refuse any run whose worst case (max_usd_hr x hours + committed today)
+# would exceed this.
+# budget_usd_per_day = 10.0
+
+# Start deadlines. Big CUDA images can take longer than 10 minutes.
+start_timeout_min = 10
+gpu_start_timeout_min = 20
+
+bid_wait_s = 90
+
+# Request bodies are capped around 1 MB by the ingress.
+chunk_bytes = 1000000
+# Responses are not capped; this is small because requests drop around 60 s.
+download_chunk_bytes = 8000000
+
+# Calibrated from escrow on 2026-12-08. Override if the chain changes.
+block_seconds = 7.5
+usd_per_act = 1.0
+
+# Providers that never served an ingress or restarted containers mid-run.
+deny = ""
+
+# Optional policy: refuse a run over $1 unless a finished <=$1 pilot with the
+# same GPU exists in the ledger. Off by default; also --require-pilot.
+require_pilot = false

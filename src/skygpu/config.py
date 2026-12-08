@@ -1,0 +1,88 @@
+"""Paths, defaults, and the optional ~/.config/skygpu/config.toml."""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+DEFAULT_CONFIG = Path.home() / ".config" / "skygpu" / "config.toml"
+DEFAULT_STATE = Path.home() / ".local" / "share" / "skygpu"
+
+
+@dataclass
+class Config:
+    api_key: str = ""
+    budget_usd_per_day: float | None = None
+    start_timeout_min: float = 10.0
+    gpu_start_timeout_min: float = 20.0
+    bid_wait_s: float = 90.0
+    chunk_bytes: int = 1_000_000
+    download_chunk_bytes: int = 8_000_000
+    block_seconds: float = 7.5
+    usd_per_act: float = 1.0
+    deny_providers: list[str] = field(default_factory=list)
+    require_pilot: bool = False
+    state_dir: Path = DEFAULT_STATE
+
+    @property
+    def boxes_dir(self) -> Path:
+        return self.state_dir / "boxes"
+
+    @property
+    def ledger_path(self) -> Path:
+        return self.state_dir / "ledger.jsonl"
+
+    def ensure(self) -> None:
+        self.boxes_dir.mkdir(parents=True, exist_ok=True)
+
+    def timeout_min(self, gpus: int) -> float:
+        return self.gpu_start_timeout_min if gpus else self.start_timeout_min
+
+
+def _num(name: str, default):
+    raw = os.environ.get(name)
+    if raw in (None, ""):
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        return default
+
+
+def load_config(path: Path | None = None) -> Config:
+    path = path or DEFAULT_CONFIG
+    data: dict = {}
+    if path.exists():
+        with path.open("rb") as fh:
+            data = tomllib.load(fh)
+
+    state = Path(
+        os.environ.get("SKYGPU_STATE_DIR", data.get("state_dir", DEFAULT_STATE))
+    ).expanduser()
+
+    cfg = Config(
+        api_key=os.environ.get("AKASH_API_KEY", "") or str(data.get("api_key", "")),
+        budget_usd_per_day=_num("SKYGPU_BUDGET_USD_PER_DAY", data.get("budget_usd_per_day")),
+        start_timeout_min=_num("SKYGPU_START_TIMEOUT_MIN", data.get("start_timeout_min", 10)),
+        gpu_start_timeout_min=_num(
+            "SKYGPU_GPU_START_TIMEOUT_MIN", data.get("gpu_start_timeout_min", 20)
+        ),
+        bid_wait_s=_num("SKYGPU_BID_WAIT_S", data.get("bid_wait_s", 90)),
+        chunk_bytes=int(_num("SKYGPU_CHUNK_BYTES", data.get("chunk_bytes", 1_000_000))),
+        download_chunk_bytes=int(
+            _num("SKYGPU_DOWNLOAD_CHUNK_BYTES", data.get("download_chunk_bytes", 8_000_000))
+        ),
+        block_seconds=_num("AKASH_BLOCK_SECONDS", data.get("block_seconds", 7.5)),
+        usd_per_act=_num("AKASH_USD_PER_ACT", data.get("usd_per_act", 1.0)),
+        deny_providers=[
+            x.strip()
+            for x in str(data.get("deny", "")).split(",")
+            if x.strip()
+        ],
+        require_pilot=bool(data.get("require_pilot", False)),
+        state_dir=state,
+    )
+    cfg.ensure()
+    return cfg

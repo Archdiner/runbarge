@@ -1,0 +1,54 @@
+version: "2.0"
+services:
+  box:
+    image: pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
+    command:
+      - bash
+      - -c
+    args:
+      - "mkdir -p /w && cd /w && echo QUdFTlQK | base64 -d > /w/box_server.py && exec python /w/box_server.py"
+    env:
+      - BOX_TOKEN=tok
+      - BOX_PORT=8000
+    expose:
+      - port: 8000
+        as: 80
+        to:
+          - global: true
+    params:
+      storage:
+        data:
+          mount: /w
+profiles:
+  compute:
+    box:
+      resources:
+        cpu:
+          units: 8
+        memory:
+          size: 64Gi
+        storage:
+          - size: 50Gi
+          - name: data
+            size: 400Gi
+            attributes:
+              persistent: true
+              class: beta3
+        gpu:
+          units: 1
+          attributes:
+            vendor:
+              nvidia:
+                - model: a100
+                - model: h100
+  placement:
+    dcloud:
+      pricing:
+        box:
+          denom: uact
+          amount: 2083
+deployment:
+  box:
+    dcloud:
+      profile: box
+      count: 1

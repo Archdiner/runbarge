@@ -1,0 +1,61 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from base import SRC  # noqa: F401
+
+from skygpu.backends import akash as akash_mod
+from skygpu.backends.akash import AkashBackend
+from skygpu.backends.base import BoxSpec
+from skygpu.config import Config
+
+
+class SDLTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.agent = Path(self.tmp.name) / "agent.py"
+        self.agent.write_text("AGENT\n")
+        self.old = akash_mod.AGENT
+        akash_mod.AGENT = self.agent
+        self.backend = AkashBackend(Config(api_key="x"), api_key="x")
+
+    def tearDown(self):
+        akash_mod.AGENT = self.old
+        self.tmp.cleanup()
+
+    def test_cpu_snapshot(self):
+        spec = BoxSpec(gpus=0, cpu=1, mem="1Gi", disk="2Gi", persist="1Gi", hours=1, max_usd_hr=0.05)
+        sdl = self.backend.sdl(spec, "tok")
+        with open("tests/golden/sdl_cpu.yaml") as fh:
+            self.assertEqual(fh.read(), sdl)
+
+    def test_gpu_snapshot(self):
+        spec = BoxSpec(
+            gpu_models=["a100", "h100"],
+            gpus=1,
+            cpu=8,
+            mem="64Gi",
+            disk="50Gi",
+            persist="400Gi",
+            max_usd_hr=1.0,
+        )
+        sdl = self.backend.sdl(spec, "tok")
+        with open("tests/golden/sdl_gpu.yaml") as fh:
+            self.assertEqual(fh.read(), sdl)
+
+    def test_no_gpu_block_for_cpu(self):
+        sdl = self.backend.sdl(BoxSpec(gpus=0), "tok")
+        self.assertNotIn("gpu:", sdl)
+
+    def test_any_gpu_has_empty_model_list(self):
+        sdl = self.backend.sdl(BoxSpec(gpu_models=["any"]), "tok")
+        self.assertIn("nvidia: []", sdl)
+
+    def test_price_ceiling_from_max_usd_hr(self):
+        sdl = self.backend.sdl(BoxSpec(max_usd_hr=1.0), "tok")
+        self.assertIn("amount: 2083", sdl)
+
+
+if __name__ == "__main__":
+    unittest.main()

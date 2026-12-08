@@ -1,0 +1,408 @@
+"""Box and Job: the user-facing lifecycle.
+
+A box is disposable. The client remembers the boot id, so a restart is
+noticed even without a persistent volume. With a persistent volume the boot
+count is exact; without one, it restarts at 1 and the boot id is the signal.
+"""
+
+from __future__ import annotations
+
+import os
+import secrets
+import sys
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..backends.base import DEFAULT_GPU_MODELS, BoxSpec, BoxStatus, Handle
+from ..box.client import BoxClient
+from ..config import Config, load_config
+from ..errors import JobLost, Unreachable
+from . import ledger as ledger_mod
+from .state import State
+
+
+class Box:
+    def __init__(
+        self,
+        name: str | None = None,
+        *,
+        backend=None,
+        cfg: Config | None = None,
+        spec: BoxSpec | None = None,
+        gpu: str | list[str] | None = None,
+        gpus: int = 1,
+        cpu: float = 8.0,
+        mem: str = "48Gi",
+        disk: str = "60Gi",
+        persist: str | None = None,
+        image: str | None = None,
+        setup: str = "",
+        hours: float = 3.0,
+        max_usd_hr: float = 1.0,
+        max_uact: int | None = None,
+        deny: str | list[str] | None = None,
+        budget_usd: float | None = None,
+        retries: int = 2,
+        **_: Any,
+    ):
+        self.cfg = cfg or load_config()
+        self.state = State(self.cfg)
+        self.name = name or ("box-" + secrets.token_hex(4))
+        self._backend = backend
+        self.handle: Handle | None = None
+        self.client: BoxClient | None = None
+        self._closed = False
+        self._opened = False
+        self._t0 = 0.0
+        self.restarts = 0
+        self.last_cost = 0.0
+
+        if spec is None:
+            models = spec_models(gpu)
+            deny_list = _as_list(deny)
+            spec = BoxSpec(
+                gpu_models=models,
+                gpus=gpus,
+                cpu=cpu,
+                mem=mem,
+                disk=disk,
+                persist=persist,
+                image=image or BoxSpec.image,
+                setup=setup,
+                hours=hours,
+                max_usd_hr=max_usd_hr,
+                max_uact=max_uact,
+                deny_providers=deny_list,
+                budget_usd=budget_usd,
+                retries=retries,
+                name=self.name,
+            )
+        spec.name = self.name
+        spec.validate()
+        self.spec = spec
+
+    # ---- backend -------------------------------------------------------
+
+    @property
+    def backend(self):
+        if self._backend is None:
+            from ..backends.akash import AkashBackend
+
+            self._backend = AkashBackend(self.cfg)
+        return self._backend
+
+    # ---- lifecycle -----------------------------------------------------
+
+    def open(self) -> "Box":
+        if self._opened:
+            return self
+        if self.state.exists(self.name):
+            data = self.state.load(self.name)
+            if not data.get("closed"):
+                self.handle = Handle.from_dict(data)
+                self.client = BoxClient(self.handle.url, self.handle.token)
+                self.restarts = int(data.get("restarts", 0))
+                self._opened = True
+                return self
+
+        self._t0 = time.time()
+        try:
+            handle = self.backend.create(self.spec)
+        except BaseException as exc:
+            ledger_mod.append(
+                self.cfg.ledger_path,
+                {
+                    "id": self.name,
+                    "backend": getattr(self.backend, "name", "akash"),
+                    "provider": "",
+                    "gpu": (self.spec.gpu_models[0] if self.spec.gpus else None),
+                    "usd_hr": self.spec.max_usd_hr,
+                    "created": self._t0,
+                    "ready_after_s": 0,
+                    "restarts": 0,
+                    "start_failed": True,
+                    "closed": time.time(),
+                    "est_cost_usd": 0,
+                    "note": f"start failed: {type(exc).__name__}",
+                },
+            )
+            raise
+        handle.ready_after_s = round(time.time() - self._t0, 1)
+        self.handle = handle
+        self.client = BoxClient(handle.url, handle.token)
+        self.state.save(
+            self.name,
+            {**handle.to_dict(), "restarts": 0, "spec": self.spec.to_dict()},
+        )
+        self._opened = True
+        return self
+
+    def __enter__(self) -> "Box":
+        return self.open()
+
+    @classmethod
+    def attach(cls, name: str, *, cfg: Config | None = None, backend=None) -> "Box":
+        """Build a Box around an existing state file without renting again."""
+        cfg = cfg or load_config()
+        data = State(cfg).load(name)
+        spec = BoxSpec.from_dict(data.get("spec") or {})
+        spec.name = name
+        box = cls(name=name, cfg=cfg, backend=backend, spec=spec)
+        box.handle = Handle.from_dict(data)
+        assert box.handle is not None
+        box.client = BoxClient(box.handle.url, box.handle.token)
+        box.restarts = int(data.get("restarts", 0))
+        box._opened = True
+        return box
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close(exit_code=1 if exc_type else 0)
+
+    def close(self, exit_code: int | None = None, note: str = "") -> None:
+        if self._closed or not self.handle:
+            self._closed = True
+            return
+        self._closed = True
+        status = None
+        try:
+            status = self.backend.status(self.handle)
+        except Exception:
+            pass
+        try:
+            self.backend.close(self.handle)
+        except Exception:
+            pass
+        closed = time.time()
+        end = min(closed, self.handle.created + self.handle.hours * 3600)
+        elapsed_h = max(0.0, end - self.handle.created) / 3600
+        est = round(self.handle.usd_hr * elapsed_h, 4)
+        self.last_cost = est
+        ledger_mod.append(
+            self.cfg.ledger_path,
+            {
+                "id": self.name,
+                "backend": self.handle.backend,
+                "provider": self.handle.provider,
+                "gpu": self.handle.gpu,
+                "usd_hr": self.handle.usd_hr,
+                "created": self.handle.created,
+                "ready_after_s": self.handle.ready_after_s,
+                "restarts": self.restarts,
+                "start_failed": False,
+                "closed": closed,
+                "est_cost_usd": est,
+                "escrow_transferred_act": (
+                    status.escrow_transferred_act if status else None
+                ),
+                "exit": exit_code,
+                "note": note,
+            },
+        )
+        self.state.close(
+            self.name,
+            closed=closed,
+            restarts=self.restarts,
+            est_cost_usd=est,
+            exit=exit_code,
+        )
+
+    def down(self, exit_code: int | None = None) -> None:
+        self.close(exit_code=exit_code, note="down")
+
+    # ---- operations ----------------------------------------------------
+
+    def put(self, local: str, remote: str | None = None) -> int:
+        self._need()
+        remote = remote or os.path.basename(local)
+        return self.client.put(local, remote)
+
+    def get(self, remote: str, local: str | None = None) -> int:
+        self._need()
+        local = local or os.path.basename(remote.rstrip("/"))
+        return self.client.get(remote, local)
+
+    def run(self, name: str, cmd: str, resume: bool = False) -> "Job":
+        self._need()
+        out = self.client.run(name, cmd, resume=resume)
+        if out.get("error"):
+            raise RuntimeError(out["error"])
+        return Job(self, name)
+
+    def sh(self, cmd: str, timeout: float = 50.0) -> dict:
+        self._need()
+        return self.client.sh(cmd, timeout)
+
+    def job(self, name: str, tail: int = 4000) -> dict:
+        self._need()
+        return self.client.job(name, tail)
+
+    def jobs(self) -> dict:
+        self._need()
+        return self.client.jobs()
+
+    def kill(self, name: str) -> dict:
+        self._need()
+        return self.client.kill(name)
+
+    def files(self, path: str = "") -> list:
+        self._need()
+        return self.client.files(path)
+
+    def health(self) -> dict:
+        self._need()
+        return self.client.health()
+
+    def check_boot(self) -> dict:
+        self._need()
+        health = self.client.health()
+        data = self.state.load(self.name)
+        old = data.get("boot_id")
+        if old and health.get("boot_id") != old:
+            self.restarts += 1
+            data["restarts"] = self.restarts
+            data["boot_id"] = health["boot_id"]
+            self.state.save(self.name, data)
+            kept = "persistent volume kept /w" if self.handle.persist else "no persistent volume, /w was wiped"
+            print(
+                f"!! container restarted (boot {health.get('boots')}, "
+                f"up {health.get('uptime')}s). {kept}",
+                file=sys.stderr,
+            )
+        return health
+
+    def status(self) -> BoxStatus:
+        self._need()
+        return self.backend.status(self.handle)
+
+    def cost(self) -> dict:
+        st = self.status()
+        return {
+            "dseq": self.handle.dseq,
+            "state": st.state,
+            "url": self.handle.url,
+            "gpu": self.handle.gpu,
+            "usd_hr": self.handle.usd_hr,
+            "hours_limit": self.handle.hours,
+            "age_h": st.age_h,
+            "est_spent_usd": st.spent_usd,
+            "escrow_transferred_act": st.escrow_transferred_act,
+            "restarts": self.restarts,
+            "note": "deposits are escrow, unspent funds return on close",
+        }
+
+    def _need(self) -> None:
+        if not self._opened:
+            raise RuntimeError("box is not open; use Box.open() or a with block")
+        if self.client is None:
+            raise RuntimeError("box has no client")
+        assert self.handle is not None
+
+
+class Job:
+    def __init__(self, box: Box, name: str):
+        self.box = box
+        self.name = name
+
+    def status(self, tail: int = 4000) -> dict:
+        return self.box.job(self.name, tail)
+
+    def logs(self, tail: int = 4000) -> str:
+        return self.status(tail).get("log", "")
+
+    def wait(
+        self,
+        *,
+        get: list[str] | None = None,
+        down: bool = False,
+        every: float = 60.0,
+        unreachable_min: float = 20.0,
+    ) -> int:
+        deadline = time.time() + unreachable_min * 60
+        rc = 1
+        while True:
+            try:
+                self.box.check_boot()
+                info = self.box.job(self.name, tail=600)
+                deadline = time.time() + unreachable_min * 60
+            except Exception as exc:
+                if time.time() > deadline:
+                    print(
+                        f"box unreachable for {unreachable_min} min ({exc})",
+                        file=sys.stderr,
+                    )
+                    rc = Unreachable.exit_code
+                    break
+                time.sleep(every)
+                continue
+
+            if info.get("unknown") or info.get("lost"):
+                print("job is gone, most likely the container restarted", file=sys.stderr)
+                rc = JobLost.exit_code
+                break
+            if not info.get("running"):
+                print(info.get("log", ""), file=sys.stderr)
+                rc = 0 if info.get("exit") == 0 else int(info.get("exit") or 1)
+                break
+            time.sleep(every)
+
+        for spec in get or []:
+            remote, _, local = spec.partition(":")
+            try:
+                n = self.box.get(remote, local or None)
+                print(f"got {local or remote} {n} bytes, checksum ok", file=sys.stderr)
+            except BaseException as exc:
+                print(f"could not get {remote}: {exc}", file=sys.stderr)
+                rc = rc or 1
+
+        if down:
+            self.box.down(exit_code=rc)
+        return rc
+
+
+@dataclass
+class Result:
+    exit: int
+    name: str
+    job: str
+    cost_usd: float = 0.0
+    outputs: list[str] = field(default_factory=list)
+
+
+def run(
+    cmd: str,
+    *,
+    gpu: str | list[str] | None = None,
+    put: list[str] | None = None,
+    get: list[str] | None = None,
+    resume: bool = False,
+    name: str | None = None,
+    **kwargs: Any,
+) -> Result:
+    """One-shot: up, put, run, wait, get, down. Returns the job's exit code."""
+    with Box(name=name, gpu=gpu, **kwargs) as box:
+        for pair in put or []:
+            local, _, remote = pair.partition(":")
+            box.put(local, remote or None)
+        job = box.run("job", cmd, resume=resume)
+        rc = job.wait(get=get, down=True)
+        cost = float(box.last_cost)
+    return Result(exit=rc, name=box.name, job=job.name, cost_usd=cost, outputs=get or [])
+
+
+def spec_models(gpu: str | list[str] | None) -> list[str]:
+    if gpu is None:
+        return list(DEFAULT_GPU_MODELS)
+    if isinstance(gpu, str):
+        if gpu.strip().lower() == "any":
+            return ["any"]
+        return [x.strip() for x in gpu.split(",") if x.strip()]
+    return list(gpu)
+
+
+def _as_list(value: str | list[str] | None) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [x.strip() for x in value.split(",") if x.strip()]
+    return list(value)
