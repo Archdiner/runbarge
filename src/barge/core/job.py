@@ -259,7 +259,7 @@ class Box:
             "ours_open": ours_open,
         }
 
-    def reconcile(self) -> dict[str, list[str]]:
+    def reconcile(self, apply: bool = True) -> dict[str, list[str]]:
         owned = {
             str(data.get("run_id"))
             for data in self.state.all()
@@ -286,7 +286,7 @@ class Box:
             ):
                 continue
             orphans.add(run_id)
-        return self.backend.reconcile(self.cfg.installation_id, owned, orphans)
+        return self.backend.reconcile(self.cfg.installation_id, owned, orphans, apply=apply)
 
     def down(self, exit_code: int | None = None) -> None:
         self.close(exit_code=exit_code, note="down")

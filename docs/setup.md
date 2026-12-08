@@ -5,6 +5,8 @@ Paste this into your coding agent:
 > Set me up with Barge so you can run GPU jobs for me. Follow
 > https://runbarge.com/setup.md
 
+If that URL does not resolve yet, use `docs/setup.md` from the checkout.
+
 ## For the agent
 
 1. Install the CLI.
@@ -19,13 +21,19 @@ Paste this into your coding agent:
    uv tool install runbarge
    ```
 
+   If `runbarge` is not on PyPI yet, install from the checkout instead:
+
+   ```bash
+   pip install -e .
+   ```
+
 2. Check the machine.
 
    ```bash
    barge doctor
    ```
 
-   If it says the key is missing, stop and give the human the three steps in
+   If it says the key is missing, stop and give the human the four steps in
    "The human-only Akash step" below. Then wait for them to run `! barge login`.
 
 3. Install the agent instructions.
@@ -34,14 +42,20 @@ Paste this into your coding agent:
    barge skill install
    ```
 
+   For OpenCode, point it at the config directory:
+
+   ```bash
+   barge skill install --path ~/.config/opencode
+   ```
+
 4. Run the two-minute end-to-end demo.
 
    ```bash
    barge demo
    ```
 
-   It uses a free trial GPU when one is available, otherwise a CPU box. It
-   prints a receipt and closes the box.
+   It uses a free trial GPU when one is available, otherwise a CPU box (a
+   fraction of a cent). It prints a receipt and closes the box.
 
 5. Tell the human what they can ask for:
 

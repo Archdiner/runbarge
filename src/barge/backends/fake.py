@@ -137,5 +137,6 @@ class FakeBackend:
         installation_id: str,
         owned_run_ids: set[str],
         orphans: set[str],
+        apply: bool = True,
     ) -> dict[str, list[str]]:
-        return {"closed": [], "foreign": []}
+        return {"closed": [], "orphans": [], "foreign": []}
