@@ -232,7 +232,7 @@ def build_parser() -> argparse.ArgumentParser:
     si = sk_sub.add_parser("install")
     si.add_argument("--path", default=".", help="project root")
     si.add_argument("--force", action="store_true")
-    sub.add_parser("demo", help="one-minute end-to-end run")
+    sub.add_parser("demo", help="about two-minute demo")
     sub.add_parser("update", help="upgrade the runbarge package")
     un = sub.add_parser("uninstall", help="remove the keychain entry and local state")
     un.add_argument("--yes", action="store_true")
@@ -477,10 +477,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.json:
                 _json_out(result)
             else:
-                print(
-                    f"key {result.get('key', 'from AKASH_API_KEY')} "
-                    f"valid, balance ${result['balance_usd'] or 0:.2f}"
-                )
+                print(f"key valid, balance ${result['balance_usd'] or 0:.2f}")
                 print("stored in the OS keychain" if result["stored"] else "using AKASH_API_KEY")
             return 0
 

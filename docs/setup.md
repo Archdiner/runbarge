@@ -34,7 +34,7 @@ Paste this into your coding agent:
    barge skill install
    ```
 
-4. Run the one-minute end-to-end demo.
+4. Run the two-minute end-to-end demo.
 
    ```bash
    barge demo

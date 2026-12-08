@@ -123,6 +123,10 @@ class GuaranteeTest(unittest.TestCase):
         self.assertTrue(budget_allows(0.0, 0.0, 1.0, 2.0))
         self.assertTrue(budget_allows(0.5, 0.5, 1.0, 2.0))
         self.assertEqual(choose_offer([Offer("x", "a100", 1.0)], 1.0, set()).provider, "x")
+        self.assertEqual(
+            choose_offer([Offer("x", "a100", 1.0 + 1e-9)], 1.0, set()).provider,
+            "x",
+        )
         self.assertIsNone(choose_offer([Offer("x", "a100", 1.0)], 0.99, set()))
         self.assertEqual(
             choose_offer(offers, 1.0, {"cheap-denied"}, prefer="missing").provider,
@@ -133,8 +137,10 @@ class GuaranteeTest(unittest.TestCase):
         self.assertTrue(job_outcome({"exit": 0, "running": False}).succeeded)
         self.assertEqual(job_outcome({"exit": 7, "running": False}).code, 7)
         self.assertEqual(job_outcome({"unknown": True}).kind, OutcomeKind.LOST)
+        self.assertIn("restart", job_outcome({"unknown": True}).reason)
         self.assertEqual(job_outcome({"lost": True}).code, 3)
         self.assertEqual(job_outcome({"exit": None, "running": False}).kind, OutcomeKind.LOST)
+        self.assertIn("never", job_outcome({"exit": None, "running": False}).reason)
         self.assertFalse(job_outcome({"exit": 1, "running": False}).succeeded)
         self.assertEqual(job_outcome({"running": True}).kind, OutcomeKind.RUNNING)
         self.assertEqual(job_outcome({"exit": -15, "running": False}).code, -15)
