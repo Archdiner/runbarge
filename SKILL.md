@@ -86,8 +86,9 @@ project saw 18 restarts in 45 minutes, even with an idle container.
 
 - `quote` shows every bid with provider address, GPU model and price, then
   closes. Use it before a big run.
-- Always pin GPU models (`--gpu a100,h100`). `--gpu any` takes the cheapest
-  card, which may be an 8 GB one.
+- Always pin GPU models (`--gpu a100,h100`). `--gpu any` resolves to the
+  nvidia models listed right now, then takes the cheapest, which may be an
+  8 GB one.
 - Denied providers are never leased, even when they are the only bidders.
 - If the leased provider does not bring the box up within `--start-timeout`
   minutes (default 10 CPU, 20 GPU), `up` closes it, denies it, and tries the

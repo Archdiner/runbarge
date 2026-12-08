@@ -19,7 +19,15 @@ from ..core.decisions import choose_offer
 from ..core.pricing import uact_for_usd_hr
 from ..core.pricing import usd_hr as to_usd_hr
 from ..errors import AkashError, CloseFailed, NoBid, StartFailed
-from .base import RUN_ID_ENV, BoxSpec, BoxStatus, Handle, Offer, OwnedDeployment
+from .base import (
+    DEFAULT_GPU_MODELS,
+    RUN_ID_ENV,
+    BoxSpec,
+    BoxStatus,
+    Handle,
+    Offer,
+    OwnedDeployment,
+)
 
 API = "https://console-api.akash.network/v1"
 UA = {"User-Agent": "barge/0.1"}
@@ -72,15 +80,17 @@ class AkashBackend:
         )
         gpu = ""
         if spec.gpus:
-            models = ""
-            if spec.gpu_models and spec.gpu_models != ["any"]:
-                models = "\n".join(f"                - model: {m}" for m in spec.gpu_models)
+            models_list = spec.gpu_models
+            if not models_list or models_list == ["any"]:
+                models_list = list(DEFAULT_GPU_MODELS)
+            models = "\n".join(f"                - model: {m}" for m in models_list)
             gpu = f"""
         gpu:
           units: {spec.gpus}
           attributes:
             vendor:
-              nvidia:{chr(10) + models if models else " []"}"""
+              nvidia:
+{models}"""
         if spec.persist:
             store = f"""
           - size: {spec.disk}
@@ -187,9 +197,30 @@ deployment:
             )
         return sorted(out, key=lambda o: o.usd_hr)
 
+    def live_models(self) -> list[str]:
+        try:
+            details = (self.api("GET", "/gpu").get("gpus") or {}).get("details") or {}
+        except AkashError:
+            return []
+        out: list[str] = []
+        for entry in details.get("nvidia", []):
+            model = str(entry.get("model") or "").strip()
+            if model and model not in out:
+                out.append(model)
+        return out
+
+    def _with_models(self, spec: BoxSpec) -> BoxSpec:
+        if not spec.gpus or spec.gpu_models not in (["any"], []):
+            return spec
+        models = self.live_models()
+        if not models:
+            raise NoBid("no nvidia models are listed right now; pin one with --gpu")
+        return replace(spec, gpu_models=models)
+
     def quote(self, spec: BoxSpec) -> list[Offer]:
         from ..core.state import State
 
+        spec = self._with_models(spec)
         spec.validate()
         token = secrets.token_hex(16)
         run_id = spec.run_id or ("quote-" + secrets.token_hex(4))
@@ -237,6 +268,7 @@ deployment:
         offer: Offer | None = None,
         on_deploy: Callable[[str], None] | None = None,
     ) -> Handle:
+        spec = self._with_models(spec)
         spec.validate()
         deny = self._deny(spec)
         timeout = self.cfg.timeout_min(spec.gpus)
