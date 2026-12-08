@@ -49,9 +49,29 @@ class SDLTest(unittest.TestCase):
         sdl = self.backend.sdl(BoxSpec(gpus=0), "tok")
         self.assertNotIn("gpu:", sdl)
 
-    def test_any_gpu_has_empty_model_list(self):
+    def test_unpinned_gpu_uses_the_default_model_list(self):
         sdl = self.backend.sdl(BoxSpec(gpu_models=["any"]), "tok")
-        self.assertIn("nvidia: []", sdl)
+        self.assertIn("gpu:\n          units: 1", sdl)
+        self.assertIn("- model: a100", sdl)
+        self.assertNotIn("nvidia: []", sdl)
+
+    def test_any_resolves_to_live_nvidia_models(self):
+        def fake(method, path, **kw):
+            self.assertEqual(path, "/gpu")
+            return {
+                "gpus": {
+                    "details": {
+                        "nvidia": [{"model": "a100"}, {"model": "a100"}, {"model": "h100"}],
+                        "amd": [{"model": "mi300x"}],
+                    }
+                }
+            }
+
+        self.backend.api = fake  # type: ignore[method-assign]
+        spec = self.backend._with_models(BoxSpec(gpu_models=["any"]))
+        self.assertEqual(spec.gpu_models, ["a100", "h100"])
+        pinned = BoxSpec(gpu_models=["a100"])
+        self.assertIs(self.backend._with_models(pinned), pinned)
 
     def test_price_ceiling_from_max_usd_hr(self):
         sdl = self.backend.sdl(BoxSpec(max_usd_hr=1.0), "tok")

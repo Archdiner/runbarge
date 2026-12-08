@@ -57,7 +57,11 @@ def _receipt(box: Box) -> None:
 
 
 def _add_box_args(p: argparse.ArgumentParser, require_cap: bool = False) -> None:
-    p.add_argument("--gpu", default=",".join(DEFAULT_GPU_MODELS), help="comma list, or 'any'")
+    p.add_argument(
+        "--gpu",
+        default=",".join(DEFAULT_GPU_MODELS),
+        help="comma list, or 'any' for every nvidia card listed now",
+    )
     p.add_argument("--gpus", type=int, default=1, help="0 for a CPU-only box")
     p.add_argument("--cpu", type=float, default=8.0)
     p.add_argument("--mem", default="48Gi")
