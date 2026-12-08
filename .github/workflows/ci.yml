@@ -61,8 +61,11 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: python scripts/openapi_check.py
       - run: python scripts/simulate.py --seeds 100000
-      - if: ${{ secrets.AKASH_API_KEY != '' }}
-        env:
+      - env:
           AKASH_API_KEY: ${{ secrets.AKASH_API_KEY }}
-          BARGE_LIVE: "1"
-        run: python -m unittest tests.test_live_contract -v
+        run: |
+          if [ -z "$AKASH_API_KEY" ]; then
+            echo "canary key not configured, skipping live canary"
+            exit 0
+          fi
+          BARGE_LIVE=1 python -m unittest discover -s tests -p "test_live_contract.py" -v
