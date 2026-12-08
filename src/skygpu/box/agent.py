@@ -132,10 +132,11 @@ class Handler(BaseHTTPRequestHandler):
             if kind == "ls":
                 path = safe(rest)
                 out = []
+                base = os.path.realpath(ROOT)
                 for dirpath, _, filenames in os.walk(path):
                     for name in filenames:
                         full = os.path.join(dirpath, name)
-                        out.append([os.path.relpath(full, ROOT), os.path.getsize(full)])
+                        out.append([os.path.relpath(full, base), os.path.getsize(full)])
                     if len(out) > 5000:
                         break
                 return self.reply(200, out)

@@ -57,6 +57,17 @@ class BoxTest(unittest.TestCase):
 
             self.assertEqual(Job(box, "nope").wait(every=0.2), 3)
 
+    def test_directory_get(self):
+        out_dir = os.path.join(self.tmp.name, "outdir")
+        box = Box(name="t4", backend=self.backend, cfg=self.cfg, gpus=0, hours=1)
+        with box:
+            job = box.run("j", "mkdir -p out && echo a > out/a.txt && echo b > out/b.txt")
+            rc = job.wait(get=[f"out:{out_dir}"], every=0.2)
+        self.assertEqual(rc, 0)
+        self.assertEqual(sorted(os.listdir(out_dir)), ["a.txt", "b.txt"])
+        with open(os.path.join(out_dir, "a.txt")) as fh:
+            self.assertEqual(fh.read(), "a\n")
+
     def test_up_is_idempotent_for_an_open_name(self):
         first = Box(name="same", backend=self.backend, cfg=self.cfg, gpus=0, hours=1).open()
         second = Box(name="same", backend=self.backend, cfg=self.cfg, gpus=0, hours=1).open()

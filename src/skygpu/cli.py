@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import secrets
+import shlex
 import sys
 import time
 from typing import Any
@@ -269,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
                 for pair in args.put:
                     local, _, remote = pair.partition(":")
                     box.put(local, remote or None)
-                job = box.run("job", " ".join(cmd), resume=args.resume)
+                job = box.run("job", shlex.join(cmd), resume=args.resume)
                 rc = job.wait(
                     get=args.get,
                     down=True,

@@ -1,0 +1,41 @@
+# skygpu
+
+Cheap, restart-tolerant GPU boxes on Akash. HTTPS on 443 only.
+
+## Install
+
+pip install -e .
+export AKASH_API_KEY=...   # console.akash.network -> Settings -> API Keys
+
+## Commands
+
+skygpu quote --gpu a100,h100 --max-usd-hr 1.0
+skygpu up NAME --gpu a100,h100 --hours 3 --max-usd-hr 1.0 --persist 50Gi
+skygpu put NAME local [remote]
+skygpu get NAME remote [local]
+skygpu sh NAME "short command"
+skygpu run NAME JOB --resume "long command"
+skygpu job NAME JOB
+skygpu jobs NAME
+skygpu kill NAME JOB
+skygpu wait NAME JOB --get out/:./out --down
+skygpu cost NAME
+skygpu status NAME
+skygpu down NAME
+skygpu ls
+skygpu gc --yes
+skygpu ledger --providers
+skygpu mcp
+
+## Rules
+
+- Always pass --hours and --max-usd-hr. Prefer --budget for a hard total.
+- Pin GPU models. --gpu any can take an 8 GB card.
+- Use --persist for anything over a few minutes. /w survives restarts.
+- run --resume reruns the same command after a restart; the job must
+  resume from its own checkpoint.
+- wait returns the job's exit code, 3 if lost to a restart, 4 if unreachable.
+- Start wait --get --down in the background right after run. The GPU stops
+  billing when outputs are safe.
+- Run ls after teardown before saying nothing is running.
+- The provider can read the container and the SDL. Do not upload secrets.
