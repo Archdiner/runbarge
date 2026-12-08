@@ -9,6 +9,7 @@ from base import SRC, AgentProcess  # noqa: F401
 from barge.backends.base import Offer
 from barge.config import load_config
 from barge.core.decisions import (
+    JobOutcome,
     OutcomeKind,
     budget_allows,
     choose_offer,
@@ -23,6 +24,7 @@ from barge.sim.account import SimBackend
 def cfg_at(root: str):
     cfg = load_config()
     cfg.state_dir = Path(root)
+    cfg.orphan_grace_s = 0
     cfg.ensure()
     return cfg
 
@@ -42,20 +44,41 @@ class GuaranteeTest(unittest.TestCase):
             if d.state == "active" and d.run_id.startswith(f"{self.cfg.installation_id}:")
         ]
 
-    def expire_intents(self) -> None:
-        state = State(self.cfg)
-        for intent in state.intents():
-            if not intent.get("closed"):
-                state.update_intent(intent["run_id"], deadline=0)
-
     def test_g1_crash_after_create_leaves_no_orphan(self):
         sim = SimBackend(crash_after_create=1)
         box = Box(name="a", backend=sim, cfg=self.cfg, gpus=0, hours=1)
         with self.assertRaises(Crash):
             box.open()
         self.assertEqual(len(self.active_owned(sim)), 1)
-        self.expire_intents()
         Box(name="b", backend=sim, cfg=self.cfg, gpus=0, hours=1).reconcile()
+        self.assertEqual(self.active_owned(sim), [])
+
+    def test_g1_grace_holds_before_closing(self):
+        self.cfg.orphan_grace_s = 600
+        sim = SimBackend(crash_after_create=1)
+        with self.assertRaises(Crash):
+            Box(name="a", backend=sim, cfg=self.cfg, gpus=0, hours=1).open()
+        Box(name="b", backend=sim, cfg=self.cfg, gpus=0, hours=1).reconcile()
+        self.assertEqual(len(self.active_owned(sim)), 1)
+        state = State(self.cfg)
+        intent = state.intents()[0]
+        state.update_intent(intent["run_id"], created=0)
+        Box(name="c", backend=sim, cfg=self.cfg, gpus=0, hours=1).reconcile()
+        self.assertEqual(self.active_owned(sim), [])
+
+    def test_g1_live_lock_blocks_cleanup(self):
+        sim = SimBackend(crash_after_create=1)
+        with self.assertRaises(Crash):
+            Box(name="a", backend=sim, cfg=self.cfg, gpus=0, hours=1).open()
+        state = State(self.cfg)
+        run_id = state.intents()[0]["run_id"]
+        fd = state.acquire_lock(run_id)
+        try:
+            Box(name="b", backend=sim, cfg=self.cfg, gpus=0, hours=1).reconcile()
+            self.assertEqual(len(self.active_owned(sim)), 1)
+        finally:
+            state.release_lock(fd)
+        Box(name="c", backend=sim, cfg=self.cfg, gpus=0, hours=1).reconcile()
         self.assertEqual(self.active_owned(sim), [])
 
     def test_g1_close_failure_does_not_claim_closed(self):
@@ -98,6 +121,13 @@ class GuaranteeTest(unittest.TestCase):
         )
         self.assertFalse(budget_allows(1.0, 1.0, 1.0, 2.0))
         self.assertTrue(budget_allows(0.0, 0.0, 1.0, 2.0))
+        self.assertTrue(budget_allows(0.5, 0.5, 1.0, 2.0))
+        self.assertEqual(choose_offer([Offer("x", "a100", 1.0)], 1.0, set()).provider, "x")
+        self.assertIsNone(choose_offer([Offer("x", "a100", 1.0)], 0.99, set()))
+        self.assertEqual(
+            choose_offer(offers, 1.0, {"cheap-denied"}, prefer="missing").provider,
+            "better",
+        )
 
     def test_g4_success_only_on_exit_zero(self):
         self.assertTrue(job_outcome({"exit": 0, "running": False}).succeeded)
@@ -106,6 +136,36 @@ class GuaranteeTest(unittest.TestCase):
         self.assertEqual(job_outcome({"lost": True}).code, 3)
         self.assertEqual(job_outcome({"exit": None, "running": False}).kind, OutcomeKind.LOST)
         self.assertFalse(job_outcome({"exit": 1, "running": False}).succeeded)
+        self.assertEqual(job_outcome({"running": True}).kind, OutcomeKind.RUNNING)
+        self.assertEqual(job_outcome({"exit": -15, "running": False}).code, -15)
+        self.assertEqual(job_outcome({"unknown": True}).code, 3)
+        self.assertEqual(
+            job_outcome({"unknown": False, "lost": False, "running": True}).kind,
+            OutcomeKind.RUNNING,
+        )
+        self.assertEqual(job_outcome({"unknown": True, "exit": 0}).kind, OutcomeKind.LOST)
+        self.assertEqual(job_outcome({"lost": True, "exit": 0}).kind, OutcomeKind.LOST)
+        self.assertEqual(job_outcome({"exit": 1}).code, 1)
+        self.assertEqual(job_outcome({"exit": -1}).code, -1)
+        self.assertEqual(job_outcome({"exit": 0, "running": True}).kind, OutcomeKind.RUNNING)
+
+    def test_outcome_codes(self):
+        expected = {
+            OutcomeKind.SUCCEEDED: 0,
+            OutcomeKind.LOST: 3,
+            OutcomeKind.UNREACHABLE: 4,
+            OutcomeKind.START_TIMEOUT: 4,
+            OutcomeKind.NO_BID: 4,
+            OutcomeKind.OVER_BUDGET: 4,
+            OutcomeKind.CLOSE_FAILED: 5,
+            OutcomeKind.RUNNING: 1,
+        }
+        for kind, code in expected.items():
+            self.assertEqual(JobOutcome(kind).code, code)
+        self.assertEqual(JobOutcome(OutcomeKind.FAILED, exit_code=9).code, 9)
+        self.assertEqual(JobOutcome(OutcomeKind.FAILED, exit_code=None).code, 1)
+        self.assertFalse(JobOutcome(OutcomeKind.FAILED).succeeded)
+        self.assertTrue(JobOutcome(OutcomeKind.SUCCEEDED).succeeded)
 
     def test_g7_open_is_idempotent(self):
         sim = SimBackend()
@@ -221,9 +281,6 @@ class SimulationTest(unittest.TestCase):
                 except Crash:
                     crashed = True
                 if crashed:
-                    for intent in State(cfg).intents():
-                        if not intent.get("closed"):
-                            State(cfg).update_intent(intent["run_id"], deadline=0)
                     Box(name=f"r{seed}", backend=sim, cfg=cfg, gpus=0, hours=1).reconcile()
                 else:
                     try:

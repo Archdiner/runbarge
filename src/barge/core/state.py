@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import fcntl
 import json
 import os
+import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -85,3 +87,43 @@ class State:
             except Exception:
                 continue
         return out
+
+    def lock_path(self, run_id: str) -> Path:
+        if not run_id or "/" in run_id or ".." in run_id:
+            raise ValueError("bad run id")
+        return self.cfg.locks_dir / f"{run_id}.lock"
+
+    def acquire_lock(self, run_id: str) -> int | None:
+        path = self.lock_path(run_id)
+        fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(fd)
+            return None
+        return fd
+
+    @staticmethod
+    def release_lock(fd: int | None) -> None:
+        if fd is None:
+            return
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+    def lock_held(self, run_id: str) -> bool:
+        fd = self.acquire_lock(run_id)
+        if fd is None:
+            return True
+        self.release_lock(fd)
+        return False
+
+    @staticmethod
+    def proc_start(pid: int) -> str:
+        try:
+            return subprocess.check_output(
+                ["ps", "-o", "lstart=", "-p", str(pid)], text=True, timeout=5
+            ).strip()
+        except Exception:
+            return ""

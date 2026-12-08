@@ -22,8 +22,9 @@ is taken there. `docs/SPEC.md` is the original spec and predates the name.
 |---|---|
 | CPU box: probe, up, put/get with sha256, job, wait with download, down, ls | passed 2026-12-08, ~$0.0002 |
 | A100-SXM4-40GB: `torch.cuda` true, `nvidia-smi` clean | passed 2026-12-08, $0.0209 |
-| Fake backend and job outcomes: files, restarts, lost, non-zero, 503 retries | 48 tests (1 live skipped) |
-| TLC model: G1 liveness with fairness only on the runtime limit | 57 states, no error |
+| Fake backend and job outcomes: files, restarts, lost, non-zero, 503 retries | 51 tests (1 live skipped) |
+| Onboarding: doctor, env login, skill install, demo on trial V100 | demo 2m25, $0.0076 |
+| TLC model: G1 liveness with fairness only on the runtime limit | 361 states, no error |
 | Ownership simulator: crash after create, close failure, foreign deployments | 2,000 seeds in `scripts/simulate.py` |
 
 The guarantees are G1 to G7; see `docs/GUARANTEES.md` for the code and test
@@ -45,6 +46,8 @@ container lifetimes of 39, 36, 30, 4.7, 4.5 and 4 minutes, then 18 restarts in
 claim gets tested instead of repeated.
 
 ## Install
+
+Agent setup: `docs/setup.md`, served at https://runbarge.com/setup.md.
 
 ```bash
 cd barge
@@ -137,6 +140,46 @@ barge mcp
 
 Tools: `quote`, `up`, `put`, `get`, `sh`, `run_job`, `job_status`,
 `wait_job`, `cost`, `down`, `list_active`.
+
+## Price comparison
+
+Barge does not own or price compute. These are observed bids and public list
+prices, as of 2026-12-08.
+
+| Supply | GPU | USD per hour | Source |
+|---|---|---|---|
+| Akash, observed | A100 40/80 GB | 0.50 to 1.56 | barge ledger, 2026-12-08 |
+| Akash, observed | H100 80 GB | 2.56 | barge ledger, 2026-12-08 |
+| RunPod, list | A100 | 1.2 to 1.9 | runpod.io pricing cited in the spec |
+| Modal, list | H100 sandbox | 3.95 | modal.com sandbox page cited in the spec |
+
+Akash prices move by the minute. Always run `barge quote` and set a cap.
+
+## Examples
+
+Train one model:
+
+```bash
+barge up exp1 --gpu a100 --hours 2 --max-usd-hr 0.8 --persist 20Gi
+barge put exp1 train.py
+barge exec exp1 train --resume "python train.py --epochs 3"
+barge wait exp1 train --every 60 --get out/:./out --down
+```
+
+Sweep on one box:
+
+```bash
+for lr in 1e-3 3e-4 1e-4; do
+  barge exec exp1 "lr_$lr" "python train.py --lr $lr --out out/$lr.json"
+done
+barge jobs exp1
+barge wait exp1 "lr_3e-4" --get out/3e-4.json:./3e-4.json
+```
+
+Serve-style is not supported yet. The box agent owns the ingress port, and
+there is no separate proxy to a model server. Use a plain HTTP server inside
+the box through `exec` and `sh` if you need a quick check, or wait for the
+proxy.
 
 ## How it works
 
@@ -247,7 +290,7 @@ PYTHONPATH=src python3 scripts/simulate.py --seeds 2000
 
 ## Not built yet
 
-- TLC runs in CI; the local run is 57 distinct states with no error.
+- TLC runs in CI; the local run is 361 distinct states with no error.
 - 100,000-seed nightly, mutation testing and the live canary are wired in
   `.github/workflows/ci.yml` but not observed running here.
 - OpenAPI drift is a script (`scripts/openapi_check.py`), not a scheduled job

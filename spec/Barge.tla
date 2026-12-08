@@ -59,18 +59,23 @@ RuntimeLimit(d) ==
 RuntimeLimitAction ==
     \E d \in Deployments : RuntimeLimit(d)
 
-Stutter ==
-    /\ steps >= MaxSteps \/ active = {}
-    /\ UNCHANGED vars
+Tick ==
+    /\ steps < MaxSteps
+    /\ steps' = steps + 1
+    /\ UNCHANGED <<created, active, closed, owned, tag>>
+
+Done ==
+    UNCHANGED vars
 
 Next ==
+    \/ Done
     \/ \E d \in Deployments, run \in {"r1", "r2"} : Create(d, run)
     \/ \E d \in Deployments : LoseRecord(d)
     \/ \E d \in Deployments : Reconcile(d)
     \/ RuntimeLimitAction
-    \/ Stutter
+    \/ Tick
 
-Spec == Init /\ [][Next]_vars /\ WF_vars(RuntimeLimitAction)
+Spec == Init /\ [][Next]_vars /\ WF_vars(Tick) /\ WF_vars(RuntimeLimitAction)
 
 NoForeignClose ==
     closed \subseteq created
@@ -79,6 +84,6 @@ NoOrphan ==
     created = active \union closed
 
 EventuallyClosed ==
-    \A d \in Deployments : d \in created => <>(d \in closed)
+    <>([](created = closed))
 
 ====

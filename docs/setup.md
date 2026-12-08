@@ -1,0 +1,88 @@
+# Set up Barge
+
+Paste this into your coding agent:
+
+> Set me up with Barge so you can run GPU jobs for me. Follow
+> https://runbarge.com/setup.md
+
+## For the agent
+
+1. Install the CLI.
+
+   ```bash
+   pipx install runbarge
+   ```
+
+   If pipx is missing, use uv:
+
+   ```bash
+   uv tool install runbarge
+   ```
+
+2. Check the machine.
+
+   ```bash
+   barge doctor
+   ```
+
+   If it says the key is missing, stop and give the human the three steps in
+   "The human-only Akash step" below. Then wait for them to run `! barge login`.
+
+3. Install the agent instructions.
+
+   ```bash
+   barge skill install
+   ```
+
+4. Run the one-minute end-to-end demo.
+
+   ```bash
+   barge demo
+   ```
+
+   It uses a free trial GPU when one is available, otherwise a CPU box. It
+   prints a receipt and closes the box.
+
+5. Tell the human what they can ask for:
+
+   - "train this model on an A100 for under $2"
+   - "sweep these three learning rates on one GPU"
+   - "run this eval and bring back the JSON"
+   - "what is the cheapest A100 right now?"
+
+## The human-only Akash step
+
+The agent cannot do these:
+
+1. Create an Akash account at https://runbarge.com/akash (our Console referral
+   link).
+2. Add a card in the Console. Credits are prepaid; Barge never holds or prices
+   compute.
+3. Create an API key in Console, Settings, API Keys.
+4. Run `! barge login` in the agent session. The prompt is hidden, the key goes
+   to the OS keychain, and it never enters the chat.
+
+`AKASH_API_KEY` still works for CI. Barge never prints the key.
+
+## Every doctor result and what to do
+
+| Doctor says | What to do |
+|---|---|
+| `key missing` | Human runs the four steps above, then `! barge login` |
+| `key not ok` | The key was rejected. Create a new one in Console and run `! barge login` |
+| `balance is low` | Add a card or top up at https://console.akash.network |
+| `network not ok` | Allow HTTPS to `console-api.akash.network` on 443 |
+| `N tracked box(es) still open` | Run `barge ls`, then `barge down NAME` |
+| `no acceptable bid` | Lower `--mem` or `--disk`, drop `--persist`, or raise `--max-usd-hr` |
+| `close failed` | Run `barge ls`, then `barge gc --yes`; do not assume the box closed |
+
+## The rules Barge gives the agent
+
+- Rent with `up` or `run`. Always pass `--max-usd-hr` and `--hours`.
+- Attach with `exec`, `put`, `get`, `sh`, `logs`, `job`, `jobs`, `kill`,
+  `wait`, `cost`, `status`, `down`. These never spend.
+- Use `wait --get ... --down` so outputs are safe and the box closes.
+- `exec --resume` can run a job twice. Make jobs idempotent.
+- Run `barge ls` before saying nothing is running.
+- Never close a deployment Barge did not create. The account can hold other
+  people's boxes.

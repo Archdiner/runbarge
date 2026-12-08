@@ -136,6 +136,6 @@ class FakeBackend:
         self,
         installation_id: str,
         owned_run_ids: set[str],
-        intents: dict[str, dict],
+        orphans: set[str],
     ) -> dict[str, list[str]]:
         return {"closed": [], "foreign": []}

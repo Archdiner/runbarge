@@ -28,3 +28,6 @@ deny = ""
 # Optional policy: refuse a run over $1 unless a finished <=$1 pilot with the
 # same GPU exists in the ledger. Off by default; also --require-pilot.
 require_pilot = false
+
+# Close an orphan from a dead local process after this many seconds.
+orphan_grace_s = 600

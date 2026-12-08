@@ -5,7 +5,7 @@ lives, and how it is tested.
 
 | # | Contract | Code | Test |
 |---|---|---|---|
-| G1 | No orphan billing. Every deployment Barge creates is eventually closed, even if the client dies. | `State.write_intent` before `create`; `BARGE_RUN_ID=<installation>:<run>`; `_close_verified`; `Box.reconcile`; `AkashBackend.reconcile` | crash/close tests, 200-seed simulation, TLC `EventuallyClosed` |
+| G1 | No orphan billing. Every deployment Barge creates is eventually closed, even if the client dies. | `State.write_intent` before `create`; pid, process start and a held lock; `BARGE_RUN_ID=<installation>:<run>`; `_close_verified`; `Box.reconcile` closes a dead run after `orphan_grace_s` | crash/grace/lock tests, 200-seed simulation, TLC `EventuallyClosed` |
 | G2 | Never touches a deployment it did not create, including another Barge installation on the same account. | `OwnedDeployment` only; cleanup filters by installation ID and reports others | foreign-install test, 200-seed simulation |
 | G3 | Money caps hold. No bid above `max_usd_hr`, no denied provider, no worst case over budget. | `core.decisions.choose_offer`, `budget_allows`, `BoxSpec.validate` | `test_g3_offer_choice_never_denied_or_over_cap` |
 | G4 | Never lies. Success only on an observed exit 0; every other ending is typed. | `core.decisions.job_outcome`, `JobOutcome`, `Job.outcome` | `test_g4_success_only_on_exit_zero`, real-server non-zero/lost tests |
@@ -21,13 +21,15 @@ write intent(run_id) ──► POST /deployments (SDL: BARGE_RUN_ID=<install>:<r
         │ crash here                         │ crash here
         ▼                                   ▼
   intent remains                     deployment is tagged
-        └──── reconcile: own install, not owned, deadline passed? close and verify ────┘
+        └──── reconcile: own install, lock free, 10 min grace passed? close and verify ────┘
 
 other installation's tag: report only, never close.
 ```
 
-The intent deadline is the run's `--hours` runtime limit. The runtime limit is
-the backstop when no client survives to reconcile.
+The intent holds `pid`, `proc_start` and a held `flock`. If the process dies,
+the lock is released. A run that never reached `open` is closed after
+`orphan_grace_s` (default 600). The `--hours` runtime limit remains the
+backstop when no client survives to reconcile.
 
 ## Installation scoping
 
@@ -58,7 +60,7 @@ are untouched.
 
 `spec/Barge.tla` models create, a lost local record, reconcile, and the
 runtime limit. `EventuallyClosed` is checked as a temporal property with weak
-fairness only on the runtime limit. Local result: 57 distinct states, no error.
+fairness only on the runtime limit. Local result: 361 distinct states, no error. The deliberately broken variant `spec/BargeBroken.tla` drops the runtime limit and TLC reports the temporal violation, so the property is not vacuous.
 CI runs TLC on every push.
 
 ## What is not proven yet
@@ -79,3 +81,12 @@ CI runs TLC on every push.
 | 2026-12-08 | CPU box, put/sh/job/wait/get/down | passed, ~$0.0002 |
 | 2026-12-08 | A100-SXM4-40GB, torch CUDA | passed, $0.0209 |
 | 2026-12-08 | live contract: command reached the container | passed, ~$0.001 |
+| 2026-12-08 | demo on trial V100 | passed, 2m25, $0.0076 |
+
+## Mutation testing
+
+`mutmut run` on `src/barge/core/decisions.py`: 67 mutants, 51 killed (76%).
+The 16 survivors are mostly equivalent conditions in `job_outcome` and one
+boundary in `choose_offer`; the tests added for exact caps, empty budgets and
+typed outcomes killed the rest. Run it with `mutmut run`; the configuration is
+in `pyproject.toml`.

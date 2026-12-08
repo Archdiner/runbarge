@@ -10,13 +10,13 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Asad Rizvi" }]
-dependencies = ["requests>=2.28"]
+dependencies = ["requests>=2.28", "keyring>=24"]
 
 [project.scripts]
 barge = "barge.cli:main"
 
 [project.optional-dependencies]
-dev = ["ruff>=0.6", "mypy>=1.10", "hypothesis>=6.100", "import-linter>=2.0"]
+dev = ["ruff>=0.6", "mypy>=1.10", "hypothesis>=6.100", "import-linter>=2.0", "pytest>=8", "mutmut>=3"]
 
 [project.urls]
 Homepage = "https://github.com/Archdiner/barge"
@@ -54,3 +54,8 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 barge = ["box/agent.py"]
+
+[tool.mutmut]
+source_paths = ["src/barge/core/decisions.py"]
+pytest_add_cli_args_test_selection = ["tests/test_guarantees.py"]
+also_copy = ["src/barge"]

@@ -15,6 +15,7 @@ def one(seed: int) -> None:
     with tempfile.TemporaryDirectory() as root:
         cfg = load_config()
         cfg.state_dir = Path(root) / "state"
+        cfg.orphan_grace_s = 0
         cfg.ensure()
         sim = SimBackend(
             crash_after_create=1 if rng.random() < 0.4 else 0,
@@ -25,10 +26,6 @@ def one(seed: int) -> None:
         try:
             box.open()
         except Crash:
-            state = State(cfg)
-            for intent in state.intents():
-                if not intent.get("closed"):
-                    state.update_intent(intent["run_id"], deadline=0)
             Box(name=f"r{seed}", backend=sim, cfg=cfg, gpus=0, hours=1).reconcile()
         else:
             try:
