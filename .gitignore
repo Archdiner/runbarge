@@ -11,3 +11,5 @@ runs/
 mutants/
 spec/*_TTrace_*
 spec/states/
+site/setup.md
+site/SKILL.md

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..backends.base import BoxSpec, BoxStatus, Handle, Offer, OwnedDeployment
@@ -43,12 +44,19 @@ class SimBackend:
         spec.validate()
         return list(self.offers)
 
-    def create(self, spec: BoxSpec, offer: Offer | None = None) -> Handle:
+    def create(
+        self,
+        spec: BoxSpec,
+        offer: Offer | None = None,
+        on_deploy: Callable[[str], None] | None = None,
+    ) -> Handle:
         spec.validate()
         self.seq += 1
         dseq = f"d{self.seq}"
         chosen = offer or self.offers[0]
         self.deployments[dseq] = SimDeployment(dseq, spec.run_id, chosen.provider, chosen.usd_hr)
+        if on_deploy is not None:
+            on_deploy(dseq)
         if self.crash_after_create:
             self.crash_after_create -= 1
             raise Crash("simulated kill after create")

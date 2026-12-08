@@ -6,7 +6,8 @@ from pathlib import Path
 
 from base import SRC, AgentProcess  # noqa: F401
 
-from barge.backends.base import Offer
+from barge.backends.akash import AkashBackend
+from barge.backends.base import BoxSpec, Offer
 from barge.config import load_config
 from barge.core.decisions import (
     JobOutcome,
@@ -17,7 +18,7 @@ from barge.core.decisions import (
 )
 from barge.core.job import Box
 from barge.core.state import State
-from barge.errors import BoxError, CloseFailed, Crash
+from barge.errors import BargeError, BoxError, CloseFailed, Crash
 from barge.sim.account import SimBackend
 
 
@@ -43,6 +44,17 @@ class GuaranteeTest(unittest.TestCase):
             for d in sim.deployments.values()
             if d.state == "active" and d.run_id.startswith(f"{self.cfg.installation_id}:")
         ]
+
+    def test_starting_box_is_tracked_before_ready(self):
+        sim = SimBackend(crash_after_create=1)
+        with self.assertRaises(Crash):
+            Box(name="a", backend=sim, cfg=self.cfg, gpus=0, hours=1).open()
+        data = State(self.cfg).load("a")
+        self.assertEqual(data["dseq"], "d1")
+        self.assertEqual(data["url"], "")
+        self.assertTrue(data.get("run_id"))
+        with self.assertRaises(BargeError):
+            Box.attach("a", cfg=self.cfg, backend=sim)
 
     def test_g1_crash_after_create_leaves_no_orphan(self):
         sim = SimBackend(crash_after_create=1)
@@ -316,6 +328,34 @@ class SimulationTest(unittest.TestCase):
                 for dep in sim.deployments.values():
                     if not dep.run_id.startswith(f"{cfg.installation_id}:"):
                         self.assertEqual(dep.state, "active")
+
+
+class QuoteIntentTest(unittest.TestCase):
+    def test_quote_records_and_closes_an_intent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = cfg_at(os.path.join(tmp, "state"))
+            backend = AkashBackend(cfg, api_key="test")
+            seen = []
+
+            def fake(method, path, **kw):
+                seen.append((method, path))
+                if method == "POST":
+                    return {"data": {"dseq": "4242"}}
+                if path.startswith("/bids"):
+                    return {"data": []}
+                if method == "DELETE":
+                    return {"data": {}}
+                return {"data": {"deployment": {"state": "closed"}}}
+
+            backend.api = fake  # type: ignore[method-assign]
+            offers = backend.quote(BoxSpec(gpus=0, hours=1, max_usd_hr=1.0))
+            self.assertEqual(offers, [])
+            state = State(cfg)
+            intents = state.intents()
+            self.assertEqual(len(intents), 1)
+            self.assertTrue(intents[0]["closed"])
+            self.assertEqual(intents[0]["dseq"], "4242")
+            self.assertIn(("DELETE", "/deployments/4242"), seen)
 
 
 if __name__ == "__main__":

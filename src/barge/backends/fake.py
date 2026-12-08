@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import requests
@@ -42,7 +43,12 @@ class FakeBackend:
             )
         ]
 
-    def create(self, spec: BoxSpec, offer: Offer | None = None) -> Handle:
+    def create(
+        self,
+        spec: BoxSpec,
+        offer: Offer | None = None,
+        on_deploy: Callable[[str], None] | None = None,
+    ) -> Handle:
         spec.validate()
         token = secrets.token_hex(16)
         port = _free_port()
@@ -61,6 +67,8 @@ class FakeBackend:
         )
         self.procs[name] = proc
         self.ports[name] = port
+        if on_deploy is not None:
+            on_deploy(name)
         url = f"http://127.0.0.1:{port}"
         deadline = time.time() + 20
         while time.time() < deadline:

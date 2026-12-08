@@ -46,6 +46,11 @@ few minutes. `exec --resume` reruns the same command after a restart, so the
 job must be safe to rerun. Use `wait --get --down` so the box closes as soon
 as outputs are safe. Run `ls` before saying nothing is running. Never close a
 deployment barge did not create.
+
+Serving: `barge exec NAME serve --resume "vllm serve ... --port 8000"`, then
+`barge job NAME serve`, `barge sh NAME 'curl -sf localhost:8000/health'`, run
+clients with `exec`, `barge kill NAME serve`, then `down`. A server never
+exits, so do not `wait` on it.
 """
 
 
@@ -293,6 +298,8 @@ def demo(cfg: Config) -> dict[str, Any]:
                 code = job.wait(get=[f"demo.json:{local_out}"], down=True, every=2)
             trial = False
         output = local_out.read_text() if local_out.exists() else ""
+        if box.receipt:
+            box.receipt["funding"] = "trial" if trial else "balance"
         return {
             "trial_gpu": trial,
             "gpu": box.handle.gpu if box.handle else None,
@@ -300,6 +307,8 @@ def demo(cfg: Config) -> dict[str, Any]:
             "exit": code,
             "output": output,
             "cost_usd": box.last_cost,
+            "wall_s": (box.receipt or {}).get("wall_s"),
+            "funding": "trial" if trial else "balance",
             "box": name,
         }
 

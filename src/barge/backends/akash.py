@@ -7,6 +7,7 @@ import re
 import secrets
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
@@ -187,22 +188,55 @@ deployment:
         return sorted(out, key=lambda o: o.usd_hr)
 
     def quote(self, spec: BoxSpec) -> list[Offer]:
+        from ..core.state import State
+
         spec.validate()
         token = secrets.token_hex(16)
         run_id = spec.run_id or ("quote-" + secrets.token_hex(4))
         tagged = replace(spec, run_id=run_id)
-        dep = self.api(
-            "POST",
-            "/deployments",
-            json={"data": {"sdl": self.sdl(tagged, token), "runtimeLimitHours": 1}},
-        )["data"]
-        dseq = str(dep["dseq"])
+        state = State(self.cfg)
+        created = time.time()
+        state.write_intent(
+            run_id,
+            {
+                "run_id": run_id,
+                "name": "quote",
+                "created": created,
+                "deadline": created + 3600,
+                "phase": "creating",
+                "pid": os.getpid(),
+                "proc_start": state.proc_start(os.getpid()),
+                "spec": spec.to_dict(),
+            },
+        )
+        lock = state.acquire_lock(run_id)
+        dseq = ""
         try:
+            dep = self.api(
+                "POST",
+                "/deployments",
+                json={"data": {"sdl": self.sdl(tagged, token), "runtimeLimitHours": 1}},
+            )["data"]
+            dseq = str(dep["dseq"])
+            state.update_intent(run_id, dseq=dseq, phase="open")
             return self.bids(dseq, wait=self.cfg.bid_wait_s, want=5)
         finally:
-            self._close_verified(dseq)
+            try:
+                if dseq:
+                    self._close_verified(dseq)
+                    state.close_intent(run_id, "quote")
+                else:
+                    state.close_intent(run_id, "no deployment")
+            finally:
+                if lock is not None:
+                    state.release_lock(lock)
 
-    def create(self, spec: BoxSpec, offer: Offer | None = None) -> Handle:
+    def create(
+        self,
+        spec: BoxSpec,
+        offer: Offer | None = None,
+        on_deploy: Callable[[str], None] | None = None,
+    ) -> Handle:
         spec.validate()
         deny = self._deny(spec)
         timeout = self.cfg.timeout_min(spec.gpus)
@@ -224,6 +258,8 @@ deployment:
             dseq = str(dep["dseq"])
             created = time.time()
             print(f"deployment {dseq} created", file=sys.stderr, flush=True)
+            if on_deploy is not None:
+                on_deploy(dseq)
             chosen = None
             try:
                 all_offers = self.bids(dseq)
