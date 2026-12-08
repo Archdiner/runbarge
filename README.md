@@ -22,7 +22,7 @@ is taken there. `docs/SPEC.md` is the original spec and predates the name.
 |---|---|
 | CPU box: probe, up, put/get with sha256, job, wait with download, down, ls | passed 2026-12-08, ~$0.0002 |
 | A100-SXM4-40GB: `torch.cuda` true, `nvidia-smi` clean | passed 2026-12-08, $0.0209 |
-| Fake backend and job outcomes: files, restarts, lost, non-zero, 503 retries | 51 tests (1 live skipped) |
+| Fake backend and job outcomes: files, restarts, lost, non-zero, 503 retries | 52 tests (1 live skipped) |
 | Onboarding: doctor, env login, skill install, demo on trial V100 | demo 2m25, $0.0076 |
 | TLC model: G1 liveness with fairness only on the runtime limit | 361 states, no error |
 | Ownership simulator: crash after create, close failure, foreign deployments | 2,000 seeds in `scripts/simulate.py` |
@@ -232,7 +232,7 @@ you / agent ── HTTPS 443 ──► provider ingress ──► box agent :800
 | `--budget` | Total USD cap for this box; refuses if `max_usd_hr × hours` exceeds it |
 | `budget_usd_per_day` | Optional in `~/.config/barge/config.toml`; `up` refuses over the worst case |
 | `--require-pilot` | Optional policy: a run over $1 needs a finished <=$1 pilot in the ledger |
-| `gc` | Closes only tracked boxes past their deadline; `--yes` required |
+| `gc` | Reports orphans and stale tracked boxes; closes only with `--yes` |
 | `ls` | Shows untracked active deployments separately; never touches them |
 
 `gc` does not close deployments barge did not create. An account can hold

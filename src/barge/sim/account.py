@@ -111,8 +111,9 @@ class SimBackend:
         installation_id: str,
         owned_run_ids: set[str],
         orphans: set[str],
+        apply: bool = True,
     ) -> dict[str, list[str]]:
-        out: dict[str, list[str]] = {"closed": [], "foreign": []}
+        out: dict[str, list[str]] = {"closed": [], "orphans": [], "foreign": []}
         for dep in self.deployments.values():
             if dep.state != "active" or not dep.run_id:
                 continue
@@ -123,6 +124,9 @@ class SimBackend:
                 continue
             if dep.run_id not in orphans:
                 out["foreign"].append(f"{dep.dseq}:{dep.run_id} (own install, not orphan)")
+                continue
+            if not apply:
+                out["orphans"].append(dep.dseq)
                 continue
             dep.state = "closed"
             out["closed"].append(dep.dseq)

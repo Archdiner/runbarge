@@ -66,6 +66,17 @@ class GuaranteeTest(unittest.TestCase):
         Box(name="c", backend=sim, cfg=self.cfg, gpus=0, hours=1).reconcile()
         self.assertEqual(self.active_owned(sim), [])
 
+    def test_g1_dry_run_does_not_close_orphan(self):
+        sim = SimBackend(crash_after_create=1)
+        with self.assertRaises(Crash):
+            Box(name="a", backend=sim, cfg=self.cfg, gpus=0, hours=1).open()
+        result = Box(name="b", backend=sim, cfg=self.cfg, gpus=0, hours=1).reconcile(apply=False)
+        self.assertTrue(result["orphans"])
+        self.assertEqual(result["closed"], [])
+        self.assertEqual(len(self.active_owned(sim)), 1)
+        Box(name="c", backend=sim, cfg=self.cfg, gpus=0, hours=1).reconcile()
+        self.assertEqual(self.active_owned(sim), [])
+
     def test_g1_live_lock_blocks_cleanup(self):
         sim = SimBackend(crash_after_create=1)
         with self.assertRaises(Crash):

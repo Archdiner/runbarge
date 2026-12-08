@@ -29,7 +29,8 @@ other installation's tag: report only, never close.
 The intent holds `pid`, `proc_start` and a held `flock`. If the process dies,
 the lock is released. A run that never reached `open` is closed after
 `orphan_grace_s` (default 600). The `--hours` runtime limit remains the
-backstop when no client survives to reconcile.
+backstop when no client survives to reconcile. `gc` without `--yes` is
+read-only: it reports orphans, foreign tags and stale boxes but closes none.
 
 ## Installation scoping
 

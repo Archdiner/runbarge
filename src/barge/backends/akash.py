@@ -404,8 +404,9 @@ deployment:
         installation_id: str,
         owned_run_ids: set[str],
         orphans: set[str],
+        apply: bool = True,
     ) -> dict[str, list[str]]:
-        out: dict[str, list[str]] = {"closed": [], "foreign": []}
+        out: dict[str, list[str]] = {"closed": [], "orphans": [], "foreign": []}
         for handle in self.list_active():
             try:
                 dep = self.api("GET", f"/deployments/{handle.dseq}")["data"]
@@ -423,6 +424,9 @@ deployment:
                 continue
             if tag not in orphans:
                 out["foreign"].append(f"{handle.dseq}:{tag} (own install, not orphan)")
+                continue
+            if not apply:
+                out["orphans"].append(handle.dseq)
                 continue
             self._close_verified(handle.dseq)
             out["closed"].append(handle.dseq)

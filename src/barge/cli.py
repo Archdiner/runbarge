@@ -557,9 +557,11 @@ def main(argv: list[str] | None = None) -> int:
                 for d in state.intents()
                 if not d.get("closed") and d.get("run_id")
             }
-            result = backend.reconcile(cfg.installation_id, owned, intents)
+            result = backend.reconcile(cfg.installation_id, owned, intents, apply=args.yes)
             for dseq in result["closed"]:
                 print(f"closed orphan {dseq}")
+            for dseq in result["orphans"]:
+                print(f"would close orphan {dseq}")
             for tag in result["foreign"]:
                 print(f"foreign {tag}")
             now = time.time()

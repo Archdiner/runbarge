@@ -6,6 +6,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.request
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -123,6 +125,20 @@ def login(cfg: Config, key: str | None = None) -> dict[str, Any]:
     }
 
 
+def network_ok() -> bool:
+    request = urllib.request.Request(
+        "https://console-api.akash.network/v1/deployments",
+        headers={"User-Agent": "barge/0.1"},
+    )
+    try:
+        urllib.request.urlopen(request, timeout=10)
+        return True
+    except urllib.error.HTTPError:
+        return True
+    except Exception:
+        return False
+
+
 def doctor(cfg: Config) -> dict[str, Any]:
     source = key_source(cfg)
     result: dict[str, Any] = {
@@ -130,7 +146,7 @@ def doctor(cfg: Config) -> dict[str, Any]:
         "key_source": source,
         "key_valid": False,
         "balance_usd": None,
-        "network": False,
+        "network": network_ok(),
         "active": 0,
         "ours": 0,
         "next": [],
@@ -139,6 +155,10 @@ def doctor(cfg: Config) -> dict[str, Any]:
         result["next"].append(
             "run `barge login` (or set AKASH_API_KEY) to add an Akash Console API key"
         )
+        if not result["network"]:
+            result["next"].append(
+                "cannot reach https://console-api.akash.network on 443; check the network"
+            )
         return result
     try:
         backend = AkashBackend(cfg)
@@ -188,6 +208,14 @@ def skill_install(root: Path, force: bool = False) -> dict[str, str]:
         written["skill"] = str(skill_path)
     else:
         written["skill"] = f"{skill_path} (unchanged)"
+    if root.name == "opencode" and (root / "skills").is_dir():
+        opencode_path = root / "skills" / "barge" / "SKILL.md"
+        if force or not opencode_path.exists():
+            opencode_path.parent.mkdir(parents=True, exist_ok=True)
+            opencode_path.write_text(SKILL)
+            written["opencode"] = str(opencode_path)
+        else:
+            written["opencode"] = f"{opencode_path} (unchanged)"
     agents_path = root / "AGENTS.md"
     if agents_path.exists():
         text = agents_path.read_text()
