@@ -1,17 +1,20 @@
-"""Backend protocol and the records that cross it.
-
-The interface deliberately does not leak Akash concepts, so a RunPod or Vast
-backend can be added later without changing the CLI or the box client.
-"""
-
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from typing import Any, Protocol
 
+RUN_ID_ENV = "BARGE_RUN_ID"
 
 DEFAULT_GPU_MODELS = ["a100", "h100", "rtx4090", "l40s", "a6000", "rtx3090"]
 DEFAULT_IMAGE = "pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime"
+
+
+@dataclass(frozen=True)
+class OwnedDeployment:
+    backend: str
+    run_id: str
+    dseq: str
+    provider: str
 
 
 @dataclass
@@ -31,6 +34,7 @@ class BoxSpec:
     budget_usd: float | None = None
     retries: int = 2
     name: str = ""
+    run_id: str = ""
 
     def validate(self) -> None:
         if self.hours <= 0:
@@ -55,8 +59,8 @@ class BoxSpec:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "BoxSpec":
-        fields = set(cls.__dataclass_fields__)  # type: ignore[attr-defined]
+    def from_dict(cls, data: dict[str, Any]) -> BoxSpec:
+        fields = set(cls.__dataclass_fields__)
         return cls(**{k: v for k, v in data.items() if k in fields})
 
 
@@ -90,13 +94,14 @@ class Handle:
     persist: str | None = None
     boot_id: str | None = None
     ready_after_s: float = 0.0
+    run_id: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "Handle":
-        fields = set(cls.__dataclass_fields__)  # type: ignore[attr-defined]
+    def from_dict(cls, data: dict[str, Any]) -> Handle:
+        fields = set(cls.__dataclass_fields__)
         return cls(**{k: v for k, v in data.items() if k in fields})
 
 
@@ -122,6 +127,8 @@ class Backend(Protocol):
 
     def status(self, h: Handle) -> BoxStatus: ...
 
-    def close(self, h: Handle) -> None: ...
+    def close(self, owned: OwnedDeployment) -> None: ...
 
     def list_active(self) -> list[Handle]: ...
+
+    def reconcile(self, owned_run_ids: set[str], intents: set[str]) -> list[str]: ...

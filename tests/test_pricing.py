@@ -2,7 +2,7 @@ import unittest
 
 from base import SRC  # noqa: F401
 
-from skygpu.core.pricing import uact_for_usd_hr, usd_hr, worst_case_usd
+from barge.core.pricing import uact_for_usd_hr, usd_hr, worst_case_usd
 
 
 class PricingTest(unittest.TestCase):

@@ -5,8 +5,8 @@ import unittest
 
 from base import AgentProcess
 
-from skygpu.box.client import BoxClient
-from skygpu.errors import BoxError, JobLost
+from barge.box.client import BoxClient
+from barge.errors import BoxError
 
 
 class FakeBackendTest(unittest.TestCase):

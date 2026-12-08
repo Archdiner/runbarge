@@ -1,9 +1,3 @@
-"""Append-only run ledger and provider scores.
-
-One JSON line per box at close. The ledger is the source of truth for the
-reliability question; a single anecdote is not.
-"""
-
 from __future__ import annotations
 
 import json

@@ -1,14 +1,13 @@
-import os
 import tempfile
 import unittest
 from pathlib import Path
 
 from base import SRC  # noqa: F401
 
-from skygpu.backends import akash as akash_mod
-from skygpu.backends.akash import AkashBackend
-from skygpu.backends.base import BoxSpec
-from skygpu.config import Config
+from barge.backends import akash as akash_mod
+from barge.backends.akash import AkashBackend
+from barge.backends.base import BoxSpec
+from barge.config import Config
 
 
 class SDLTest(unittest.TestCase):
@@ -25,7 +24,9 @@ class SDLTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_cpu_snapshot(self):
-        spec = BoxSpec(gpus=0, cpu=1, mem="1Gi", disk="2Gi", persist="1Gi", hours=1, max_usd_hr=0.05)
+        spec = BoxSpec(
+            gpus=0, cpu=1, mem="1Gi", disk="2Gi", persist="1Gi", hours=1, max_usd_hr=0.05
+        )
         sdl = self.backend.sdl(spec, "tok")
         with open("tests/golden/sdl_cpu.yaml") as fh:
             self.assertEqual(fh.read(), sdl)

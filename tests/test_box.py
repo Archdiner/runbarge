@@ -4,10 +4,10 @@ import unittest
 
 from base import SRC  # noqa: F401
 
-from skygpu.backends.fake import FakeBackend
-from skygpu.config import load_config
-from skygpu.core import ledger as ledger_mod
-from skygpu.core.job import Box
+from barge.backends.fake import FakeBackend
+from barge.config import load_config
+from barge.core import ledger as ledger_mod
+from barge.core.job import Box
 
 
 class BoxTest(unittest.TestCase):
@@ -53,7 +53,7 @@ class BoxTest(unittest.TestCase):
         with box:
             job = box.run("real", "true")
             job.wait(every=0.2)
-            from skygpu.core.job import Job
+            from barge.core.job import Job
 
             self.assertEqual(Job(box, "nope").wait(every=0.2), 3)
 

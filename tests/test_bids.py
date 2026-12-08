@@ -3,9 +3,9 @@ from unittest import mock
 
 from base import SRC  # noqa: F401
 
-from skygpu.backends.akash import AkashBackend
-from skygpu.backends.base import BoxSpec
-from skygpu.config import Config
+from barge.backends.akash import AkashBackend
+from barge.backends.base import BoxSpec
+from barge.config import Config
 
 
 def bid(provider, uact, model="a100"):
@@ -27,7 +27,7 @@ class BidTest(unittest.TestCase):
         self.backend.api = lambda *a, **k: {"data": [bid("b", 3241), bid("a", 1052)]}
 
     def test_parses_and_sorts(self):
-        with mock.patch("skygpu.backends.akash.time.sleep", lambda *_: None):
+        with mock.patch("barge.backends.akash.time.sleep", lambda *_: None):
             offers = self.backend.bids("1", wait=0.01, want=1)
         self.assertEqual([o.provider for o in offers], ["a", "b"])
         self.assertAlmostEqual(offers[0].usd_hr, 0.505, places=3)
@@ -47,7 +47,7 @@ class BidTest(unittest.TestCase):
                 }
             ]
         }
-        with mock.patch("skygpu.backends.akash.time.sleep", lambda *_: None):
+        with mock.patch("barge.backends.akash.time.sleep", lambda *_: None):
             offers = self.backend.bids("1", wait=0.01, want=1)
         self.assertEqual(offers[0].gpu_model, "cpu")
 

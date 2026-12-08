@@ -1,11 +1,11 @@
 ---
-name: skygpu
+name: barge
 description: Rent GPUs or CPUs on the Akash network from an agent session and run experiments on them with an Akash Console API key. Use when the user offers Akash credits or an Akash API key, or asks for cheap rented GPU compute for training, evals or batch jobs. Works where the session can only reach HTTPS on port 443.
 ---
 
-# skygpu: Akash boxes for agents
+# barge: Akash boxes for agents
 
-`skygpu` drives the Akash Console REST API and a small stdlib server inside
+`barge` drives the Akash Console REST API and a small stdlib server inside
 the container. Everything goes over HTTPS on 443 through the provider ingress,
 so it works in sandboxes that block other ports and WebSockets.
 
@@ -24,34 +24,34 @@ so it works in sandboxes that block other ports and WebSockets.
 ## Quick start
 
 ```bash
-skygpu quote --gpu a100,h100 --max-usd-hr 1.0       # bids, then closed; costs nothing
-skygpu up exp1 --gpu a100,h100 --hours 3 --max-usd-hr 1.0 --persist 50Gi \
+barge quote --gpu a100,h100 --max-usd-hr 1.0       # bids, then closed; costs nothing
+barge up exp1 --gpu a100,h100 --hours 3 --max-usd-hr 1.0 --persist 50Gi \
   --setup 'pip install -q pandas timm'
-skygpu put exp1 data.tgz
-skygpu put exp1 train.py
-skygpu sh  exp1 'tar xzf data.tgz && nvidia-smi'     # short, under about 50 s
-skygpu run exp1 train --resume 'python train.py --epochs 40'
-skygpu job exp1 train
-skygpu cost exp1
-skygpu wait exp1 train --every 120 --get out/:/tmp/out --down
-skygpu ls
+barge put exp1 data.tgz
+barge put exp1 train.py
+barge sh  exp1 'tar xzf data.tgz && nvidia-smi'     # short, under about 50 s
+barge run exp1 train --resume 'python train.py --epochs 40'
+barge job exp1 train
+barge cost exp1
+barge wait exp1 train --every 120 --get out/:/tmp/out --down
+barge ls
 ```
 
 One command, one box:
 
 ```bash
-skygpu run --gpu a100 --max-usd-hr 0.6 --hours 1 \
+barge run --gpu a100 --max-usd-hr 0.6 --hours 1 \
   --put train.py --get out/:/tmp/out -- python train.py
 ```
 
 CPU smoke first, for fractions of a cent:
 
 ```bash
-skygpu up cpu1 --gpus 0 --image python:3.12-slim --cpu 1 --mem 1Gi \
+barge up cpu1 --gpus 0 --image python:3.12-slim --cpu 1 --mem 1Gi \
   --disk 2Gi --persist 1Gi --hours 1 --max-usd-hr 0.05
 ```
 
-`skygpu up --dry-run` prints the SDL without deploying.
+`barge up --dry-run` prints the SDL without deploying.
 
 ## Exit codes
 

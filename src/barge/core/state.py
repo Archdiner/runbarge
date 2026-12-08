@@ -1,9 +1,3 @@
-"""Per-box state files, mode 600, atomic writes.
-
-State lives in ~/.local/share/skygpu/boxes/NAME.json. It holds the dseq,
-ingress URL, box token, price, and the boot id last seen. Keep it out of git.
-"""
-
 from __future__ import annotations
 
 import json
@@ -60,3 +54,34 @@ class State:
         data.update(patch)
         data.setdefault("closed", time.time())
         self.save(name, data)
+
+    def intent_path(self, run_id: str) -> Path:
+        if not run_id or "/" in run_id or ".." in run_id:
+            raise ValueError("bad run id")
+        return self.cfg.intents_dir / f"{run_id}.json"
+
+    def write_intent(self, run_id: str, data: dict[str, Any]) -> None:
+        path = self.intent_path(run_id)
+        tmp = path.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            json.dump(data, fh, indent=1, sort_keys=True)
+        os.replace(tmp, path)
+
+    def update_intent(self, run_id: str, **patch: Any) -> None:
+        path = self.intent_path(run_id)
+        data = json.loads(path.read_text()) if path.exists() else {"run_id": run_id}
+        data.update(patch)
+        self.write_intent(run_id, data)
+
+    def close_intent(self, run_id: str, reason: str = "") -> None:
+        self.update_intent(run_id, closed=time.time(), reason=reason)
+
+    def intents(self) -> list[dict[str, Any]]:
+        out = []
+        for path in sorted(self.cfg.intents_dir.glob("*.json")):
+            try:
+                out.append(json.loads(path.read_text()))
+            except Exception:
+                continue
+        return out
