@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>barge: Akash GPUs for coding agents</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0;
+    background: #0b0d10;
+    color: #e6e8eb;
+    font: 16px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  main { max-width: 46rem; margin: 0 auto; padding: 5rem 1.5rem; }
+  h1 { font-size: 2.4rem; margin: 0 0 .4rem; letter-spacing: -.03em; }
+  .sub { color: #9aa4af; margin: 0 0 2.5rem; }
+  h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: .12em; color: #9aa4af; margin-top: 2.6rem; }
+  pre {
+    background: #14181d;
+    border: 1px solid #232a31;
+    border-radius: 8px;
+    padding: 1rem 1.1rem;
+    overflow-x: auto;
+  }
+  code { color: #c8f0d4; }
+  a { color: #8ab4ff; }
+  ul { padding-left: 1.2rem; }
+  li { margin: .35rem 0; }
+  .note { color: #9aa4af; font-size: .9rem; }
+  footer { margin-top: 4rem; color: #6f7a85; font-size: .85rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>barge</h1>
+  <p class="sub">Rent cheap GPUs on Akash from a coding agent, with a budget cap and no orphan billing.</p>
+
+  <h2>For the human</h2>
+  <ol>
+    <li>Create an Akash Console account and add credits.</li>
+    <li>Create an API key in Console, Settings, API Keys.</li>
+    <li>Paste the setup prompt below into your agent.</li>
+  </ol>
+
+  <pre><code>Set me up with Barge so you can run GPU jobs for me.
+Follow https://runbarge.com/setup.md</code></pre>
+
+  <h2>For the agent</h2>
+  <ul>
+    <li><a href="/setup.md">/setup.md</a>: the numbered setup and every doctor result</li>
+    <li><a href="/SKILL.md">/SKILL.md</a>: the skill file with rent and attach rules</li>
+    <li><a href="/llms.txt">/llms.txt</a>: a short index for crawlers</li>
+  </ul>
+
+  <h2>Install</h2>
+  <pre><code>pipx install runbarge
+barge login
+barge doctor
+barge demo</code></pre>
+  <p class="note">Not on PyPI yet. Until then: <code>pip install -e .</code> from the
+  <a href="https://github.com/Archdiner/runbarge">repository</a>.</p>
+
+  <h2>What it guarantees</h2>
+  <ul>
+    <li>No orphan billing: every box is closed, even if the client dies.</li>
+    <li>Only <code>up</code> and <code>run</code> spend. Everything else attaches.</li>
+    <li>Success only on an observed exit 0. No log scraping.</li>
+    <li>Uploads and downloads are atomic and checksummed.</li>
+  </ul>
+
+  <footer>barge is not affiliated with Akash. Compute is rented from Akash providers.</footer>
+</main>
+</body>
+</html>

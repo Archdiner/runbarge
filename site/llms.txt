@@ -1,0 +1,10 @@
+# barge
+
+> Rent Akash GPUs and run jobs from a coding agent with a hard budget cap.
+
+- Setup, step by step: https://runbarge.com/setup.md
+- Agent skill: https://runbarge.com/SKILL.md
+- Source: https://github.com/Archdiner/runbarge
+- Install: pipx install runbarge (not on PyPI yet; install from source)
+- Commands that spend: up, run. Everything else attaches to an existing box.
+- Always pass --hours and --max-usd-hr. Run `barge ls` after cleanup.
