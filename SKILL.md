@@ -30,7 +30,7 @@ barge up exp1 --gpu a100,h100 --hours 3 --max-usd-hr 1.0 --persist 50Gi \
 barge put exp1 data.tgz
 barge put exp1 train.py
 barge sh  exp1 'tar xzf data.tgz && nvidia-smi'     # short, under about 50 s
-barge run exp1 train --resume 'python train.py --epochs 40'
+barge exec exp1 train --resume 'python train.py --epochs 40'
 barge job exp1 train
 barge cost exp1
 barge wait exp1 train --every 120 --get out/:/tmp/out --down
@@ -51,7 +51,15 @@ barge up cpu1 --gpus 0 --image python:3.12-slim --cpu 1 --mem 1Gi \
   --disk 2Gi --persist 1Gi --hours 1 --max-usd-hr 0.05
 ```
 
-`barge up --dry-run` prints the SDL without deploying.
+`barge up NAME --max-usd-hr 1.0 --dry-run` prints the SDL without deploying.
+
+`up` and `run` rent a box and require `--max-usd-hr`. `exec` and every other
+command attach to an existing box and never spend. A mistyped box name fails
+with "no box named X" instead of renting.
+
+Cleanup is installation-scoped: `BARGE_RUN_ID=<installation>:<run>` and an
+intent deadline. Two machines sharing one Akash key never close each other's
+boxes; they report them.
 
 ## Exit codes
 

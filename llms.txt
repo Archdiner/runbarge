@@ -14,7 +14,7 @@ barge up NAME --gpu a100,h100 --hours 3 --max-usd-hr 1.0 --persist 50Gi
 barge put NAME local [remote]
 barge get NAME remote [local]
 barge sh NAME "short command"
-barge run NAME JOB --resume "long command"
+barge exec NAME JOB --resume "long command"
 barge job NAME JOB
 barge jobs NAME
 barge kill NAME JOB
@@ -29,7 +29,9 @@ barge mcp
 
 ## Rules
 
-- Always pass --hours and --max-usd-hr. Prefer --budget for a hard total.
+- Always pass --hours and --max-usd-hr to up or run. Prefer --budget for a hard total.
+- up and run rent. exec, put, get, sh, logs, job, jobs, kill, wait, cost,
+  status and down only attach and never spend.
 - Pin GPU models. --gpu any can take an 8 GB card.
 - Use --persist for anything over a few minutes. /w survives restarts.
 - run --resume reruns the same command after a restart; the job must

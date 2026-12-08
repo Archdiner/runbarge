@@ -25,6 +25,10 @@ def one(seed: int) -> None:
         try:
             box.open()
         except Crash:
+            state = State(cfg)
+            for intent in state.intents():
+                if not intent.get("closed"):
+                    state.update_intent(intent["run_id"], deadline=0)
             Box(name=f"r{seed}", backend=sim, cfg=cfg, gpus=0, hours=1).reconcile()
         else:
             try:
@@ -39,9 +43,9 @@ def one(seed: int) -> None:
             if not data.get("closed") and data.get("run_id")
         }
         for dep in sim.deployments.values():
-            if dep.state == "active" and dep.run_id:
+            if dep.state == "active" and dep.run_id.startswith(f"{cfg.installation_id}:"):
                 assert dep.run_id in open_owned, (seed, dep)
-            if dep.run_id == "":
+            if not dep.run_id.startswith(f"{cfg.installation_id}:"):
                 assert dep.state == "active", (seed, dep)
 
 

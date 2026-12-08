@@ -1,30 +1,36 @@
 ---- MODULE Barge ----
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS Deployments, Providers, MaxSteps
+CONSTANTS Deployments, MaxSteps
 
-VARIABLES owned, active, closed, tag, steps
+VARIABLES created, active, closed, owned, tag, steps
 
-vars == <<owned, active, closed, tag, steps>>
+vars == <<created, active, closed, owned, tag, steps>>
 
 Init ==
-    /\ owned = {}
+    /\ created = {}
     /\ active = {}
     /\ closed = {}
+    /\ owned = {}
     /\ tag = [d \in Deployments |-> ""]
     /\ steps = 0
 
 Create(d, run) ==
-    /\ d \notin active \union closed
-    /\ tag[d] = run
+    /\ d \notin created
+    /\ d \notin closed
+    /\ created' = created \union {d}
     /\ active' = active \union {d}
-    /\ owned' = owned \union {d}
     /\ closed' = closed
+    /\ owned' = owned \union {d}
+    /\ tag' = [tag EXCEPT ![d] = run]
     /\ steps' = steps + 1
 
-Crash ==
+LoseRecord(d) ==
+    /\ d \in active
+    /\ d \in owned
+    /\ owned' = owned \ {d}
+    /\ created' = created
     /\ active' = active
-    /\ owned' = owned
     /\ closed' = closed
     /\ tag' = tag
     /\ steps' = steps + 1
@@ -35,6 +41,7 @@ Reconcile(d) ==
     /\ d \notin owned
     /\ active' = active \ {d}
     /\ closed' = closed \union {d}
+    /\ created' = created
     /\ owned' = owned
     /\ tag' = tag
     /\ steps' = steps + 1
@@ -44,25 +51,34 @@ RuntimeLimit(d) ==
     /\ steps >= MaxSteps
     /\ active' = active \ {d}
     /\ closed' = closed \union {d}
+    /\ created' = created
     /\ owned' = owned
     /\ tag' = tag
     /\ steps' = steps + 1
 
+RuntimeLimitAction ==
+    \E d \in Deployments : RuntimeLimit(d)
+
+Stutter ==
+    /\ steps >= MaxSteps \/ active = {}
+    /\ UNCHANGED vars
+
 Next ==
     \/ \E d \in Deployments, run \in {"r1", "r2"} : Create(d, run)
-    \/ Crash
+    \/ \E d \in Deployments : LoseRecord(d)
     \/ \E d \in Deployments : Reconcile(d)
-    \/ \E d \in Deployments : RuntimeLimit(d)
+    \/ RuntimeLimitAction
+    \/ Stutter
 
-Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
+Spec == Init /\ [][Next]_vars /\ WF_vars(RuntimeLimitAction)
 
 NoForeignClose ==
-    \A d \in closed : tag[d] # ""
+    closed \subseteq created
 
 NoOrphan ==
-    \A d \in Deployments : tag[d] # "" => d \in active \union closed
+    created = active \union closed
 
 EventuallyClosed ==
-    \A d \in Deployments : tag[d] # "" => <>(d \in closed)
+    \A d \in Deployments : d \in created => <>(d \in closed)
 
 ====

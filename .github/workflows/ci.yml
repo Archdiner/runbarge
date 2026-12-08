@@ -1,0 +1,51 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 6 * * *"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: ruff check src tests scripts
+      - run: ruff format --check src tests scripts
+      - run: lint-imports
+      - run: mypy --strict src/barge/core/decisions.py src/barge/core/pricing.py src/barge/sim/account.py src/barge/backends/akash.py src/barge/box/client.py
+      - run: python -m unittest discover -s tests -v
+      - run: python scripts/simulate.py --seeds 2000
+
+  tlc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: curl -sSL -o tla2tools.jar https://github.com/tlaplus/tlaplus/releases/latest/download/tla2tools.jar
+      - run: java -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC -config spec/Barge.cfg spec/Barge.tla
+
+  nightly:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: python scripts/openapi_check.py
+      - run: python scripts/simulate.py --seeds 100000
+      - if: ${{ secrets.AKASH_API_KEY != '' }}
+        env:
+          AKASH_API_KEY: ${{ secrets.AKASH_API_KEY }}
+          BARGE_LIVE: "1"
+        run: python -m unittest tests.test_live_contract -v

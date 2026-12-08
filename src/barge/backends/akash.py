@@ -8,6 +8,7 @@ import secrets
 import time
 from dataclasses import replace
 from pathlib import Path
+from typing import Any, cast
 
 import requests
 
@@ -32,7 +33,7 @@ class AkashBackend:
         if not self.key:
             raise AkashError(401, "AKASH_API_KEY is not set")
 
-    def api(self, method: str, path: str, **kw) -> dict:
+    def api(self, method: str, path: str, **kw: Any) -> dict[str, Any]:
         headers = {"x-api-key": self.key, "Content-Type": "application/json", **UA}
         for attempt in range(4):
             try:
@@ -57,7 +58,7 @@ class AkashBackend:
                 else resp.text[:300]
             )
             raise AkashError(resp.status_code, str(message), code=code)
-        return data
+        return cast(dict[str, Any], data)
 
     def sdl(self, spec: BoxSpec, token: str) -> str:
         agent = base64.b64encode(AGENT.read_bytes()).decode()
@@ -153,7 +154,7 @@ deployment:
     def bids(self, dseq: str, wait: float | None = None, want: int = 3) -> list[Offer]:
         wait = self.cfg.bid_wait_s if wait is None else wait
         t0 = time.time()
-        raw: list = []
+        raw: list[Any] = []
         while time.time() - t0 < wait:
             raw = self.api("GET", f"/bids?dseq={dseq}").get("data", [])
             if len(raw) >= want and time.time() - t0 > 20:
@@ -308,9 +309,10 @@ deployment:
 
         raise StartFailed(f"gave up after {attempts} attempts: {last_error}")
 
-    def _wait_health(self, url: str, token: str, timeout_s: float) -> dict | None:
+    def _wait_health(self, url: str, token: str, timeout_s: float) -> dict[str, Any] | None:
         t0 = time.time()
-        last = None
+        last: str | int | None = None
+        seen: str | int = 0
         while time.time() - t0 < timeout_s:
             try:
                 resp = requests.get(
@@ -319,7 +321,7 @@ deployment:
                     timeout=20,
                 )
                 if resp.status_code == 200:
-                    return resp.json()
+                    return cast(dict[str, Any], resp.json())
                 seen = resp.status_code
             except requests.RequestException as exc:
                 seen = type(exc).__name__
@@ -369,23 +371,37 @@ deployment:
             time.sleep(2)
         raise CloseFailed(f"deployment {dseq} did not confirm closed")
 
-    def reconcile(self, owned_run_ids: set[str], intents: set[str]) -> list[str]:
-        closed = []
+    def reconcile(
+        self,
+        installation_id: str,
+        owned_run_ids: set[str],
+        intents: dict[str, dict[str, Any]],
+    ) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {"closed": [], "foreign": []}
         for handle in self.list_active():
             try:
                 dep = self.api("GET", f"/deployments/{handle.dseq}")["data"]
             except AkashError:
                 continue
             sdl = (dep.get("consoleSettings") or {}).get("sdl") or ""
-            match = re.search(rf"{re.escape(RUN_ID_ENV)}=([A-Za-z0-9_.-]+)", sdl)
+            match = re.search(rf"{re.escape(RUN_ID_ENV)}=([^\s\"']+)", sdl)
             if not match:
                 continue
-            run_id = match.group(1)
-            if run_id in owned_run_ids:
+            tag = match.group(1)
+            if not tag.startswith(f"{installation_id}:"):
+                out["foreign"].append(f"{handle.dseq}:{tag}")
+                continue
+            if tag in owned_run_ids:
+                continue
+            intent = intents.get(tag)
+            if intent is None:
+                out["foreign"].append(f"{handle.dseq}:{tag} (own install, no intent)")
+                continue
+            if time.time() < float(intent.get("deadline") or 0):
                 continue
             self._close_verified(handle.dseq)
-            closed.append(handle.dseq)
-        return closed
+            out["closed"].append(handle.dseq)
+        return out
 
     def list_active(self) -> list[Handle]:
         out = []

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from typing import Any
 
 from ..backends.base import BoxSpec, BoxStatus, Handle, Offer, OwnedDeployment
 from ..errors import CloseFailed, Crash
@@ -35,7 +36,9 @@ class SimBackend:
         self.fail_close = fail_close
         for _ in range(foreign):
             self.seq += 1
-            self.deployments[f"f{self.seq}"] = SimDeployment(f"f{self.seq}", "", "foreign", 0.0)
+            self.deployments[f"f{self.seq}"] = SimDeployment(
+                f"f{self.seq}", "other:run", "foreign", 0.0
+            )
 
     def quote(self, spec: BoxSpec) -> list[Offer]:
         spec.validate()
@@ -104,10 +107,28 @@ class SimBackend:
             if dep.state == "active"
         ]
 
-    def reconcile(self, owned_run_ids: set[str], intents: set[str]) -> list[str]:
-        closed = []
+    def reconcile(
+        self,
+        installation_id: str,
+        owned_run_ids: set[str],
+        intents: dict[str, dict[str, Any]],
+    ) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {"closed": [], "foreign": []}
+        now = time.time()
         for dep in self.deployments.values():
-            if dep.state == "active" and dep.run_id and dep.run_id not in owned_run_ids:
-                dep.state = "closed"
-                closed.append(dep.dseq)
-        return closed
+            if dep.state != "active" or not dep.run_id:
+                continue
+            if not dep.run_id.startswith(f"{installation_id}:"):
+                out["foreign"].append(f"{dep.dseq}:{dep.run_id}")
+                continue
+            if dep.run_id in owned_run_ids:
+                continue
+            intent = intents.get(dep.run_id)
+            if intent is None:
+                out["foreign"].append(f"{dep.dseq}:{dep.run_id} (own install, no intent)")
+                continue
+            if now < float(intent.get("deadline") or 0):
+                continue
+            dep.state = "closed"
+            out["closed"].append(dep.dseq)
+        return out

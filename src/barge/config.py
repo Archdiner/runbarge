@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import os
+import secrets
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,6 +25,7 @@ class Config:
     deny_providers: list[str] = field(default_factory=list)
     require_pilot: bool = False
     state_dir: Path = DEFAULT_STATE
+    installation_id: str = ""
 
     @property
     def boxes_dir(self) -> Path:
@@ -33,12 +36,33 @@ class Config:
         return self.state_dir / "intents"
 
     @property
+    def installation_path(self) -> Path:
+        return self.state_dir / "installation.json"
+
+    @property
     def ledger_path(self) -> Path:
         return self.state_dir / "ledger.jsonl"
 
     def ensure(self) -> None:
         self.boxes_dir.mkdir(parents=True, exist_ok=True)
         self.intents_dir.mkdir(parents=True, exist_ok=True)
+        self.installation_id = self._ensure_installation()
+
+    def _ensure_installation(self) -> str:
+        if self.installation_path.exists():
+            try:
+                return str(json.loads(self.installation_path.read_text())["id"])
+            except Exception:
+                pass
+        install_id = secrets.token_hex(8)
+        fd = os.open(
+            self.installation_path,
+            os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+            0o600,
+        )
+        with os.fdopen(fd, "w") as fh:
+            json.dump({"id": install_id}, fh)
+        return install_id
 
     def timeout_min(self, gpus: int) -> float:
         return self.gpu_start_timeout_min if gpus else self.start_timeout_min
