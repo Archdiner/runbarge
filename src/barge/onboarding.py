@@ -74,12 +74,6 @@ def delete_key() -> bool:
     return False
 
 
-def mask(key: str) -> str:
-    if len(key) <= 12:
-        return "***"
-    return f"{key[:7]}...{key[-4:]}"
-
-
 def key_source(cfg: Config) -> str:
     if os.environ.get("AKASH_API_KEY"):
         return "AKASH_API_KEY"
@@ -124,7 +118,6 @@ def login(cfg: Config, key: str | None = None) -> dict[str, Any]:
     return {
         "source": "keyring",
         "stored": True,
-        "key": mask(key),
         "valid": True,
         "balance_usd": balance,
     }
