@@ -1,0 +1,119 @@
+"""A local backend that runs the real box agent as a subprocess.
+
+Used by the test suite and by `skygpu --backend fake` for a $0 dry run.
+"""
+
+from __future__ import annotations
+
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import requests
+
+from ..core.pricing import usd_hr
+from .base import BoxSpec, BoxStatus, Handle, Offer
+
+AGENT = Path(__file__).resolve().parents[1] / "box" / "agent.py"
+
+
+def _free_port() -> int:
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    return port
+
+
+class FakeBackend:
+    name = "fake"
+
+    def __init__(self, root: str | None = None):
+        self.root = root or tempfile.mkdtemp(prefix="skygpu-fake-")
+        self.procs: dict[str, subprocess.Popen] = {}
+        self.ports: dict[str, int] = {}
+
+    def quote(self, spec: BoxSpec) -> list[Offer]:
+        spec.validate()
+        return [Offer(provider="local", gpu_model="cpu" if not spec.gpus else spec.gpu_models[0], usd_hr=0.0)]
+
+    def create(self, spec: BoxSpec, offer: Offer | None = None) -> Handle:
+        spec.validate()
+        token = secrets.token_hex(16)
+        port = _free_port()
+        name = spec.name or ("fake-" + secrets.token_hex(4))
+        env = {
+            **os.environ,
+            "BOX_ROOT": self.root,
+            "BOX_TOKEN": token,
+            "BOX_PORT": str(port),
+        }
+        proc = subprocess.Popen(
+            [sys.executable, str(AGENT)],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+        self.procs[name] = proc
+        self.ports[name] = port
+        url = f"http://127.0.0.1:{port}"
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                out = (proc.stdout.read() or b"").decode("utf-8", "replace")
+                raise RuntimeError(f"fake box exited:\n{out}")
+            try:
+                resp = requests.get(url + "/health", headers={"X-Box-Token": token}, timeout=2)
+                if resp.status_code == 200:
+                    return Handle(
+                        name=name,
+                        backend=self.name,
+                        dseq=name,
+                        provider="local",
+                        url=url,
+                        token=token,
+                        usd_hr=0.0,
+                        created=time.time(),
+                        hours=spec.hours,
+                        gpu="cpu" if not spec.gpus else spec.gpu_models[0],
+                        persist=self.root,
+                        boot_id=resp.json().get("boot_id"),
+                    )
+            except requests.RequestException:
+                pass
+            time.sleep(0.1)
+        raise RuntimeError("fake box did not become ready")
+
+    def status(self, h: Handle) -> BoxStatus:
+        health = requests.get(
+            h.url + "/health", headers={"X-Box-Token": h.token}, timeout=5
+        ).json()
+        return BoxStatus(
+            state="active",
+            url=h.url,
+            usd_hr=0.0,
+            spent_usd=0.0,
+            age_h=round(max(0.0, time.time() - h.created) / 3600, 3),
+            restarts=max(0, int(health.get("boots", 1)) - 1),
+            boot_id=health.get("boot_id"),
+        )
+
+    def close(self, h: Handle) -> None:
+        proc = self.procs.pop(h.dseq, None)
+        self.ports.pop(h.dseq, None)
+        if proc and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        if proc and proc.stdout:
+            proc.stdout.close()
+
+    def list_active(self) -> list[Handle]:
+        return []

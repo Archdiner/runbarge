@@ -1,0 +1,125 @@
+---
+name: skygpu
+description: Rent GPUs or CPUs on the Akash network from an agent session and run experiments on them with an Akash Console API key. Use when the user offers Akash credits or an Akash API key, or asks for cheap rented GPU compute for training, evals or batch jobs. Works where the session can only reach HTTPS on port 443.
+---
+
+# skygpu: Akash boxes for agents
+
+`skygpu` drives the Akash Console REST API and a small stdlib server inside
+the container. Everything goes over HTTPS on 443 through the provider ingress,
+so it works in sandboxes that block other ports and WebSockets.
+
+## Before you start
+
+1. **Key.** Read `AKASH_API_KEY` from the environment or the session's
+   credential store. Never put it in a command, a file, or an SDL.
+   A Console key spends the managed wallet. The chain CLI and Akash's own MCP
+   need a wallet mnemonic and cannot spend that balance.
+2. **Budget.** Agree a dollar cap. Always pass `--hours` and `--max-usd-hr`,
+   and prefer `--budget` for a hard total. Shut the box down as soon as the
+   results are downloaded.
+3. **Data.** The provider can read everything in the container and the SDL.
+   Do not upload private data without the user's agreement.
+
+## Quick start
+
+```bash
+skygpu quote --gpu a100,h100 --max-usd-hr 1.0       # bids, then closed; costs nothing
+skygpu up exp1 --gpu a100,h100 --hours 3 --max-usd-hr 1.0 --persist 50Gi \
+  --setup 'pip install -q pandas timm'
+skygpu put exp1 data.tgz
+skygpu put exp1 train.py
+skygpu sh  exp1 'tar xzf data.tgz && nvidia-smi'     # short, under about 50 s
+skygpu run exp1 train --resume 'python train.py --epochs 40'
+skygpu job exp1 train
+skygpu cost exp1
+skygpu wait exp1 train --every 120 --get out/:/tmp/out --down
+skygpu ls
+```
+
+One command, one box:
+
+```bash
+skygpu run --gpu a100 --max-usd-hr 0.6 --hours 1 \
+  --put train.py --get out/:/tmp/out -- python train.py
+```
+
+CPU smoke first, for fractions of a cent:
+
+```bash
+skygpu up cpu1 --gpus 0 --image python:3.12-slim --cpu 1 --mem 1Gi \
+  --disk 2Gi --persist 1Gi --hours 1 --max-usd-hr 0.05
+```
+
+`skygpu up --dry-run` prints the SDL without deploying.
+
+## Exit codes
+
+`wait` returns the job's own code, **3** if the job was lost to a container
+restart, **4** if the box stopped answering for `--unreachable-min` (default
+20). Do not parse log markers; the exit code is written to disk by a wrapper.
+
+## Containers are disposable
+
+Providers can restart a container at any time, with no reason given. One
+project saw 18 restarts in 45 minutes, even with an idle container.
+
+- Use `--persist SIZE` for anything longer than a few minutes. It mounts `/w`
+  on a persistent volume, which survives restarts. Fewer providers bid on it.
+- Make the job checkpoint, and resume from its own checkpoints. Start it with
+  `run --resume`: after a restart the agent starts it again, and the log shows
+  `=== box restarted ... resuming job ===`.
+- `health`, `wait` and the box state notice a restart (`boot_id` changes) and
+  say so. Without `--persist`, a restart wipes `/w`, the boot counter restarts
+  at 1, and the client still catches it by the `boot_id`.
+- If a provider keeps restarting you, add it to `--deny` and redeploy.
+
+## Choosing a provider
+
+- `quote` shows every bid with provider address, GPU model and price, then
+  closes. Use it before a big run.
+- Always pin GPU models (`--gpu a100,h100`). `--gpu any` takes the cheapest
+  card, which may be an 8 GB one.
+- Denied providers are never leased, even when they are the only bidders.
+- If the leased provider does not bring the box up within `--start-timeout`
+  minutes (default 10 CPU, 20 GPU), `up` closes it, denies it, and tries the
+  next one (`--retries`, default 2). The ingress says 404 or 503 both while the
+  image pulls and when a provider is broken, so a deadline is the only way to
+  tell them apart.
+
+## Experiment habits that work
+
+- Test the whole flow on a CPU box first, then on the GPU with a tiny run.
+  Only then spend real money.
+- Pack inputs into one archive, upload once, and check the checksum (the tool
+  does).
+- Rely on the exit code, not on marker lines. Make the job fail loudly on bad
+  output: assert no NaNs, check shapes, check the metric moved. Akash only says
+  the container is alive, not that the job is right.
+- Set timeouts on every network call in your own scripts. Let real code errors
+  stop the job; do not retry them as network blips.
+- Start `wait ... --get ... --down` in the background right after `run`. The
+  GPU stops billing the moment results are safe, even if the conversation goes
+  idle or the job fails.
+- Run `ls` after teardown and before telling the user that nothing is running.
+
+## Pitfalls this tool handles
+
+| Pitfall | Handling |
+|---|---|
+| Provider status (8443), forwarded ports and WebSocket logs are unreachable | HTTP ingress plus the box agent |
+| Ingress request bodies are capped around 1 MB | uploads in 1 MB chunks written at offsets, in parallel |
+| Requests drop around 60 s | long work through `run` plus `job`/`wait`, never `sh` |
+| Responses are not capped, but 60 s still applies | downloads in 8 MB ranges; logs by byte offset |
+| Lease call can say "provider did not respond" although the lease exists | continue and check status |
+| Big CUDA images take minutes to pull | start deadline, then fail over |
+| Cloudflare 403 "error code: 1010" without a User-Agent | always sent |
+| GPU supply changes by the minute | quote, then retry `up` later or raise the cap |
+| The SDL and env token are visible to the provider | never put real secrets in them |
+
+## When another tool is better
+
+If the session can reach WebSockets and provider ports, `akt console` has
+`logs`, `events`, `status` and `shell`. A REST shell-exec endpoint is proposed
+in akash-network/console#3079 (PR #3097). File transfer would still need this
+agent.
