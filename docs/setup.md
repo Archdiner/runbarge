@@ -27,6 +27,10 @@ If that URL does not resolve yet, use `docs/setup.md` from the checkout.
    pip install -e .
    ```
 
+   That editable install lives in the active Python environment. If the
+   human switches conda environments, `barge` disappears until they switch
+   back. Prefer pipx or uv tool once the package is published.
+
 2. Check the machine.
 
    ```bash

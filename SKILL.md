@@ -125,6 +125,25 @@ project saw 18 restarts in 45 minutes, even with an idle container.
 | GPU supply changes by the minute | quote, then retry `up` later or raise the cap |
 | The SDL and env token are visible to the provider | never put real secrets in them |
 
+## Serving a model on the box
+
+The box agent owns the ingress port, but a job can listen on localhost inside
+the container and other jobs can reach it. There is no public proxy to a
+second port in v1.
+
+```bash
+barge exec serve1 serve --resume 'vllm serve org/model --port 8000'
+barge job serve1 serve                      # running, not exited
+barge sh serve1 'curl -sf localhost:8000/health && echo up'
+barge exec serve1 eval 'python client.py --base http://localhost:8000'
+barge kill serve1 serve                     # stop the server before down
+barge down serve1
+```
+
+A server never exits, so do not use `wait` on it. Poll `job` or `sh`, run the
+client jobs with `exec`, then `kill` the server and `down` the box. Use
+`--resume` so the agent restarts the server after a provider restart.
+
 ## When another tool is better
 
 If the session can reach WebSockets and provider ports, `akt console` has
