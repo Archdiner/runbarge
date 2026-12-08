@@ -1,10 +1,3 @@
-"""HTTP client for the box agent.
-
-Uploads go in 1 MB chunks at offsets, in parallel; downloads use 8 MB ranges.
-Responses are not capped by the ingress, but requests are dropped around 60 s,
-so both directions are chunked and logs are paged by byte offset.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -53,8 +46,6 @@ class BoxClient:
             return resp
         raise BoxError(0, str(last))
 
-    # ---- health and files ---------------------------------------------
-
     def health(self) -> dict:
         return self.req("GET", "/health").json()
 
@@ -90,9 +81,7 @@ class BoxClient:
             list(pool.map(one, offsets))
 
         digest = _sha_file(local)
-        remote_digest = self.sha(remote)
-        if digest != remote_digest:
-            raise BoxError(422, f"checksum mismatch for {remote}")
+        self.req("POST", "/commit", json={"path": remote, "sha": digest})
         return size
 
     def get(self, remote: str, local: str, par: int = 8) -> int:
@@ -101,7 +90,8 @@ class BoxClient:
             raise BoxError(404, f"missing {remote}")
         size = info["size"]
         os.makedirs(os.path.dirname(os.path.abspath(local)), exist_ok=True)
-        with open(local, "wb") as fh:
+        part = local + ".barge-part"
+        with open(part, "wb") as fh:
             fh.truncate(size)
 
         def one(offset: int) -> None:
@@ -109,23 +99,24 @@ class BoxClient:
                 "GET",
                 f"/f/{quote(remote)}?offset={offset}&len={DOWNLOAD_STEP}",
             )
-            with open(local, "r+b") as fh:
+            with open(part, "r+b") as fh:
                 fh.seek(offset)
                 fh.write(resp.content)
 
-        with ThreadPoolExecutor(par) as pool:
-            list(pool.map(one, range(0, size, DOWNLOAD_STEP) or [0]))
-
-        if _sha_file(local) != self.sha(remote):
-            raise BoxError(422, f"checksum mismatch for {local}")
+        try:
+            with ThreadPoolExecutor(par) as pool:
+                list(pool.map(one, range(0, size, DOWNLOAD_STEP) or [0]))
+            if _sha_file(part) != self.sha(remote):
+                raise BoxError(422, f"checksum mismatch for {local}")
+            os.replace(part, local)
+        except BaseException:
+            if os.path.exists(part):
+                os.remove(part)
+            raise
         return size
 
-    # ---- jobs ----------------------------------------------------------
-
     def run(self, name: str, cmd: str, resume: bool = False) -> dict:
-        return self.req(
-            "POST", "/run", json={"name": name, "cmd": cmd, "resume": resume}
-        ).json()
+        return self.req("POST", "/run", json={"name": name, "cmd": cmd, "resume": resume}).json()
 
     def job(self, name: str, tail: int = 4000) -> dict:
         try:

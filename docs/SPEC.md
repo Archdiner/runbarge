@@ -583,3 +583,185 @@ Runners-up:
 - **Hullspeed:** .dev, .ai, .run and .sh are free.
 
 Do a quick trademark search (USPTO, class 42) before buying.
+
+## 20. Evidence from another session (vLLM serving on Akash), and what it adds
+
+What happened: an agent tried to serve an audio model with vLLM on Akash through the Console API, from a machine that could reach forwarded ports.
+
+New findings:
+
+- **The Console API's non-SDL "service" shape for creating deployments silently drops `command` and `args`.**
+  The container came up with the image's default command (the wrong model). Always create deployments from SDL text. Barge already does.
+- **Cloudflare error 1010 hit Python's urllib (default User-Agent), while curl worked.** This confirms the User-Agent rule.
+- **The cost of being blind.** With no logs endpoint, each fix to a serving flag (`--trust-remote-code`, `--enforce-eager`, a bad
+  `HF_TOKEN=none`) meant a full redeploy and a 20 to 30 minute wait.
+  - The agent couldn't tell "image still pulling" from "vLLM crash-looping". It tore down a pod that may have been healthy, and cycled
+    four providers.
+  - It ended up building its own log sidecar, which is the same idea as our box server.
+- **Image pull dominates.** 10 to 20 GB vLLM images took 15 to 30 min on a cold provider, and were fast again on a provider that had pulled the
+  image before. Observed prices were 339 to 510 uact/block (about $0.20 to $0.31/h) for RTX 5000-class GPUs. ACT is pegged to USD at $1.
+
+What Barge needs, beyond the spec:
+
+1. **The box server is the container's main process; the workload is a job.** Never put the workload in the SDL command.
+   - The box answers `/health` as soon as the image has pulled and the container starts, so "pulling" and "running" become distinguishable.
+   - A crash shows up as a job exit code plus a log, within seconds.
+   - Changing flags is `kill` then `run`, which takes seconds, not a redeploy.
+2. **`barge serve`, for long-running servers** (vLLM, SGLang, TGI, any HTTP app):
+   - starts the server as a resumable job
+   - waits for its own readiness URL inside the box (for example `localhost:8001/v1/models`)
+   - exposes it through the box server's reverse proxy at `/p/<port>/...`, so it stays on 443 behind the token
+   - prints an OpenAI-compatible base URL plus key for the client
+
+   An optional `--expose PORT` adds a second global ingress port, for clients that can't send the box token.
+   It has to be chosen at deploy time, because ports can't change on a live deployment.
+3. **Readiness phases in `up`.** Report them in order:
+   1. leased
+   2. URI assigned
+   3. container started (box `/health` answers; image pull done)
+   4. job running
+   5. server ready
+
+   Report each with elapsed time, so an agent never guesses which phase it's stuck in.
+   The start deadline only covers phase 3, and should be bigger for big images.
+4. **Image-aware provider choice.** Record in the ledger which providers have already pulled which image, and how long the pull took.
+   Prefer providers that are warm for the image when prices are close.
+5. **Recipe presets for serving.** `--preset vllm MODEL` pins a known-good vLLM image tag, sets `--trust-remote-code` and an HF cache
+   on the persistent volume (so a restart doesn't download the weights again), never sets empty or "none" tokens, and sets a sensible max model length.
+
+## 21. Verification plan: making Barge reliable by construction
+
+### 21.0 What can be guaranteed
+
+Akash can't be made reliable. Providers restart pods, supply hits zero, and images take 30 minutes. So "works every time" has to mean
+a precise, checkable contract about Barge's own behaviour, for **every** behaviour Akash can show:
+
+| # | Guarantee | Kind |
+|---|---|---|
+| G1 | **No orphan billing.** Every deployment Barge creates is eventually closed, even if the client is killed at any instruction. The runtime limit is the backstop. | liveness |
+| G2 | **Never touches what it doesn't own.** Barge never closes or modifies a deployment it didn't create. | safety |
+| G3 | **Money caps hold.** It never leases above `max_usd_hr`, never leases a denied provider, and never starts a run whose worst case (`max_usd_hr × hours`) exceeds the budget. | safety |
+| G4 | **Never lies.** "Success" is reported only if exit code 0 was observed from the job. Every other ending maps to exactly one typed reason (no bid, start timeout, lost to restart, unreachable, job failed, budget). | safety |
+| G5 | **Outputs are exact or absent.** A downloaded file either matches the box's sha256 or isn't written. Partial files never look complete. | safety |
+| G6 | **Progress.** If an acceptable bid exists and a provider stays up past the start deadline, the job runs. A restart with `--resume` and a persistent volume continues the job. | liveness (under fairness) |
+| G7 | **Idempotent commands.** A retried command (for example an agent's tool call repeated after a timeout) never rents a second box. | safety |
+
+Everything below exists to prove or test G1 to G7.
+
+### 21.1 Codebase shape: make illegal states unrepresentable
+
+- A **pure core with an I/O shell.** All decisions (bid choice, failover, retry versus stop, budget checks, job outcome) live in pure
+  functions over a `State` and `Event`, of the form `step(state, event) -> (state, [commands])`. A thin shell executes the commands against Console, the box and the clock.
+  This is what makes simulation, model checking and replay possible.
+- **Types:**
+  - `Uact`, `Usd`, `UsdPerHour` and `Act` are distinct newtypes. Mixing units is a type error, and conversion goes through one function.
+  - `OwnedDeployment` versus `ForeignDeployment`. `close()` only accepts `OwnedDeployment`, which can only be built from Barge's own registry. That's G2 in the type system.
+  - `JobOutcome = Succeeded | Failed(code) | Lost | Unreachable | StartTimeout | NoBid | OverBudget`. No bare ints, no `None` meaning "probably fine".
+  - `Phase = Leased | UriAssigned | ContainerStarted | JobRunning | ServerReady`, ordered, with transitions only through `step`.
+  - `Deadline` values instead of raw `time.time()` arithmetic, so the clock can be injected.
+- **One Console client module.** It's the only place that knows URLs, headers (User-Agent), SDL-only creation and retry policy.
+
+### 21.2 Static analysis
+
+- `pyright --strict` (or `mypy --strict`), `ruff`, `ruff format`.
+- Import boundaries (for example `import-linter`):
+  - `core` can't import `requests`, `time` or `os`
+  - only `backends/akash` talks to Console
+  - only `box/client` talks to the box
+- Custom lint rules (small AST checks in CI):
+  - every `requests` call has a `timeout=`
+  - no bare `except:` and no `except BaseException` outside the top-level handler
+  - no string literal `uakt`
+  - no creating a deployment except through the SDL path (blocks the service shape that silently drops `command` and `args`)
+  - no `print` in `core`
+- Dead code and unused-export checks (`vulture`).
+
+### 21.3 Testing
+
+1. **Fake Akash (the simulator).** An in-process implementation of the Console API subset plus provider behaviour. Every failure we've
+   seen is a switchable fault:
+   - no bids, only denied bids, bids above the cap, GPU model mismatch
+   - the lease call says "provider did not respond" while the lease exists, or while it doesn't
+   - Console 5xx, 402 with funds, Cloudflare 1010 when the User-Agent is missing
+   - the URI is late, the ingress gives 404 or 503 for N minutes, the image pull takes 30 minutes, the provider never starts the container
+   - container restarts at random times, which wipe `/w` unless it's persistent, and an idle container killed anyway
+   - request body over 1 MB rejected, requests over 60 s dropped, connections reset mid-transfer
+   - the deployment closed by the provider, the runtime limit reached
+   - foreign deployments present on the account
+2. **Deterministic simulation testing (the centrepiece).** The whole client, the simulator and the real box server run on a virtual clock
+   with a seeded random number generator. Each seed is one complete run with randomly scheduled faults.
+   - Assert G1 to G7 after every step.
+   - Run 2,000 seeds per pull request and 100,000 nightly.
+   - A failing seed replays exactly, gets shrunk to a minimal fault schedule, and is added to the regression corpus.
+   - Include "kill the client at step k" for every k (G1, G7).
+3. **Property-based tests (Hypothesis):**
+   - put and get round-trip for any size and any chunk boundary, with chunks reordered, duplicated or dropped and retried (G5)
+   - the path guard rejects every escaping path (fuzz with `..`, symlinks, URL encoding, null bytes)
+   - bid selection never returns a denied or over-cap bid, and is the cheapest acceptable one (G3)
+   - price conversion is monotonic and round-trips
+4. **Stateful model-based tests of the box server.** Random sequences of `run`, `kill`, `restart container`, `put`, `rm` and `job`, checked
+   against a tiny reference model (dict of jobs, exit codes, files). Catches races like "exit file missing after restart".
+5. **Contract tests against the real Console API:**
+   - Validate every request Barge sends against the OpenAPI spec at `/v1/doc`, and fetch the spec in CI to detect drift.
+   - A recorded live test asserts the leased manifest still contains our command and args (catches silent field dropping).
+6. **Golden tests.** SDL snapshots for each preset (GPU, CPU, persistent, serve, expose). Any change has to be deliberate.
+7. **Differential tests:**
+   - the fake backend and the Akash backend produce the same `JobOutcome` and the same output files for the same job
+   - the box client and plain `curl` download the same bytes
+8. **Mutation testing** (`mutmut`) on `core` and the box server. The score must stay above a threshold, and each surviving mutant is a missing test.
+9. **Live end-to-end:**
+   - a CPU smoke run (fractions of a cent) on every release candidate
+   - a GPU smoke run weekly
+   - a nightly canary on real Akash that alerts on any failure or on API drift
+
+### 21.4 Formal methods
+
+- **A TLA+ model of the lifecycle** (`spec/Barge.tla`).
+  - Actors: client (which can crash and restart at any point), Console, provider (bids, may never start, restarts pods), clock, runtime limit.
+  - State: the owned registry, the deployments on the account (owned and foreign), leases, container boot count, job state, spend.
+  - Check G1 to G4 and G7 as invariants and temporal properties with TLC, at small bounds (2 deployments, 3 providers, 3 restarts).
+  - G1 is stated as `[](created(d) => <>closed(d))`, with fairness only on the runtime limit. Barge must not depend on itself surviving.
+- **Trace validation.** Log simulator runs as event traces and check each one is a behaviour allowed by the TLA+ spec.
+  This ties the proved model to the running code.
+- **Design by contract.** Pre- and postconditions on core functions (for example `lease()` requires `offer.usd_hr <= cap and offer.provider not in deny`),
+  enforced in tests and kept as cheap runtime assertions in production.
+- **Z3 (optional).** Check the budget arithmetic and the conversion between uact per block and dollars per hour for overflow and rounding, under all parameter ranges.
+- Lean or Coq: not worth it here.
+
+### 21.5 Runtime: check what actually happens
+
+- **Write-ahead registry (fixes a real G1 bug in the prototype).** Today `akash.py` saves state *after* `POST /deployments`, so a
+  crash in between leaks a deployment until the runtime limit.
+  - Fix: write `intent{run_id, created_at}` first.
+  - Embed the `run_id` in the SDL (an env var or label).
+  - On every command, reconcile: list the account, adopt deployments carrying our tag, close orphans past their intent deadline.
+- **Verify-after-close.** After `DELETE`, re-read and confirm the deployment is closed before marking it closed. The prototype's failover
+  path doesn't check this.
+- **Idempotency.** `up NAME` and `run NAME` are keyed by name and run_id. A repeat returns the existing box instead of renting a new one (G7).
+- **Exactly-once job semantics, stated honestly.** A job can run twice if the container restarts between the process exiting and its
+  exit file being written. Document `--resume` as at-least-once, and require idempotent jobs.
+- **Invariant checks in production:** spend so far ≤ budget; every active owned deployment has a registry entry and the other way round; the phase only moves forward.
+- **Record and replay.** Every Console exchange and box exchange is stored, with secrets removed, in `~/.local/share/barge/runs/<id>/trace.jsonl`.
+  `barge replay <id>` feeds it into the simulator to reproduce a user's failure locally.
+- **Observability.** Structured events for each phase, with timings, feed the CLI, the web page, the ledger and the provider scores.
+- **Feature flags.** New provider-selection strategies ship behind flags, and are judged by the canary and the ledger before becoming defaults.
+
+### 21.6 The feedback loop
+
+- **Every pull request:** types, lint, custom rules, unit and property tests, 2,000 simulator seeds, golden SDLs, plus TLC if `spec/` changed.
+  This should take under 2 minutes, so agents iterate on it.
+- **Nightly:** 100,000 seeds, mutation testing, an OpenAPI drift check, and the live CPU canary.
+- **Hermetic:** `uv` lockfile, a pinned box server Python version, no network in unit or simulation tests.
+- **Weekly:** a live GPU smoke run and an agent eval.
+
+### 21.7 Agent judgment, kept small and evaluated
+
+The only judgment left is the skill and MCP descriptions that teach agents to use Barge well.
+
+- Eval suite of tasks, for example:
+  - "train this toy model under $0.50"
+  - "serve this model and query it"
+  - "recover after the box restarts mid-run"
+  - "find the cheapest A100 and tell me the price"
+- Score each task on success, spend, leaks (must be zero), wall time and tool calls.
+- Run N = 10 times each, with and without the skill. A skill change ships only if it doesn't regress the scores.

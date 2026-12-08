@@ -1,16 +1,3 @@
-"""Command line interface.
-
-    skygpu quote  --gpu a100,h100 --max-usd-hr 1.0
-    skygpu up exp1 --gpu a100,h100 --hours 3 --max-usd-hr 1.0 --persist 50Gi
-    skygpu put exp1 data.tgz
-    skygpu run exp1 train --resume "python train.py"
-    skygpu wait exp1 train --get out/:/tmp/out --down
-    skygpu cost exp1
-    skygpu ls
-    skygpu gc --yes
-    skygpu ledger --providers
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -31,11 +18,11 @@ from .core.job import Box, Job
 from .core.state import State
 from .errors import (
     AkashError,
+    BargeError,
     BoxError,
     BudgetError,
     JobLost,
     NoBid,
-    SkyGPUError,
     StartFailed,
     Unreachable,
 )
@@ -56,18 +43,24 @@ def _add_box_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--setup", default="", help="shell run before the box agent starts")
     p.add_argument("--hours", type=float, default=3.0, help="hard runtime limit")
     p.add_argument("--max-usd-hr", type=float, default=1.0)
-    p.add_argument("--max-uact", type=int, default=0, help="SDL ceiling; 0 derives it from --max-usd-hr")
+    p.add_argument(
+        "--max-uact", type=int, default=0, help="SDL ceiling; 0 derives it from --max-usd-hr"
+    )
     p.add_argument("--deny", default="", help="comma list of providers to never lease")
     p.add_argument("--retries", type=int, default=2)
-    p.add_argument("--start-timeout", type=float, default=0, help="minutes; 0 uses the config default")
+    p.add_argument(
+        "--start-timeout", type=float, default=0, help="minutes; 0 uses the config default"
+    )
     p.add_argument("--budget", type=float, default=None, help="total USD cap for this box")
     p.add_argument("--require-pilot", action="store_true")
 
 
 def _spec(args: argparse.Namespace) -> BoxSpec:
-    models = ["any"] if args.gpu.strip().lower() == "any" else [
-        x.strip() for x in args.gpu.split(",") if x.strip()
-    ]
+    models = (
+        ["any"]
+        if args.gpu.strip().lower() == "any"
+        else [x.strip() for x in args.gpu.split(",") if x.strip()]
+    )
     return BoxSpec(
         gpu_models=models,
         gpus=args.gpus,
@@ -94,7 +87,10 @@ def _check_budget(cfg: Config, spec: BoxSpec, require_pilot: bool) -> None:
         for data in State(cfg).all():
             if data.get("closed"):
                 continue
-            left = max(0.0, float(data.get("created", 0)) + float(data.get("hours", 0)) * 3600 - time.time())
+            left = max(
+                0.0,
+                float(data.get("created", 0)) + float(data.get("hours", 0)) * 3600 - time.time(),
+            )
             live += float(data.get("usd_hr", 0)) * left / 3600
         if spent + live + worst > cfg.budget_usd_per_day:
             raise BudgetError(
@@ -135,8 +131,8 @@ def _box_kwargs(spec: BoxSpec) -> dict[str, Any]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="skygpu", description=__doc__)
-    p.add_argument("--version", action="version", version=f"skygpu {__version__}")
+    p = argparse.ArgumentParser(prog="barge", description=__doc__)
+    p.add_argument("--version", action="version", version=f"barge {__version__}")
     p.add_argument("--json", action="store_true")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -162,6 +158,12 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("name")
     x.add_argument("local")
     x.add_argument("remote", nargs="?", default=None)
+
+    x = sub.add_parser("exec", help="start a background job on an existing box")
+    x.add_argument("name")
+    x.add_argument("job")
+    x.add_argument("command")
+    x.add_argument("--resume", action="store_true")
 
     x = sub.add_parser("get")
     x.add_argument("name")
@@ -265,12 +267,29 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.cmd == "run":
-            cmd = list(args.command_argv)
-            if cmd and cmd[0] == "--":
-                cmd = cmd[1:]
+            raw = list(args.command_argv)
+            had_dash = bool(raw and raw[0] == "--")
+            cmd = raw[1:] if had_dash else raw
             if not cmd:
-                print("skygpu: run needs a command after --", file=sys.stderr)
+                print("barge: run needs a command after --", file=sys.stderr)
                 return 2
+
+            if not had_dash and len(cmd) >= 3 and State(cfg).exists(cmd[0]):
+                data = State(cfg).load(cmd[0])
+                if not data.get("closed"):
+                    box = Box.attach(cmd[0], cfg=cfg)
+                    for pair in args.put:
+                        local, _, remote = pair.partition(":")
+                        box.put(local, remote or None)
+                    if args.get:
+                        print(
+                            "barge: --get belongs to `barge wait` for an existing box",
+                            file=sys.stderr,
+                        )
+                    job = box.run(cmd[1], shlex.join(cmd[2:]), resume=args.resume)
+                    print(f"job {job.name} on {box.name}")
+                    return 0
+
             spec = _spec(args)
             _check_budget(cfg, spec, args.require_pilot)
             name = args.name or ("run-" + secrets.token_hex(4))
@@ -288,9 +307,25 @@ def main(argv: list[str] | None = None) -> int:
                 )
             return rc
 
-        if args.cmd in ("put", "get", "sh", "logs", "job", "jobs", "kill", "wait", "cost", "status", "down"):
+        if args.cmd in (
+            "put",
+            "get",
+            "sh",
+            "logs",
+            "job",
+            "jobs",
+            "kill",
+            "wait",
+            "cost",
+            "status",
+            "down",
+            "exec",
+        ):
             box = Box.attach(args.name, cfg=cfg)
-            if args.cmd == "put":
+            if args.cmd == "exec":
+                job = box.run(args.job, args.command, resume=args.resume)
+                print(f"job {job.name} on {box.name}")
+            elif args.cmd == "put":
                 n = box.put(args.local, args.remote)
                 print(f"put {args.remote or args.local} {n} bytes, checksum ok")
             elif args.cmd == "get":
@@ -349,6 +384,18 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.cmd == "gc":
             state = State(cfg)
+            backend = AkashBackend(cfg)
+            owned = {
+                str(d.get("run_id")) for d in state.all() if not d.get("closed") and d.get("run_id")
+            }
+            intents = {
+                str(d.get("run_id"))
+                for d in state.intents()
+                if not d.get("closed") and d.get("run_id")
+            }
+            orphans = backend.reconcile(owned, intents)
+            for dseq in orphans:
+                print(f"closed orphan {dseq}")
             now = time.time()
             victims = [
                 d
@@ -394,8 +441,11 @@ def main(argv: list[str] | None = None) -> int:
                 _json_out(rows)
             else:
                 for row in rows:
+                    when = time.strftime(
+                        "%Y-%m-%d %H:%M", time.gmtime(float(row.get("created") or 0))
+                    )
                     print(
-                        f"{time.strftime('%Y-%m-%d %H:%M', time.gmtime(float(row.get('created') or 0)))} "
+                        f"{when} "
                         f"{str(row.get('id'))[:14]:14s} {str(row.get('provider'))[:24]:24s} "
                         f"${float(row.get('est_cost_usd') or 0):.3f} "
                         f"restarts={row.get('restarts', 0)}"
@@ -408,19 +458,19 @@ def main(argv: list[str] | None = None) -> int:
             return serve(cfg)
 
     except (NoBid, StartFailed, BudgetError, Unreachable) as exc:
-        print(f"skygpu: {exc}", file=sys.stderr)
+        print(f"barge: {exc}", file=sys.stderr)
         return 4
     except JobLost as exc:
-        print(f"skygpu: {exc}", file=sys.stderr)
+        print(f"barge: {exc}", file=sys.stderr)
         return 3
-    except (AkashError, BoxError, SkyGPUError) as exc:
-        print(f"skygpu: {exc}", file=sys.stderr)
+    except (AkashError, BoxError, BargeError) as exc:
+        print(f"barge: {exc}", file=sys.stderr)
         return 2
     except KeyError as exc:
-        print(f"skygpu: {exc}", file=sys.stderr)
+        print(f"barge: {exc}", file=sys.stderr)
         return 2
     except ValueError as exc:
-        print(f"skygpu: {exc}", file=sys.stderr)
+        print(f"barge: {exc}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         return 130
@@ -457,7 +507,7 @@ def _print_active(cfg: Config, json_out: bool = False) -> None:
         return
     for d in tracked:
         state = "closed" if d.get("closed") else "open"
-        print(f"{str(d.get('name')):16s} dseq={str(d.get('dseq')):16s} {state:6s} {d.get('url') or ''}")
+        print(f"{d.get('name')!s:16s} dseq={d.get('dseq')!s:16s} {state:6s} {d.get('url') or ''}")
     if untracked:
         print("untracked active deployments (not touched by gc):")
         for dseq in untracked:

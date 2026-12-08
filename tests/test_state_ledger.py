@@ -4,9 +4,9 @@ from pathlib import Path
 
 from base import SRC  # noqa: F401
 
-from skygpu.config import load_config
-from skygpu.core import ledger as ledger_mod
-from skygpu.core.state import State
+from barge.config import load_config
+from barge.core import ledger as ledger_mod
+from barge.core.state import State
 
 
 class StateTest(unittest.TestCase):
@@ -40,9 +40,48 @@ class LedgerTest(unittest.TestCase):
                 "usd_hr": 0.5,
                 "escrow_transferred_act": None,
             }
-            ledger_mod.append(path, {**base, "id": "a", "provider": "good", "gpu": "a100", "restarts": 0, "start_failed": False, "closed": 4600.0, "est_cost_usd": 0.5, "exit": 0})
-            ledger_mod.append(path, {**base, "id": "b", "provider": "good", "gpu": "a100", "restarts": 1, "start_failed": False, "closed": 4600.0, "est_cost_usd": 0.5, "exit": 0})
-            ledger_mod.append(path, {**base, "id": "c", "provider": "bad", "gpu": "a100", "restarts": 8, "start_failed": True, "closed": 1000.0, "est_cost_usd": 0.0, "exit": None})
+            ledger_mod.append(
+                path,
+                {
+                    **base,
+                    "id": "a",
+                    "provider": "good",
+                    "gpu": "a100",
+                    "restarts": 0,
+                    "start_failed": False,
+                    "closed": 4600.0,
+                    "est_cost_usd": 0.5,
+                    "exit": 0,
+                },
+            )
+            ledger_mod.append(
+                path,
+                {
+                    **base,
+                    "id": "b",
+                    "provider": "good",
+                    "gpu": "a100",
+                    "restarts": 1,
+                    "start_failed": False,
+                    "closed": 4600.0,
+                    "est_cost_usd": 0.5,
+                    "exit": 0,
+                },
+            )
+            ledger_mod.append(
+                path,
+                {
+                    **base,
+                    "id": "c",
+                    "provider": "bad",
+                    "gpu": "a100",
+                    "restarts": 8,
+                    "start_failed": True,
+                    "closed": 1000.0,
+                    "est_cost_usd": 0.0,
+                    "exit": None,
+                },
+            )
             stats = {s["provider"]: s for s in ledger_mod.provider_stats(ledger_mod.read(path))}
             self.assertEqual(stats["good"]["boxes"], 2)
             self.assertEqual(stats["good"]["restart_per_hour"], 0.5)

@@ -4,7 +4,7 @@ import unittest
 
 from base import SRC  # noqa: F401
 
-from skygpu.box import agent
+from barge.box import agent
 
 
 class PathTest(unittest.TestCase):
@@ -29,7 +29,7 @@ class PathTest(unittest.TestCase):
             agent.ROOT = old
 
     def test_escape_is_rejected(self):
-        for bad in ("../x", "../../etc/passwd", "a/../../x"):
+        for bad in ("../x", "../../etc/passwd", "a/../../x", "..%2f..", "%2e%2e/%2e%2e", "a\x00b"):
             with self.assertRaises(ValueError):
                 agent.safe(bad)
 

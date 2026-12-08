@@ -14,10 +14,11 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 import requests  # noqa: E402
-import skygpu  # noqa: E402
-from skygpu.box.client import BoxClient  # noqa: E402
 
-AGENT = Path(skygpu.__file__).resolve().parent / "box" / "agent.py"
+import barge  # noqa: E402
+from barge.box.client import BoxClient  # noqa: E402
+
+AGENT = Path(barge.__file__).resolve().parent / "box" / "agent.py"
 
 
 def free_port() -> int:

@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "skygpu"
+name = "runbarge"
 version = "0.1.0"
 description = "Cheap, restart-tolerant Akash GPU boxes with a typed client, CLI and MCP server."
 readme = "README.md"
@@ -13,10 +13,44 @@ authors = [{ name = "Asad Rizvi" }]
 dependencies = ["requests>=2.28"]
 
 [project.scripts]
-skygpu = "skygpu.cli:main"
+barge = "barge.cli:main"
+
+[project.optional-dependencies]
+dev = ["ruff>=0.6", "mypy>=1.10", "hypothesis>=6.100", "import-linter>=2.0"]
+
+[project.urls]
+Homepage = "https://github.com/Archdiner/barge"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["SIM105", "SIM115"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+
+[tool.importlinter]
+root_package = "barge"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "decisions are pure"
+type = "forbidden"
+source_modules = ["barge.core.decisions"]
+forbidden_modules = ["requests", "os", "time", "barge.backends.akash", "barge.box.client"]
+
+[[tool.importlinter.contracts]]
+name = "the box agent is stdlib"
+type = "forbidden"
+source_modules = ["barge.box.agent"]
+forbidden_modules = ["requests", "barge.backends", "barge.core", "barge.box.client"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-skygpu = ["box/agent.py"]
+barge = ["box/agent.py"]

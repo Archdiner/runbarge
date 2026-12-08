@@ -1,4 +1,4 @@
-.skygpu/
+.barge/
 __pycache__/
 *.pyc
 *.egg-info/

@@ -1,8 +1,3 @@
-"""A local backend that runs the real box agent as a subprocess.
-
-Used by the test suite and by `skygpu --backend fake` for a $0 dry run.
-"""
-
 from __future__ import annotations
 
 import os
@@ -16,8 +11,7 @@ from pathlib import Path
 
 import requests
 
-from ..core.pricing import usd_hr
-from .base import BoxSpec, BoxStatus, Handle, Offer
+from .base import BoxSpec, BoxStatus, Handle, Offer, OwnedDeployment
 
 AGENT = Path(__file__).resolve().parents[1] / "box" / "agent.py"
 
@@ -34,13 +28,19 @@ class FakeBackend:
     name = "fake"
 
     def __init__(self, root: str | None = None):
-        self.root = root or tempfile.mkdtemp(prefix="skygpu-fake-")
+        self.root = root or tempfile.mkdtemp(prefix="barge-fake-")
         self.procs: dict[str, subprocess.Popen] = {}
         self.ports: dict[str, int] = {}
 
     def quote(self, spec: BoxSpec) -> list[Offer]:
         spec.validate()
-        return [Offer(provider="local", gpu_model="cpu" if not spec.gpus else spec.gpu_models[0], usd_hr=0.0)]
+        return [
+            Offer(
+                provider="local",
+                gpu_model="cpu" if not spec.gpus else spec.gpu_models[0],
+                usd_hr=0.0,
+            )
+        ]
 
     def create(self, spec: BoxSpec, offer: Offer | None = None) -> Handle:
         spec.validate()
@@ -83,6 +83,7 @@ class FakeBackend:
                         gpu="cpu" if not spec.gpus else spec.gpu_models[0],
                         persist=self.root,
                         boot_id=resp.json().get("boot_id"),
+                        run_id=spec.run_id,
                     )
             except requests.RequestException:
                 pass
@@ -90,9 +91,7 @@ class FakeBackend:
         raise RuntimeError("fake box did not become ready")
 
     def status(self, h: Handle) -> BoxStatus:
-        health = requests.get(
-            h.url + "/health", headers={"X-Box-Token": h.token}, timeout=5
-        ).json()
+        health = requests.get(h.url + "/health", headers={"X-Box-Token": h.token}, timeout=5).json()
         return BoxStatus(
             state="active",
             url=h.url,
@@ -103,9 +102,9 @@ class FakeBackend:
             boot_id=health.get("boot_id"),
         )
 
-    def close(self, h: Handle) -> None:
-        proc = self.procs.pop(h.dseq, None)
-        self.ports.pop(h.dseq, None)
+    def close(self, owned: OwnedDeployment) -> None:
+        proc = self.procs.pop(owned.dseq, None)
+        self.ports.pop(owned.dseq, None)
         if proc and proc.poll() is None:
             proc.terminate()
             try:
@@ -116,4 +115,22 @@ class FakeBackend:
             proc.stdout.close()
 
     def list_active(self) -> list[Handle]:
+        return [
+            Handle(
+                name=name,
+                backend=self.name,
+                dseq=name,
+                provider="local",
+                url=f"http://127.0.0.1:{self.ports[name]}",
+                token="",
+                usd_hr=0.0,
+                created=0.0,
+                hours=0.0,
+                gpu="cpu",
+            )
+            for name, proc in self.procs.items()
+            if proc.poll() is None
+        ]
+
+    def reconcile(self, owned_run_ids: set[str], intents: set[str]) -> list[str]:
         return []

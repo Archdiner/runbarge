@@ -1,12 +1,3 @@
-"""MCP server on stdio.
-
-Tools: quote, up, put, get, sh, run_job, job_status, wait_job, cost, down,
-list_active. Auth is the Console API key from the environment.
-
-The official Akash MCP needs a wallet mnemonic and cannot spend a managed
-Console balance. This wraps the Console key instead.
-"""
-
 from __future__ import annotations
 
 import json
@@ -81,7 +72,7 @@ TOOLS = [
     },
     {
         "name": "sh",
-        "description": "Run a short command (under about 50 s) and return stdout, stderr and exit code.",
+        "description": "Run a short command (under about 50 s) and return stdout, stderr and code.",
         "inputSchema": {
             "type": "object",
             "required": ["name", "cmd"],
@@ -164,7 +155,11 @@ TOOLS = [
 
 def _spec(args: dict) -> BoxSpec:
     gpu = str(args.get("gpu") or ",".join(DEFAULT_GPU_MODELS))
-    models = ["any"] if gpu.strip().lower() == "any" else [x.strip() for x in gpu.split(",") if x.strip()]
+    models = (
+        ["any"]
+        if gpu.strip().lower() == "any"
+        else [x.strip() for x in gpu.split(",") if x.strip()]
+    )
     return BoxSpec(
         gpu_models=models,
         gpus=int(args.get("gpus", 1)),
@@ -191,7 +186,9 @@ def _check_budget(cfg: Config, spec: BoxSpec) -> None:
     for data in State(cfg).all():
         if data.get("closed"):
             continue
-        left = max(0.0, float(data.get("created", 0)) + float(data.get("hours", 0)) * 3600 - time.time())
+        left = max(
+            0.0, float(data.get("created", 0)) + float(data.get("hours", 0)) * 3600 - time.time()
+        )
         live += float(data.get("usd_hr", 0)) * left / 3600
     if spent + live + spec.worst_case_usd > cfg.budget_usd_per_day:
         raise RuntimeError(
@@ -267,7 +264,11 @@ def call_tool(name: str, args: dict, cfg: Config):
         open_dseqs = {str(d.get("dseq")) for d in tracked if not d.get("closed")}
         return {
             "tracked": [
-                {"name": d.get("name"), "dseq": d.get("dseq"), "state": "closed" if d.get("closed") else "open"}
+                {
+                    "name": d.get("name"),
+                    "dseq": d.get("dseq"),
+                    "state": "closed" if d.get("closed") else "open",
+                }
                 for d in tracked
             ],
             "untracked_active_dseq": [h.dseq for h in active if h.dseq not in open_dseqs],
@@ -338,7 +339,7 @@ def serve(cfg: Config) -> int:
                     "result": {
                         "protocolVersion": "2024-11-05",
                         "capabilities": {"tools": {}},
-                        "serverInfo": {"name": "skygpu", "version": __version__},
+                        "serverInfo": {"name": "barge", "version": __version__},
                     },
                 }
             )

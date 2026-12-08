@@ -1,4 +1,4 @@
-# skygpu
+# barge
 
 Cheap, restart-tolerant GPU boxes on Akash. HTTPS on 443 only.
 
@@ -9,23 +9,23 @@ export AKASH_API_KEY=...   # console.akash.network -> Settings -> API Keys
 
 ## Commands
 
-skygpu quote --gpu a100,h100 --max-usd-hr 1.0
-skygpu up NAME --gpu a100,h100 --hours 3 --max-usd-hr 1.0 --persist 50Gi
-skygpu put NAME local [remote]
-skygpu get NAME remote [local]
-skygpu sh NAME "short command"
-skygpu run NAME JOB --resume "long command"
-skygpu job NAME JOB
-skygpu jobs NAME
-skygpu kill NAME JOB
-skygpu wait NAME JOB --get out/:./out --down
-skygpu cost NAME
-skygpu status NAME
-skygpu down NAME
-skygpu ls
-skygpu gc --yes
-skygpu ledger --providers
-skygpu mcp
+barge quote --gpu a100,h100 --max-usd-hr 1.0
+barge up NAME --gpu a100,h100 --hours 3 --max-usd-hr 1.0 --persist 50Gi
+barge put NAME local [remote]
+barge get NAME remote [local]
+barge sh NAME "short command"
+barge run NAME JOB --resume "long command"
+barge job NAME JOB
+barge jobs NAME
+barge kill NAME JOB
+barge wait NAME JOB --get out/:./out --down
+barge cost NAME
+barge status NAME
+barge down NAME
+barge ls
+barge gc --yes
+barge ledger --providers
+barge mcp
 
 ## Rules
 

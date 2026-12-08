@@ -1,15 +1,3 @@
-"""Box agent. Runs inside the container, exposed only through the ingress.
-
-Ported from the tested prototype (`box_server.py`). Stdlib only, so any
-image with python and bash works. Every request carries X-Box-Token.
-
-Disposable containers: /health reports a random boot_id and a boot count, so
-a client can tell that a restart happened. Jobs started with resume=true are
-started again after a restart; they must pick up from their own checkpoints.
-Uploads are written at an offset, so 1 MB chunks can go in parallel and in any
-order, under the ingress body limit.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -53,6 +41,14 @@ def write_boots() -> None:
     os.makedirs(ROOT, exist_ok=True)
     with open(f"{ROOT}/.boots", "w") as fh:
         fh.write(str(BOOTS))
+
+
+def sha256(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -122,7 +118,9 @@ class Handler(BaseHTTPRequestHandler):
                 path = safe(rest)
                 if not os.path.exists(path):
                     return self.reply(404, {"error": "missing"})
-                return self.reply(200, {"size": os.path.getsize(path), "isdir": os.path.isdir(path)})
+                return self.reply(
+                    200, {"size": os.path.getsize(path), "isdir": os.path.isdir(path)}
+                )
             if kind == "sha":
                 digest = hashlib.sha256()
                 with open(safe(rest), "rb") as fh:
@@ -135,6 +133,8 @@ class Handler(BaseHTTPRequestHandler):
                 base = os.path.realpath(ROOT)
                 for dirpath, _, filenames in os.walk(path):
                     for name in filenames:
+                        if name.endswith(".barge-part"):
+                            continue
                         full = os.path.join(dirpath, name)
                         out.append([os.path.relpath(full, base), os.path.getsize(full)])
                     if len(out) > 5000:
@@ -144,8 +144,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, job_info(rest, int(q.get("tail", 4000))))
             if kind == "jobs":
                 names = sorted(
-                    set(JOBS)
-                    | {f[:-5] for f in os.listdir(f"{ROOT}/jobs") if f.endswith(".json")}
+                    set(JOBS) | {f[:-5] for f in os.listdir(f"{ROOT}/jobs") if f.endswith(".json")}
                 )
                 return self.reply(200, {n: job_info(n, 0) for n in names})
             self.reply(404, {"error": "unknown"})
@@ -163,15 +162,16 @@ class Handler(BaseHTTPRequestHandler):
             if kind != "f":
                 return self.reply(404, {"error": "unknown"})
             path = safe(rest)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o644)
+            part = path + ".barge-part"
+            os.makedirs(os.path.dirname(part), exist_ok=True)
+            fd = os.open(part, os.O_WRONLY | os.O_CREAT, 0o644)
             try:
                 os.pwrite(fd, data, int(q.get("offset", 0)))
             finally:
                 os.close(fd)
-            if "total" in q and os.path.getsize(path) > int(q["total"]):
-                os.truncate(path, int(q["total"]))
-            self.reply(200, {"ok": True, "n": len(data)})
+            if "total" in q and os.path.getsize(part) > int(q["total"]):
+                os.truncate(part, int(q["total"]))
+            self.reply(200, {"ok": True, "n": len(data), "part": True})
         except Exception as exc:
             self.reply(500, {"error": repr(exc)})
 
@@ -179,8 +179,22 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authed():
             return
         try:
-            kind, rest, q = self.route()
+            kind, rest, _ = self.route()
             req = json.loads(self.body() or b"{}")
+            if kind == "commit":
+                path = safe(req["path"])
+                part = path + ".barge-part"
+                want = str(req.get("sha") or "")
+                if not os.path.exists(part):
+                    if os.path.exists(path) and want == sha256(path):
+                        return self.reply(200, {"ok": True, "size": os.path.getsize(path)})
+                    return self.reply(404, {"error": "no upload"})
+                got = sha256(part)
+                if want and got != want:
+                    os.remove(part)
+                    return self.reply(422, {"error": "sha256 mismatch", "got": got})
+                os.replace(part, path)
+                return self.reply(200, {"ok": True, "size": os.path.getsize(path)})
             if kind == "run":
                 name = req["name"]
                 if "/" in name or name.startswith("."):
@@ -228,7 +242,12 @@ class Handler(BaseHTTPRequestHandler):
                 )
             if kind == "rm":
                 path = safe(rest)
-                shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
+                if os.path.isdir(path):
+                    shutil.rmtree(path)
+                else:
+                    for candidate in (path, path + ".barge-part"):
+                        if os.path.exists(candidate):
+                            os.remove(candidate)
                 return self.reply(200, {"ok": True})
             self.reply(404, {"error": "unknown"})
         except subprocess.TimeoutExpired:
@@ -238,13 +257,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def launch(name: str, meta: dict) -> int:
-    # the wrapper writes the exit code to disk, so it survives a restart of this server
+
     directory = f"{ROOT}/jobs"
     os.makedirs(directory, exist_ok=True)
     json.dump(meta, open(f"{directory}/{name}.json", "w"))
     wrapped = (
-        f"bash -lc {shlex.quote(meta['cmd'])}; "
-        f"echo $? > {shlex.quote(f'{directory}/{name}.exit')}"
+        f"bash -lc {shlex.quote(meta['cmd'])}; echo $? > {shlex.quote(f'{directory}/{name}.exit')}"
     )
     log = open(f"{directory}/{name}.log", "ab")
     proc = subprocess.Popen(

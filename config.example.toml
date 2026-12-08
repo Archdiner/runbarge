@@ -1,4 +1,4 @@
-# Copy to ~/.config/skygpu/config.toml (mode 600).
+# Copy to ~/.config/barge/config.toml (mode 600).
 
 # Read the key from the environment instead of storing it here.
 # api_key = "..."

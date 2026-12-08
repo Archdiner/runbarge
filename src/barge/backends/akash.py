@@ -1,27 +1,25 @@
-"""Akash backend: Console API, SDL, bids, leases, ingress readiness.
-
-Everything here is HTTP on 443. The provider gateway (8443, WebSockets) is
-never used, because a sandboxed agent cannot reach it.
-"""
-
 from __future__ import annotations
 
 import base64
 import json
 import os
+import re
 import secrets
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import requests
 
 from ..config import Config
-from ..core.pricing import uact_for_usd_hr, usd_hr as to_usd_hr
-from ..errors import AkashError, NoBid, StartFailed
-from .base import BoxSpec, BoxStatus, Handle, Offer
+from ..core.decisions import choose_offer
+from ..core.pricing import uact_for_usd_hr
+from ..core.pricing import usd_hr as to_usd_hr
+from ..errors import AkashError, CloseFailed, NoBid, StartFailed
+from .base import RUN_ID_ENV, BoxSpec, BoxStatus, Handle, Offer, OwnedDeployment
 
 API = "https://console-api.akash.network/v1"
-UA = {"User-Agent": "skygpu/0.1"}
+UA = {"User-Agent": "barge/0.1"}
 AGENT = Path(__file__).resolve().parents[1] / "box" / "agent.py"
 
 
@@ -34,16 +32,12 @@ class AkashBackend:
         if not self.key:
             raise AkashError(401, "AKASH_API_KEY is not set")
 
-    # ---- transport -----------------------------------------------------
-
     def api(self, method: str, path: str, **kw) -> dict:
         headers = {"x-api-key": self.key, "Content-Type": "application/json", **UA}
-        last = None
         for attempt in range(4):
             try:
                 resp = requests.request(method, API + path, headers=headers, timeout=120, **kw)
             except requests.RequestException as exc:
-                last = exc
                 if attempt == 3:
                     raise AkashError(0, f"network: {exc}") from None
                 time.sleep(1.5 * (attempt + 1))
@@ -65,8 +59,6 @@ class AkashBackend:
             raise AkashError(resp.status_code, str(message), code=code)
         return data
 
-    # ---- SDL -----------------------------------------------------------
-
     def sdl(self, spec: BoxSpec, token: str) -> str:
         agent = base64.b64encode(AGENT.read_bytes()).decode()
         setup = f"{spec.setup} ; " if spec.setup else ""
@@ -85,7 +77,7 @@ class AkashBackend:
           units: {spec.gpus}
           attributes:
             vendor:
-              nvidia:{chr(10) + models if models else ' []'}"""
+              nvidia:{chr(10) + models if models else " []"}"""
         if spec.persist:
             store = f"""
           - size: {spec.disk}
@@ -117,6 +109,7 @@ services:
     env:
       - BOX_TOKEN={token}
       - BOX_PORT=8000
+      - {RUN_ID_ENV}={spec.run_id or "none"}
     expose:
       - port: 8000
         as: 80
@@ -144,8 +137,6 @@ deployment:
       count: 1
 """
 
-    # ---- bids ----------------------------------------------------------
-
     def _usd(self, uact: float) -> float:
         return to_usd_hr(uact, self.cfg.block_seconds, self.cfg.usd_per_act)
 
@@ -154,11 +145,7 @@ deployment:
         return {
             x.strip()
             for x in (
-                ",".join(spec.deny_providers)
-                + ","
-                + ",".join(self.cfg.deny_providers)
-                + ","
-                + env
+                ",".join(spec.deny_providers) + "," + ",".join(self.cfg.deny_providers) + "," + env
             ).split(",")
             if x.strip()
         }
@@ -197,24 +184,21 @@ deployment:
             )
         return sorted(out, key=lambda o: o.usd_hr)
 
-    # ---- lifecycle -----------------------------------------------------
-
     def quote(self, spec: BoxSpec) -> list[Offer]:
         spec.validate()
         token = secrets.token_hex(16)
+        run_id = spec.run_id or ("quote-" + secrets.token_hex(4))
+        tagged = replace(spec, run_id=run_id)
         dep = self.api(
             "POST",
             "/deployments",
-            json={"data": {"sdl": self.sdl(spec, token), "runtimeLimitHours": 1}},
+            json={"data": {"sdl": self.sdl(tagged, token), "runtimeLimitHours": 1}},
         )["data"]
         dseq = str(dep["dseq"])
         try:
             return self.bids(dseq, wait=self.cfg.bid_wait_s, want=5)
         finally:
-            try:
-                self.api("DELETE", f"/deployments/{dseq}")
-            except AkashError:
-                pass
+            self._close_verified(dseq)
 
     def create(self, spec: BoxSpec, offer: Offer | None = None) -> Handle:
         spec.validate()
@@ -237,87 +221,89 @@ deployment:
             )["data"]
             dseq = str(dep["dseq"])
             created = time.time()
-            all_offers = self.bids(dseq)
-            usable = [
-                o
-                for o in all_offers
-                if o.usd_hr <= spec.max_usd_hr + 1e-9 and o.provider not in deny
-            ]
-            if not usable:
-                try:
-                    self.api("DELETE", f"/deployments/{dseq}")
-                except AkashError:
-                    pass
-                cheapest = min((o.usd_hr for o in all_offers), default=None)
-                hint = (
-                    f"cheapest bid here ~${cheapest:.2f}/h; raise --max-usd-hr"
-                    if cheapest is not None
-                    else "no bids arrived; try a smaller --mem/--disk, drop --persist, or retry"
-                )
-                raise NoBid(f"no acceptable bid at or under ${spec.max_usd_hr:.2f}/h. {hint}")
-            if offer:
-                preferred = [o for o in usable if o.provider == offer.provider]
-                chosen = preferred[0] if preferred else usable[0]
-            else:
-                chosen = usable[0]
-
+            chosen = None
             try:
-                self.api(
-                    "POST",
-                    "/leases",
-                    json={
-                        "leases": [
-                            {
-                                "dseq": dseq,
-                                "gseq": chosen.raw["gseq"],
-                                "oseq": chosen.raw["oseq"],
-                                "provider": chosen.provider,
-                            }
-                        ]
-                    },
+                all_offers = self.bids(dseq)
+                chosen = choose_offer(
+                    all_offers,
+                    spec.max_usd_hr,
+                    deny,
+                    offer.provider if offer else None,
                 )
-            except AkashError as exc:
-                # the lease may exist even when the provider did not answer
-                print(f"lease call said: {exc} (checking whether it exists)", flush=True)
-
-            uri = None
-            t0 = time.time()
-            while time.time() - t0 < 600:
-                dep = self.api("GET", f"/deployments/{dseq}")["data"]
-                leases = dep.get("leases") or []
-                for lease in leases:
-                    for svc in ((lease.get("status") or {}).get("services") or {}).values():
-                        if svc.get("uris"):
-                            uri = svc["uris"][0]
-                if uri or (leases and leases[0].get("state") == "closed"):
-                    break
-                time.sleep(10)
-
-            if uri:
-                url = ("https://" + uri) if not uri.startswith("http") else uri.replace("http://", "https://")
-                health = self._wait_health(url, token, timeout * 60)
-                if health:
-                    return Handle(
-                        name=spec.name,
-                        backend=self.name,
-                        dseq=dseq,
-                        provider=chosen.provider,
-                        url=url.rstrip("/"),
-                        token=token,
-                        usd_hr=round(chosen.usd_hr, 4),
-                        created=created,
-                        hours=spec.hours,
-                        gpu=chosen.gpu_model,
-                        persist=spec.persist,
-                        boot_id=health.get("boot_id"),
+                if chosen is None:
+                    cheapest = min((o.usd_hr for o in all_offers), default=None)
+                    hint = (
+                        f"cheapest bid here ~${cheapest:.2f}/h; raise --max-usd-hr"
+                        if cheapest is not None
+                        else "no bids arrived; try a smaller --mem/--disk, drop --persist, or retry"
                     )
+                    raise NoBid(f"no acceptable bid at or under ${spec.max_usd_hr:.2f}/h. {hint}")
 
-            last_error = f"provider {chosen.provider} did not bring the box up"
-            print(f"{last_error}, closing {dseq}", flush=True)
-            try:
-                self.api("DELETE", f"/deployments/{dseq}")
-            except AkashError:
-                pass
+                try:
+                    self.api(
+                        "POST",
+                        "/leases",
+                        json={
+                            "leases": [
+                                {
+                                    "dseq": dseq,
+                                    "gseq": chosen.raw["gseq"],
+                                    "oseq": chosen.raw["oseq"],
+                                    "provider": chosen.provider,
+                                }
+                            ]
+                        },
+                    )
+                except AkashError as exc:
+                    print(f"lease call said: {exc} (checking whether it exists)", flush=True)
+
+                uri = None
+                t0 = time.time()
+                while time.time() - t0 < 600:
+                    dep = self.api("GET", f"/deployments/{dseq}")["data"]
+                    leases = dep.get("leases") or []
+                    for lease in leases:
+                        for svc in ((lease.get("status") or {}).get("services") or {}).values():
+                            if svc.get("uris"):
+                                uri = svc["uris"][0]
+                    if uri or (leases and leases[0].get("state") == "closed"):
+                        break
+                    time.sleep(10)
+
+                if uri:
+                    url = (
+                        "https://" + uri
+                        if not uri.startswith("http")
+                        else uri.replace("http://", "https://")
+                    )
+                    health = self._wait_health(url, token, timeout * 60)
+                    if health:
+                        return Handle(
+                            name=spec.name,
+                            backend=self.name,
+                            dseq=dseq,
+                            provider=chosen.provider,
+                            url=url.rstrip("/"),
+                            token=token,
+                            usd_hr=round(chosen.usd_hr, 4),
+                            created=created,
+                            hours=spec.hours,
+                            gpu=chosen.gpu_model,
+                            persist=spec.persist,
+                            boot_id=health.get("boot_id"),
+                            run_id=spec.run_id,
+                        )
+
+                last_error = f"provider {chosen.provider} did not bring the box up"
+                print(f"{last_error}, closing {dseq}", flush=True)
+            except NoBid:
+                self._close_verified(dseq)
+                raise
+            except BaseException:
+                self._close_verified(dseq)
+                raise
+
+            self._close_verified(dseq)
             deny.add(chosen.provider)
 
         raise StartFailed(f"gave up after {attempts} attempts: {last_error}")
@@ -347,9 +333,7 @@ deployment:
         dep = self.api("GET", f"/deployments/{h.dseq}")["data"]
         state = str((dep.get("deployment") or {}).get("state", "unknown"))
         escrow = (dep.get("escrow_account") or {}).get("state", {})
-        transferred = sum(
-            float(x.get("amount", 0)) / 1e6 for x in escrow.get("transferred", [])
-        )
+        transferred = sum(float(x.get("amount", 0)) / 1e6 for x in escrow.get("transferred", []))
         age_h = max(0.0, time.time() - h.created) / 3600
         return BoxStatus(
             state=state,
@@ -362,16 +346,52 @@ deployment:
             escrow_transferred_act=round(transferred, 6) if transferred else None,
         )
 
-    def close(self, h: Handle) -> None:
-        self.api("DELETE", f"/deployments/{h.dseq}")
+    def close(self, owned: OwnedDeployment) -> None:
+        if owned.backend != self.name:
+            raise CloseFailed(f"not a {self.name} deployment")
+        self._close_verified(owned.dseq)
+
+    def _close_verified(self, dseq: str, timeout_s: float = 60.0) -> None:
+        try:
+            self.api("DELETE", f"/deployments/{dseq}")
+        except AkashError as exc:
+            if exc.status != 404:
+                raise CloseFailed(f"delete {dseq} failed: {exc}") from None
+        deadline = time.time() + timeout_s
+        while time.time() < deadline:
+            try:
+                dep = self.api("GET", f"/deployments/{dseq}")["data"]
+                if (dep.get("deployment") or {}).get("state") == "closed":
+                    return
+            except AkashError as exc:
+                if exc.status == 404:
+                    return
+            time.sleep(2)
+        raise CloseFailed(f"deployment {dseq} did not confirm closed")
+
+    def reconcile(self, owned_run_ids: set[str], intents: set[str]) -> list[str]:
+        closed = []
+        for handle in self.list_active():
+            try:
+                dep = self.api("GET", f"/deployments/{handle.dseq}")["data"]
+            except AkashError:
+                continue
+            sdl = (dep.get("consoleSettings") or {}).get("sdl") or ""
+            match = re.search(rf"{re.escape(RUN_ID_ENV)}=([A-Za-z0-9_.-]+)", sdl)
+            if not match:
+                continue
+            run_id = match.group(1)
+            if run_id in owned_run_ids:
+                continue
+            self._close_verified(handle.dseq)
+            closed.append(handle.dseq)
+        return closed
 
     def list_active(self) -> list[Handle]:
         out = []
         skip = 0
         while True:
-            data = self.api("GET", f"/deployments?state=active&skip={skip}&limit=100")[
-                "data"
-            ]
+            data = self.api("GET", f"/deployments?state=active&skip={skip}&limit=100")["data"]
             page = data.get("deployments", [])
             for item in page:
                 dep = item.get("deployment", item)

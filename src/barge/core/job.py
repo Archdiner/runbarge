@@ -1,10 +1,3 @@
-"""Box and Job: the user-facing lifecycle.
-
-A box is disposable. The client remembers the boot id, so a restart is
-noticed even without a persistent volume. With a persistent volume the boot
-count is exact; without one, it restarts at 1 and the boot id is the signal.
-"""
-
 from __future__ import annotations
 
 import os
@@ -14,11 +7,12 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..backends.base import DEFAULT_GPU_MODELS, BoxSpec, BoxStatus, Handle
+from ..backends.base import DEFAULT_GPU_MODELS, BoxSpec, BoxStatus, Handle, OwnedDeployment
 from ..box.client import BoxClient
 from ..config import Config, load_config
-from ..errors import JobLost, Unreachable
+from ..errors import CloseFailed, JobLost, Unreachable
 from . import ledger as ledger_mod
+from .decisions import JobOutcome, OutcomeKind, job_outcome
 from .state import State
 
 
@@ -82,8 +76,6 @@ class Box:
         spec.validate()
         self.spec = spec
 
-    # ---- backend -------------------------------------------------------
-
     @property
     def backend(self):
         if self._backend is None:
@@ -92,9 +84,7 @@ class Box:
             self._backend = AkashBackend(self.cfg)
         return self._backend
 
-    # ---- lifecycle -----------------------------------------------------
-
-    def open(self) -> "Box":
+    def open(self) -> Box:
         if self._opened:
             return self
         if self.state.exists(self.name):
@@ -107,9 +97,25 @@ class Box:
                 return self
 
         self._t0 = time.time()
+        run_id = secrets.token_hex(8)
+        self.spec.run_id = run_id
+        self.state.write_intent(
+            run_id,
+            {
+                "run_id": run_id,
+                "name": self.name,
+                "created": self._t0,
+                "deadline": self._t0 + self.spec.hours * 3600,
+                "spec": self.spec.to_dict(),
+            },
+        )
         try:
+            self.reconcile()
             handle = self.backend.create(self.spec)
-        except BaseException as exc:
+        except CloseFailed:
+            raise
+        except Exception as exc:
+            self.state.close_intent(run_id, type(exc).__name__)
             ledger_mod.append(
                 self.cfg.ledger_path,
                 {
@@ -128,9 +134,11 @@ class Box:
                 },
             )
             raise
+        handle.run_id = run_id
         handle.ready_after_s = round(time.time() - self._t0, 1)
         self.handle = handle
         self.client = BoxClient(handle.url, handle.token)
+        self.state.update_intent(run_id, dseq=handle.dseq, phase="open")
         self.state.save(
             self.name,
             {**handle.to_dict(), "restarts": 0, "spec": self.spec.to_dict()},
@@ -138,12 +146,11 @@ class Box:
         self._opened = True
         return self
 
-    def __enter__(self) -> "Box":
+    def __enter__(self) -> Box:
         return self.open()
 
     @classmethod
-    def attach(cls, name: str, *, cfg: Config | None = None, backend=None) -> "Box":
-        """Build a Box around an existing state file without renting again."""
+    def attach(cls, name: str, *, cfg: Config | None = None, backend=None) -> Box:
         cfg = cfg or load_config()
         data = State(cfg).load(name)
         spec = BoxSpec.from_dict(data.get("spec") or {})
@@ -163,16 +170,22 @@ class Box:
         if self._closed or not self.handle:
             self._closed = True
             return
-        self._closed = True
         status = None
         try:
             status = self.backend.status(self.handle)
         except Exception:
             pass
+        owned = OwnedDeployment(
+            backend=self.handle.backend,
+            run_id=self.handle.run_id,
+            dseq=self.handle.dseq,
+            provider=self.handle.provider,
+        )
         try:
-            self.backend.close(self.handle)
-        except Exception:
-            pass
+            self.backend.close(owned)
+        except CloseFailed:
+            raise
+        self._closed = True
         closed = time.time()
         end = min(closed, self.handle.created + self.handle.hours * 3600)
         elapsed_h = max(0.0, end - self.handle.created) / 3600
@@ -192,9 +205,7 @@ class Box:
                 "start_failed": False,
                 "closed": closed,
                 "est_cost_usd": est,
-                "escrow_transferred_act": (
-                    status.escrow_transferred_act if status else None
-                ),
+                "escrow_transferred_act": (status.escrow_transferred_act if status else None),
                 "exit": exit_code,
                 "note": note,
             },
@@ -206,11 +217,24 @@ class Box:
             est_cost_usd=est,
             exit=exit_code,
         )
+        if self.handle.run_id:
+            self.state.close_intent(self.handle.run_id, "closed")
+
+    def reconcile(self) -> list[str]:
+        owned = {
+            str(data.get("run_id"))
+            for data in self.state.all()
+            if not data.get("closed") and data.get("run_id")
+        }
+        intents = {
+            str(data.get("run_id"))
+            for data in self.state.intents()
+            if not data.get("closed") and data.get("run_id")
+        }
+        return self.backend.reconcile(owned, intents)
 
     def down(self, exit_code: int | None = None) -> None:
         self.close(exit_code=exit_code, note="down")
-
-    # ---- operations ----------------------------------------------------
 
     def put(self, local: str, remote: str | None = None) -> int:
         self._need()
@@ -230,7 +254,7 @@ class Box:
         local = local or os.path.basename(remote)
         return self.client.get(remote, local)
 
-    def run(self, name: str, cmd: str, resume: bool = False) -> "Job":
+    def run(self, name: str, cmd: str, resume: bool = False) -> Job:
         self._need()
         out = self.client.run(name, cmd, resume=resume)
         if out.get("error"):
@@ -271,7 +295,11 @@ class Box:
             data["restarts"] = self.restarts
             data["boot_id"] = health["boot_id"]
             self.state.save(self.name, data)
-            kept = "persistent volume kept /w" if self.handle.persist else "no persistent volume, /w was wiped"
+            kept = (
+                "persistent volume kept /w"
+                if self.handle.persist
+                else "no persistent volume, /w was wiped"
+            )
             print(
                 f"!! container restarted (boot {health.get('boots')}, "
                 f"up {health.get('uptime')}s). {kept}",
@@ -315,6 +343,9 @@ class Job:
     def status(self, tail: int = 4000) -> dict:
         return self.box.job(self.name, tail)
 
+    def outcome(self, tail: int = 600) -> JobOutcome:
+        return job_outcome(self.status(tail))
+
     def logs(self, tail: int = 4000) -> str:
         return self.status(tail).get("log", "")
 
@@ -348,9 +379,10 @@ class Job:
                 print("job is gone, most likely the container restarted", file=sys.stderr)
                 rc = JobLost.exit_code
                 break
-            if not info.get("running"):
+            outcome = job_outcome(info)
+            if outcome.kind is not OutcomeKind.RUNNING:
                 print(info.get("log", ""), file=sys.stderr)
-                rc = 0 if info.get("exit") == 0 else int(info.get("exit") or 1)
+                rc = outcome.code
                 break
             time.sleep(every)
 
@@ -387,7 +419,6 @@ def run(
     name: str | None = None,
     **kwargs: Any,
 ) -> Result:
-    """One-shot: up, put, run, wait, get, down. Returns the job's exit code."""
     with Box(name=name, gpu=gpu, **kwargs) as box:
         for pair in put or []:
             local, _, remote = pair.partition(":")
