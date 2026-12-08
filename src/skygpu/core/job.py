@@ -219,7 +219,15 @@ class Box:
 
     def get(self, remote: str, local: str | None = None) -> int:
         self._need()
-        local = local or os.path.basename(remote.rstrip("/"))
+        info = self.client.stat(remote)
+        if info.get("isdir"):
+            base = local or os.path.basename(remote.rstrip("/"))
+            total = 0
+            for rel, _size in self.client.files(remote):
+                dest = os.path.join(base, os.path.relpath(rel, remote.rstrip("/")))
+                total += self.client.get(rel, dest)
+            return total
+        local = local or os.path.basename(remote)
         return self.client.get(remote, local)
 
     def run(self, name: str, cmd: str, resume: bool = False) -> "Job":
