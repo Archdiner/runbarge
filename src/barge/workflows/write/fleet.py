@@ -3,11 +3,20 @@ from __future__ import annotations
 import secrets
 from typing import Any
 
-from ...akash.ops import DefinitiveError, retry
+from ...akash.ops import DefinitiveError, TransientError, retry
 from ...kernel.budget import ExecutionBudget
 from ...kernel.diagnose import diagnose, market_from_prices
 from ...kernel.ids import BoxName, JobName, run_id, run_token
-from ...kernel.outcome import CloseUnconfirmed, DeadlineExceeded, Failure, NoOffer, Outcome, ok
+from ...kernel.outcome import (
+    AkashRejected,
+    CloseUnconfirmed,
+    DeadlineExceeded,
+    Failure,
+    InvalidInput,
+    NoOffer,
+    Outcome,
+    ok,
+)
 from ...kernel.records import RunRecord
 from ...kernel.sdl import render
 from ...kernel.spec import BoxSpec
@@ -26,7 +35,12 @@ DEADLINE_GRACE_S = 120.0
 
 
 def gc(env: WriteEnv, yes: bool, budget: ExecutionBudget) -> Outcome:
-    found = reconcile(env, budget, apply_changes=yes)
+    try:
+        found = reconcile(env, budget, apply_changes=yes)
+    except (DeadlineExceeded, TransientError) as exc:
+        raise AkashRejected(
+            f"could not reach Akash Console to run gc: {exc}", ["barge doctor"]
+        ) from None
     reader = env.reader()
     try:
         expired = [
@@ -76,10 +90,16 @@ def quote(env: WriteEnv, spec: BoxSpec, budget: ExecutionBudget) -> Outcome:
         deadline=now + QUOTE_HOURS * 3600,
         owner=this_owner(),
     )
-    with env.writer().write_tx() as tx:
-        tx.create_run(record)
-        epoch = tx.add_attempt(record.run, now, now + QUOTE_HOURS * 3600)
     lease = hold(env.root, record.run)
+    if lease is None:
+        raise InvalidInput(f"could not take the liveness lock for {record.run}")
+    try:
+        with env.writer().write_tx() as tx:
+            tx.create_run(record)
+            epoch = tx.add_attempt(record.run, now, now + QUOTE_HOURS * 3600)
+    except BaseException:
+        lease.release()
+        raise
     rates = env.rates()
     s = Starter(env, record, rates, budget, now)
     offers = []

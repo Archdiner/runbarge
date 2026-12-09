@@ -146,6 +146,8 @@ def close_verified(
                 last = f"close request failed: {exc}"
         window.sleep(CLOSE_POLL_S)
     timed_out = apply(env, run, epoch, BoxEvent.CLOSE_TIMEOUT)
+    if timed_out.attempt.phase is BoxPhase.CLOSED:
+        return CloseResult(timed_out.attempt, True)
     return CloseResult(
         timed_out.attempt,
         False,
@@ -199,6 +201,22 @@ def _close_stale(
         out.freed.append(record.name)
 
 
+def _owned_stale(record: RunRecord, which: Dseq) -> bool:
+    """True when an active deployment is a leftover this installation owns.
+
+    A run that already ended, an attempt that is not the live run's current attempt,
+    or a current attempt that is already terminal all leave the deployment behind.
+    """
+    if record.ended is not None:
+        return True
+    cur = record.current
+    if cur is None:
+        return True
+    if cur.dseq != which:
+        return True
+    return cur.terminal
+
+
 def reconcile(env: WriteEnv, budget: ExecutionBudget, apply_changes: bool) -> Reconciled:
     out = Reconciled()
     console = env.console()
@@ -214,7 +232,13 @@ def reconcile(env: WriteEnv, budget: ExecutionBudget, apply_changes: bool) -> Re
     now = env.clock.now()
     tagged: dict[str, Dseq] = {}
     for item in active:
-        if known.get(item.dseq) is not None:
+        owner = known.get(item.dseq)
+        if owner is not None:
+            if _owned_stale(owner, item.dseq):
+                out.orphans.append(item.dseq)
+                if apply_changes:
+                    verified = close_orphan(env, owner.run, item.dseq, budget)
+                    (out.closed if verified else out.unconfirmed).append(item.dseq)
             continue
         try:
             view = retry(console.deployment(item.dseq), budget)
@@ -263,7 +287,12 @@ def reconcile(env: WriteEnv, budget: ExecutionBudget, apply_changes: bool) -> Re
                 if finish_run(env, record.run, "deployment was never created"):
                     out.freed.append(record.name)
             continue
-        tagged.pop(record.run, None)
+        duplicate = tagged.pop(record.run, None)
+        if duplicate is not None and duplicate != cur.dseq:
+            out.orphans.append(duplicate)
+            if apply_changes:
+                verified = close_orphan(env, record.run, duplicate, budget)
+                (out.closed if verified else out.unconfirmed).append(duplicate)
         if cur.phase is BoxPhase.INTENT:
             if apply_changes:
                 apply(env, record.run, cur.epoch, BoxEvent.CLOSE_REQUESTED)

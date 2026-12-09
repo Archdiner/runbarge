@@ -39,8 +39,18 @@ ID_FILE = "installation.id"
 TAG_SALT = "barge-installation-v1:"
 BUSY_TIMEOUT_MS = 15000
 REPAIR = "barge doctor --repair"
+BUSY_MESSAGE = (
+    "the barge state database is busy (another barge process holds a write lock); retry shortly"
+)
 
 _local = threading.local()
+
+
+def _is_busy(exc: sqlite3.DatabaseError) -> bool:
+    if not isinstance(exc, sqlite3.OperationalError):
+        return False
+    text = str(exc).lower()
+    return "locked" in text or "busy" in text
 
 
 def id_tag(value: str) -> str:
@@ -79,6 +89,8 @@ def _connect(path: Path, readonly: bool) -> sqlite3.Connection:
             conn.execute("PRAGMA synchronous = FULL")
         return conn
     except sqlite3.DatabaseError as exc:
+        if _is_busy(exc):
+            raise InvalidInput(BUSY_MESSAGE) from None
         raise CorruptState(
             f"the barge state database {path} cannot be opened ({exc})",
             [REPAIR],
@@ -428,7 +440,12 @@ class WriteStore:
         conn = _connect(self.path, readonly=False)
         _local.depth = 1
         try:
-            conn.execute("BEGIN IMMEDIATE")
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+            except sqlite3.OperationalError as exc:
+                if _is_busy(exc):
+                    raise InvalidInput(BUSY_MESSAGE) from None
+                raise
             tx = WriteTx(conn)
             try:
                 yield tx
@@ -463,6 +480,8 @@ def create_schema(path: Path) -> None:
                 ["barge update"],
             )
     except sqlite3.DatabaseError as exc:
+        if _is_busy(exc):
+            raise InvalidInput(BUSY_MESSAGE) from None
         raise CorruptState(
             f"the barge state database {path} is damaged ({exc})", [REPAIR]
         ) from None
