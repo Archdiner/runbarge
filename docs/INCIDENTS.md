@@ -201,3 +201,13 @@ with zero of their boxes open; both deployments checked were closed on chain.
 - `get` of a missing file prints `box HTTP 404: {"error": "missing"}`.
 - `wait` on a job that exits nonzero prints nothing.
 - A second `down` reprints a full receipt instead of "already closed".
+- GPU memory is invisible before renting: `--gpu a100` leased a 40 GB card,
+  and the diagnosis said "64 free with 80Gi" with no flag that reaches them.
+- `--gpu a100:80Gi` and other unknown model strings go into the SDL unchecked.
+- `--budget` must be at least `max-usd-hr x hours`, so it cannot cap below
+  the worst case, though SKILL.md calls it the hard total; its error gives no fix.
+- The diagnosis says "already tried in this run" for a provider the user denied.
+- `--mem 32Gi --disk 40Gi` suggestions come with no reason and changed nothing.
+- `quote` prints reasons, not bids, when nothing fits, though SKILL.md says it
+  shows every bid; `--json quote` ran over 3 minutes with no progress.
+- `cost NAME` prints JSON without `--json`; `ls` has no headers.
