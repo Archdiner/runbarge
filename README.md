@@ -122,24 +122,31 @@ Starting in `0.2.0`, every outcome maps to a fixed, non-colliding exit code (`0.
 ```python
 import barge
 
-with barge.Box(gpu=["a100:80Gi", "h100"], max_usd_hr=1.0, hours=3, budget_usd=2.5, persist="50Gi") as box:
+spec = barge.BoxSpec(
+    gpu_models=("a100",),
+    max_usd_hr=1.0,
+    hours=3.0,
+    budget_usd=2.50,
+    persist="50Gi",
+)
+
+with barge.Box("exp1", spec) as box:
     box.put("data.tgz")
     job = box.run("train", "python train.py", resume=True)
-    job.wait(get=["out/:./out"])
+    outcome = job.wait(gets=["out/:./out"])
+    print(outcome.kind, outcome.data.get("job_exit"))
 
-result = barge.run(
+# One-shot helper:
+outcome = barge.run(
+    barge.BoxSpec(gpu_models=("a100",), max_usd_hr=1.0, hours=1.0, budget_usd=1.0),
     "python train.py",
-    gpu="a100",
-    put=["train.py"],
-    get=["out/:./out"],
-    max_usd_hr=1.0,
-    hours=1.0,
-    budget_usd=1.0,
+    puts=["train.py"],
+    gets=["out/:./out"],
 )
-print(result.exit, result.cost_usd)
+print(outcome.kind, outcome.data.get("receipt", {}).get("cost_usd"))
 ```
 
-Leaving the context manager closes and verifies the box. `Box.attach(name)` attaches without renting.
+Leaving the context manager closes and verifies the box. `barge.Box("exp1")` (with no `spec`) attaches without renting.
 
 ## MCP Server
 
