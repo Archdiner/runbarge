@@ -70,6 +70,23 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(info["exit"], 0)
         run.assert_not_called()
 
+    def test_pinned_install_is_not_reported_as_updated(self):
+        out = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch("importlib.util.find_spec", return_value=None),
+            mock.patch.object(onboarding.shutil, "which", return_value="/usr/bin/uv"),
+            mock.patch.object(onboarding.sys, "prefix", "/home/u/.local/share/uv/tools/runbarge"),
+            mock.patch.object(onboarding, "latest_version", return_value="9.9.9"),
+            mock.patch.object(onboarding, "installed_version", return_value="0.1.6"),
+            mock.patch.object(onboarding.subprocess, "run", return_value=mock.Mock(returncode=0)),
+            contextlib.redirect_stdout(out),
+        ):
+            info = onboarding.update(cfg_at(tmp))
+        self.assertFalse(info["updated"])
+        self.assertEqual(info["exit"], 1)
+        self.assertIn("may be pinned", out.getvalue())
+
     def test_check_installs_nothing(self):
         with (
             tempfile.TemporaryDirectory() as tmp,
