@@ -19,7 +19,9 @@ barge = "barge.cli:main"
 dev = ["ruff>=0.6", "mypy>=1.10", "hypothesis>=6.100", "import-linter>=2.0", "pytest>=8", "mutmut>=3"]
 
 [project.urls]
-Homepage = "https://github.com/Archdiner/barge"
+Homepage = "https://github.com/Archdiner/runbarge"
+Documentation = "https://runbarge.com/setup.md"
+Repository = "https://github.com/Archdiner/runbarge"
 
 [tool.ruff]
 line-length = 100
