@@ -28,7 +28,7 @@ Repo: https://github.com/Archdiner/runbarge (private).
 | `spec/` | TLA+ model and the deliberately broken variant |
 | `site/` | landing page, `llms.txt`, `_redirects`; docs copied at deploy |
 | `scripts/` | simulator, OpenAPI check, site deploy |
-| `docs/` | `setup.md` (agents), `GUARANTEES.md`, `SPEC.md` |
+| `docs/` | `setup.md` (agents), `GUARANTEES.md`, `SPEC.md`, `INCIDENTS.md` (field log) |
 
 `SKILL.md` is the user-facing agent skill. `AGENTS.md` (this file) is for
 maintainers.
@@ -82,6 +82,14 @@ Development invariants live in `tests/test_invariants.py` and `ci.yml`:
 version match, real project URLs, no job on port 8000, SDL always has a GPU
 vendor and model, `jobs` name optional, no em dashes in user-facing text,
 wheel contains the box agent, release tag matches the version.
+
+## Field incidents
+
+When a real session goes wrong (an agent stalls, spends without result,
+works around barge, or reads its source to understand an error), add an entry
+to `docs/INCIDENTS.md` before fixing it: the symptom as quoted, cost, root
+cause, fix commit, test, and live replay. An entry closes only when a test
+fails without the fix.
 
 ## Local checks
 

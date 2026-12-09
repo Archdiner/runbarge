@@ -17,6 +17,25 @@ from barge.config import Config
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class IncidentLogTest(unittest.TestCase):
+    def test_every_fixed_incident_names_a_test_that_exists(self):
+        import re
+
+        log = (ROOT / "docs" / "INCIDENTS.md").read_text()
+        rows = dict(re.findall(r"^\| (\d+) \|.*\| ([a-z, ]+) \|$", log, re.M))
+        sections = dict(re.findall(r"^## (\d+)\. .*?\n(.*?)(?=^## |\Z)", log, re.M | re.S))
+        self.assertEqual(set(rows), set(sections), "index and sections disagree")
+        tests = "".join(p.read_text() for p in (ROOT / "tests").glob("test_*.py"))
+        for num, status in rows.items():
+            if not status.startswith("fixed"):
+                continue
+            named = re.findall(r"`((?:test_|[A-Z])\w+(?:\.py)?)`", sections[num])
+            self.assertTrue(named, f"incident {num} is fixed but names no test")
+            for name in named:
+                found = f"def {name}" in tests or f"class {name}" in tests
+                self.assertTrue(found or (ROOT / "tests" / name).exists(), f"{num}: {name}")
+
+
 class RunCommandTest(unittest.TestCase):
     def test_one_argument_is_a_shell_line_and_several_are_argv(self):
         from barge.cli import job_command
