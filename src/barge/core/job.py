@@ -410,15 +410,29 @@ class Box:
         spec = BoxSpec.from_dict(data.get("spec") or {})
         spec.name = name
         box = cls(name=name, cfg=cfg, backend=backend, spec=spec)
-        box.handle = Handle.from_dict(data)
-        assert box.handle is not None
         if not data.get("url"):
             if not data.get("closed"):
                 raise BargeError(f"box {name} is still starting; run `barge ls` again")
+            box.handle = Handle(
+                name=name,
+                backend=str(data.get("backend") or "akash"),
+                dseq=str(data.get("dseq") or ""),
+                provider=str(data.get("provider") or ""),
+                url="",
+                token="",
+                usd_hr=float(data.get("usd_hr") or 0),
+                created=float(data.get("created") or 0),
+                hours=float(data.get("hours") or 0),
+                gpu=str(data.get("gpu") or ""),
+                persist=data.get("persist"),
+                run_id=str(data.get("run_id") or ""),
+            )
             box.restarts = int(data.get("restarts", 0))
             box._opened = True
             box._closed = True
             return box
+        box.handle = Handle.from_dict(data)
+        assert box.handle is not None
         box.client = BoxClient(box.handle.url, box.handle.token)
         box.restarts = int(data.get("restarts", 0))
         box._opened = True
