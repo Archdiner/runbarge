@@ -37,6 +37,10 @@ class EstimateTest(unittest.TestCase):
     def test_ten_gigabytes_get_room_to_download(self):
         self.assertGreaterEqual(images.start_timeout_min(20, 10_000_000_000), 35)
 
+    def test_small_images_are_shown_in_megabytes(self):
+        info = ImageInfo(ImageRef("r", "a/b", "1"), 29_000_000, "")
+        self.assertIn("29 MB", images.preflight_note(info, 0.05, 10))
+
     def test_note_names_size_time_cost_and_non_root_user(self):
         info = ImageInfo(ImageRef("r", "a/b", "1"), 10_000_000_000, "1000")
         note = images.preflight_note(info, 0.6, 37)

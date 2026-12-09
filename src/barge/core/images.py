@@ -60,7 +60,7 @@ def start_timeout_min(default_min: float, size_bytes: int) -> float:
 def preflight_note(info: ImageInfo, max_usd_hr: float, timeout_min: float) -> str:
     est = pull_estimate_s(info.size_bytes)
     parts = [
-        f"image is {info.size_bytes / 1e9:.1f} GB compressed: expect about "
+        f"image is {_size(info.size_bytes)} compressed: expect about "
         f"{math.ceil(est / 60)} min to download, up to ${max_usd_hr * est / 3600:.2f} "
         f"before your code runs; start timeout {timeout_min:g} min"
     ]
@@ -70,6 +70,12 @@ def preflight_note(info: ImageInfo, max_usd_hr: float, timeout_min: float) -> st
             "and --persist is not used"
         )
     return ". ".join(parts)
+
+
+def _size(size_bytes: int) -> str:
+    if size_bytes >= 1e9:
+        return f"{size_bytes / 1e9:.1f} GB"
+    return f"{max(1, round(size_bytes / 1e6))} MB"
 
 
 Get = Callable[..., Any]
