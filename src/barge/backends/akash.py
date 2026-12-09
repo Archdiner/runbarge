@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import datetime
 import json
+import math
 import os
 import secrets
 import sys
@@ -46,6 +47,12 @@ from .base import (
 )
 
 API = "https://console-api.akash.network/v1"
+
+
+def runtime_limit_hours(hours: float) -> int:
+    return max(1, math.ceil(hours))
+
+
 UA = {"User-Agent": "barge/0.1"}
 AGENT = Path(__file__).resolve().parents[1] / "box" / "agent.py"
 
@@ -399,7 +406,7 @@ deployment:
                 json={
                     "data": {
                         "sdl": self.sdl(attempt_spec, token),
-                        "runtimeLimitHours": attempt_hours,
+                        "runtimeLimitHours": max(1, math.ceil(attempt_hours)),
                     }
                 },
             )["data"]
