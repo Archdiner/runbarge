@@ -11,14 +11,5 @@ runs/
 mutants/
 spec/*_TTrace_*
 spec/states/
-site/setup.md
-site/SKILL.md
-site/changelog.md
-site/guarantees.md
-
-# wrangler files
-.wrangler
-.dev.vars*
-!.dev.vars.example
 .env*
 !.env.example

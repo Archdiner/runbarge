@@ -1,0 +1,35 @@
+name: Bug report
+description: Report a bug or friction point in barge (public beta)
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing the `runbarge` public beta. Never paste your `AKASH_API_KEY` into an issue.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Command you ran, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Barge version
+      description: Output of `barge --version`
+      placeholder: "barge 0.2.0"
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Doctor & command output (optional)
+      description: Output of `barge doctor --json` and the failing command with `--json` (strip any personal info).
+      render: json
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: "macOS 15 / Python 3.12 / Claude Code"

@@ -125,7 +125,7 @@ def test_docs_hide_experimental_surface_and_document_breaking_exit_codes() -> No
         "barge.checkpoint(",
         "--webhook",
     )
-    for rel in ("SKILL.md", "llms.txt", "site/llms.txt"):
+    for rel in ("SKILL.md", "llms.txt"):
         text = (REPO / rel).read_text(encoding="utf-8")
         assert "\u2014" not in text, f"em dash in {rel}"
         for token in forbidden:

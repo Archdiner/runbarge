@@ -46,5 +46,5 @@ scripts/verify.sh
 
 Release: bump `version` in `pyproject.toml` and `__version__` in
 `src/barge/__init__.py`, update `CHANGELOG.md`, run `scripts/verify.sh`, tag
-`vX.Y.Z`, and publish via GitHub release (`publish.yml`). Site deploys run via
-`scripts/deploy_site.sh` (do not edit generated copies under `site/`).
+`vX.Y.Z`, and publish via GitHub release (`publish.yml`). The runbarge.com
+website and docs publisher live in a separate repository (`Archdiner/runbarge-site`).
