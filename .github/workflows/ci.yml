@@ -75,11 +75,22 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: python scripts/openapi_check.py
       - run: python scripts/simulate.py --seeds 100000
-      - env:
-          AKASH_API_KEY: ${{ secrets.AKASH_API_KEY }}
+      - name: live canary
+        env:
+          AKASH_API_KEY: ${{ secrets.AKASH_CANARY_API_KEY }}
         run: |
           if [ -z "$AKASH_API_KEY" ]; then
             echo "canary key not configured, skipping live canary"
             exit 0
           fi
           BARGE_LIVE=1 python -m unittest discover -s tests -p "test_live_contract.py" -v
+          barge doctor --json > canary.json
+          python - <<'EOF'
+          import json
+          data = json.load(open("canary.json"))
+          if not data["key_valid"]:
+              raise SystemExit(f"canary key rejected: {data}")
+          if data["ours"] != 0:
+              raise SystemExit(f"canary left boxes open: {data['ours']}")
+          print("canary clean, balance", data["balance_usd"])
+          EOF

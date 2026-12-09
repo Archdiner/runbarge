@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>barge: A100s from $0.50/h for your coding agent</title>
+<title>barge: let your coding agent rent GPUs</title>
 <meta name="description" content="Cheap GPUs from the Akash network. Your coding agent rents them, runs the job, and shuts them down. Budget caps. Nothing left billing.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://runbarge.com/">
-<meta property="og:title" content="barge: A100s from $0.50/h">
+<meta property="og:title" content="barge: let your coding agent rent GPUs">
 <meta property="og:description" content="Your coding agent rents cheap Akash GPUs, runs the job, and shuts them down. Budget caps. Nothing left billing.">
 <meta property="og:image" content="https://runbarge.com/og.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="barge: A100s from $0.50/h">
+<meta name="twitter:title" content="barge: let your coding agent rent GPUs">
 <meta name="twitter:description" content="Your coding agent rents cheap Akash GPUs, runs the job, and shuts them down.">
 <meta name="twitter:image" content="https://runbarge.com/og.png">
 <style>
@@ -36,8 +36,25 @@
   nav .brand { font: 600 1.1rem var(--mono); color: var(--text); text-decoration: none; }
   nav .links a { color: var(--muted); text-decoration: none; margin-left: 1.4rem; font-size: .95rem; }
   nav .links a:hover { color: var(--text); }
-  h1 { font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.12; letter-spacing: -.03em; margin: 0 0 1rem; }
-  h1 .price { color: var(--accent); }
+  h1 { font-size: clamp(2.4rem, 6.5vw, 3.8rem); line-height: 1.12; letter-spacing: -.03em; margin: 0 0 1rem; }
+  .price { color: var(--accent); font-weight: 600; }
+  .badge { display: inline-flex; align-items: center; gap: .5rem; font-size: .85rem; color: var(--muted); text-decoration: none;
+           border: 1px solid var(--line); border-radius: 999px; padding: .3rem .85rem; margin-bottom: 1.4rem; }
+  .badge:hover { color: var(--text); border-color: #3a444e; }
+  .badge .dot { width: .45rem; height: .45rem; border-radius: 50%; background: var(--accent); }
+  .chart { display: grid; gap: .9rem; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.4rem 1.3rem; }
+  .chart .row { display: grid; grid-template-columns: 13rem 1fr 4rem; align-items: center; gap: 1rem; }
+  .chart .who { font-weight: 600; line-height: 1.25; }
+  .chart .who small { display: block; font-weight: 400; color: var(--dim); font-size: .8rem; }
+  .chart .track { height: 1.6rem; background: #0b0e12; border-radius: 6px; overflow: hidden; }
+  .chart .fill { height: 100%; background: #3a444e; border-radius: 6px; }
+  .chart .fill.win { background: var(--accent); }
+  .chart .val { font: 600 1.05rem var(--mono); text-align: right; color: var(--muted); }
+  .chart .val.win { color: var(--accent); }
+  @media (max-width: 600px) { .chart .row { grid-template-columns: 1fr 3.6rem; } .chart .track { grid-column: 1 / -1; grid-row: 2; } }
+  .allprices { border: 0; margin-top: 1rem; padding: 0; }
+  .allprices summary { color: var(--muted); font-weight: 500; font-size: .95rem; }
+  .allprices .tablewrap { margin-top: .8rem; }
   .sub { color: var(--muted); font-size: 1.15rem; margin: 0 0 2.2rem; }
   h2 { font-size: 1.5rem; letter-spacing: -.02em; margin: 4.5rem 0 .4rem; }
   h2 + .lede { color: var(--muted); margin: 0 0 1.4rem; }
@@ -121,11 +138,12 @@
     </div>
   </nav>
 
-  <h1><span class="price">A100s from $0.50/h.</span> Your coding agent rents them, runs the job, and shuts them down.</h1>
-  <p class="sub">Cheap GPUs from the Akash network. Budget caps. Nothing left billing.</p>
+  <a class="badge" href="#faq-akash"><span class="dot"></span> Built on Akash · open source · free</a>
+  <h1>Let your coding agent rent GPUs.</h1>
+  <p class="sub"><span class="price">A100s from $0.50/h.</span> Hard budget cap. Nothing left billing.</p>
 
   <div class="prompt">
-    <div class="label">Paste this into Claude Code, Codex or Cursor</div>
+    <div class="label">Paste this into Claude Code, Codex, Cursor or OpenCode</div>
     <button class="copy" type="button" data-copy="prompt">Copy</button>
     <pre id="prompt">Set me up with Barge so you can run GPU jobs for me.
 Follow https://runbarge.com/setup.md</pre>
@@ -137,6 +155,7 @@ Follow https://runbarge.com/setup.md</pre>
       <li>Create an API key in <a href="https://console.akash.network">Console</a> under Settings → API Keys.</li>
       <li>When your agent asks, run <code>! barge login</code> and paste the key. It goes to your OS keychain, never into the chat.</li>
     </ol>
+    Or by hand: <code>pipx install runbarge</code> then <code>barge login</code>.
   </div>
 
   <h2>What a run looks like</h2>
@@ -147,28 +166,30 @@ Follow https://runbarge.com/setup.md</pre>
   </div>
   <p class="caption">Illustrative and sped up. The price, the 127-second startup and the two-cent total come from a real A100 run on 2026-12-08.</p>
 
-  <h2 id="prices">Prices</h2>
-  <p class="lede">On-demand USD per GPU-hour, from each provider's public pricing page on 2026-12-08.</p>
-  <div class="tablewrap">
-    <table>
-      <thead><tr><th>GPU</th><th>Barge (Akash avg.)</th><th>RunPod Community</th><th>RunPod Secure</th><th>Modal</th></tr></thead>
-      <tbody>
-        <tr><td>A100 40GB</td><td class="num win">$0.57</td><td class="num">n/a</td><td class="num">n/a</td><td class="num">$2.19</td></tr>
-        <tr><td>A100 80GB</td><td class="num">$1.67</td><td class="num win">$1.19 – 1.39</td><td class="num">$2.09 – 2.19</td><td class="num">$2.69</td></tr>
-        <tr><td>H100 80GB</td><td class="num">$2.73</td><td class="num win">$1.99 – 2.69</td><td class="num">$2.89 – 4.39</td><td class="num">$4.29</td></tr>
-        <tr><td>RTX 4090</td><td class="num win">$0.34</td><td class="num win">$0.34</td><td class="num">$0.89</td><td class="num">n/a</td></tr>
-      </tbody>
-    </table>
+  <h2 id="prices">Same GPU, a quarter of the price</h2>
+  <p class="lede">Cheapest A100 each one lists, USD per hour.</p>
+  <div class="chart" role="img" aria-label="Cheapest A100 per hour: Barge on Akash $0.57, RunPod $1.19, Modal $2.19">
+    <div class="row"><div class="who">Barge <small>A100 40GB · Akash avg.</small></div><div class="track"><div class="fill win" style="width:26%"></div></div><div class="val win">$0.57</div></div>
+    <div class="row"><div class="who">RunPod <small>A100 80GB PCIe · Community</small></div><div class="track"><div class="fill" style="width:54.3%"></div></div><div class="val">$1.19</div></div>
+    <div class="row"><div class="who">Modal <small>A100 40GB</small></div><div class="track"><div class="fill" style="width:100%"></div></div><div class="val">$2.19</div></div>
   </div>
-  <p class="caption">Akash figures are the network average from <a href="https://akash.network/pricing/gpus">akash.network/pricing/gpus</a>. Barge takes the cheapest bid under your cap, so you often pay less: our A100 run on 2026-12-08 leased at $0.507/h. RunPod ranges cover PCIe to SXM, from <a href="https://www.runpod.io/pricing">runpod.io/pricing</a>. Modal is its per-second task rate × 3600, from <a href="https://modal.com/pricing">modal.com/pricing</a>. n/a means not listed. Barge itself charges nothing; you pay Akash providers directly. Run <code>barge quote</code> for live bids at no cost.</p>
+  <p class="caption">Public pricing pages, 2026-12-08. Barge takes the cheapest bid under your cap, so you often pay less than the Akash average: our A100 leased at $0.507/h.</p>
 
-  <h2>How it works</h2>
-  <p class="lede">Install, log in, ask.</p>
-  <div class="steps">
-    <div class="card"><div class="n">01</div><h3>Install</h3><p><code>pipx install runbarge</code><br><code>barge login</code></p></div>
-    <div class="card"><div class="n">02</div><h3>Ask your agent</h3><p>"Train this on an A100 for under $2." It quotes, sets a cap, and rents the cheapest acceptable box.</p></div>
-    <div class="card"><div class="n">03</div><h3>Get results</h3><p>Outputs land in your folder, the box closes, and you get a receipt with the exact cost.</p></div>
-  </div>
+  <details class="allprices">
+    <summary>All prices, including where Barge isn't cheapest</summary>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>GPU</th><th>Barge (Akash avg.)</th><th>RunPod Community</th><th>RunPod Secure</th><th>Modal</th></tr></thead>
+        <tbody>
+          <tr><td>A100 40GB</td><td class="num win">$0.57</td><td class="num">n/a</td><td class="num">n/a</td><td class="num">$2.19</td></tr>
+          <tr><td>A100 80GB</td><td class="num">$1.67</td><td class="num win">$1.19 – 1.39</td><td class="num">$2.09 – 2.19</td><td class="num">$2.69</td></tr>
+          <tr><td>H100 80GB</td><td class="num">$2.73</td><td class="num win">$1.99 – 2.69</td><td class="num">$2.89 – 4.39</td><td class="num">$4.29</td></tr>
+          <tr><td>RTX 4090</td><td class="num win">$0.34</td><td class="num win">$0.34</td><td class="num">$0.89</td><td class="num">n/a</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="caption">Sources: <a href="https://akash.network/pricing/gpus">akash.network/pricing/gpus</a> (average of recent bids), <a href="https://www.runpod.io/pricing">runpod.io/pricing</a> (PCIe to SXM), <a href="https://modal.com/pricing">modal.com/pricing</a> (per-second rate × 3600). n/a means not listed. Barge charges nothing; you pay Akash providers directly. <code>barge quote</code> shows live bids at no cost.</p>
+  </details>
 
   <h2 id="use">How to use it</h2>
   <p class="lede">Ask your agent in plain words. These are the commands it runs for you.</p>
@@ -252,7 +273,7 @@ barge down exp1</pre></div>
 
   <h2 id="faq">FAQ</h2>
   <details>
-    <summary>What is Akash?</summary>
+    <summary id="faq-akash">What is Akash?</summary>
     <p>An open marketplace for cloud compute. Independent providers bid to run your container, and you pay the winning bid. Barge handles the bidding, leasing, health checks and shutdown so your agent doesn't have to.</p>
   </details>
   <details>

@@ -310,6 +310,15 @@ class Box:
             if not data.get("closed") and data.get("run_id")
         }
         now = time.time()
+        for data in self.state.all():
+            if data.get("closed") or data.get("url"):
+                continue
+            if now < float(data.get("created") or 0) + self.cfg.orphan_grace_s:
+                continue
+            stale = str(data.get("name") or "")
+            run_id = str(data.get("run_id") or "")
+            if stale and not (run_id and self.state.lock_held(run_id)):
+                self.state.close(stale, closed=now, note="start never finished")
         orphans: set[str] = set()
         for run_id, intent in intents.items():
             if run_id in owned or self.state.lock_held(run_id):

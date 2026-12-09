@@ -1,36 +1,149 @@
-# Repo invariants
+# barge: maintainer guide
 
-Short rules for contributors and agents. CI enforces the ones marked.
+`barge` rents Akash GPUs from an agent session through the Akash Console API,
+runs jobs in a container agent, and closes the deployment. PyPI distribution:
+`runbarge`. CLI: `barge`.
 
-## Spend
+Live: https://runbarge.com · PyPI: https://pypi.org/project/runbarge/ ·
+Repo: https://github.com/Archdiner/runbarge (private).
+
+## Repo map
+
+| Path | What it is |
+|---|---|
+| `src/barge/cli.py` | argparse surface, rent/attach split, receipts, JSON |
+| `src/barge/core/job.py` | `Box` lifecycle: intent, lock, open, wait, close, reconcile |
+| `src/barge/core/state.py` | state files, intents, locks, installation id |
+| `src/barge/core/decisions.py` | pure offer choice, budget, typed outcomes |
+| `src/barge/backends/akash.py` | Console API, SDL, readiness, verified close |
+| `src/barge/backends/base.py` | `BoxSpec`, `Handle`, `Offer`, `OwnedDeployment` |
+| `src/barge/box/agent.py` | stdlib HTTP server inside the container (port 8000) |
+| `src/barge/box/client.py` | HTTP client, atomic chunked put/get, retries |
+| `src/barge/onboarding.py` | login, doctor, skill install, demo, update, uninstall |
+| `src/barge/sim/account.py` | in-memory Akash for tests and the simulator |
+| `tests/` | guarantees, invariants, SDL goldens, fake backend, live contract |
+| `spec/` | TLA+ model and the deliberately broken variant |
+| `site/` | landing page, `llms.txt`, `_redirects`; docs copied at deploy |
+| `scripts/` | simulator, OpenAPI check, site deploy |
+| `docs/` | `setup.md` (agents), `GUARANTEES.md`, `SPEC.md` |
+
+`SKILL.md` is the user-facing agent skill. `AGENTS.md` (this file) is for
+maintainers.
+
+## Spend rules
 
 - Only `up` and `run` rent. Every other verb attaches to an existing box.
-- `up` and `run` require `--max-usd-hr`. Pass `--hours`; prefer `--budget`.
-- Live tests are opt-in (`BARGE_LIVE=1`), capped, and followed by `barge ls`.
-- Close only through an `OwnedDeployment` built from local state. Never close by
-  dseq from the Console.
+- Both require `--max-usd-hr`; always pass `--hours`; prefer `--budget`.
+- Live tests are opt-in (`BARGE_LIVE=1`) and tiny: CPU, `--max-usd-hr 0.05`.
+- Close only through `OwnedDeployment` built from local state. Never close a
+  Console deployment by dseq.
+- Run `barge ls` after every live test. `ours == 0` is the pass condition.
 
-## State and money
+## State on a machine
 
-- Write the intent before `POST /deployments`; close it after a verified close.
-- Write the box record when the deployment exists, not after readiness, so
-  `ls` never calls our own box untracked.
-- Success only on an observed exit 0. Every other ending is a typed outcome.
+```
+~/.local/share/barge/
+├── boxes/NAME.json      one record per named box, written at deploy time
+├── intents/RUN_ID.json  write-ahead record, closed after verified close
+├── locks/RUN_ID.lock    flock held for the life of the process
+└── ledger.jsonl         append-only cost history
+```
 
-## Code
+Key lives in the OS keychain under service `barge`, user `akash`, or in
+`AKASH_API_KEY`. Never print it. `barge uninstall --purge` removes the
+keychain entry and the state directory.
 
-- `core/` and `sim/` are pure: no network, clock, filesystem or subprocess.
-- `box/agent.py` is stdlib only; `box/client.py` may use requests.
-- Comments are short and lowercase, or there are none.
-- Before commit: `ruff check`, `ruff format --check`, `lint-imports`,
-  `mypy --strict` on the five boundary files, and the unittest suite.
-- No em dashes in docs or output. No AI attribution.
+## Invariants
 
-## Docs and release
+Runtime guarantees G1 to G7 are in `docs/GUARANTEES.md`; read it before
+changing lifecycle code. The short version:
 
-- Port 8000 belongs to the box agent. Serving recipes use 8081.
-- The version lives in `pyproject.toml` and `src/barge/__init__.py`; a test
-  asserts they match.
-- A release tag must match the version. `publish.yml` runs the tests first.
-- The site is `site/`. `scripts/deploy_site.sh` copies `docs/setup.md` and
-  `SKILL.md` before deploying.
+- intent before `POST /deployments`, verified close after `DELETE`
+- box record exists as soon as the deployment exists, so `ls` never calls our
+  own box untracked
+- cleanup is installation-scoped and leaves foreign tags alone
+- success only on an observed exit 0
+- files are `.barge-part` or `.part` until checksummed and renamed
+- a repeated `up` returns the same box
+
+Development invariants live in `tests/test_invariants.py` and `ci.yml`:
+version match, real project URLs, no job on port 8000, SDL always has a GPU
+vendor and model, `jobs` name optional, no em dashes in user-facing text,
+wheel contains the box agent, release tag matches the version.
+
+## Local checks
+
+```bash
+pip install -e ".[dev]"
+ruff check src tests scripts
+ruff format --check src tests scripts
+lint-imports
+mypy --strict src/barge/core/decisions.py src/barge/core/pricing.py \
+  src/barge/sim/account.py src/barge/backends/akash.py src/barge/box/client.py
+python -m unittest discover -s tests
+python scripts/simulate.py --seeds 2000
+```
+
+TLC (needs Java): run from `spec/` with `-config Barge.cfg Barge.tla`; the
+broken variant must fail. CI does both.
+
+Mutation testing is not a gate. `mutmut run` on `core/decisions.py` once killed
+51 of 67; a later local run reported `segfault` for every mutant, so treat the
+score as historical.
+
+## Release
+
+1. Bump `version` in `pyproject.toml` and `__version__` in
+   `src/barge/__init__.py` (a test checks they match).
+2. Run the local checks.
+3. Commit, push, wait for CI.
+4. Tag `vX.Y.Z` and publish a GitHub release, or dispatch `publish.yml`.
+   The workflow runs the suite, checks the tag, builds, and uploads with OIDC
+   when a pending trusted publisher exists. Until then, `uv publish` with a
+   PyPI token works.
+
+`barge update` is explicit, never automatic. It uses pip inside the venv,
+`pipx upgrade` for pipx, or `uv tool upgrade` for uv tools, with caches
+disabled so a new release is visible immediately.
+
+## Site
+
+`site/index.html` is hand-written. `docs/setup.md` and `SKILL.md` are copied
+into `site/` by `scripts/deploy_site.sh`, so do not edit `site/setup.md` or
+`site/SKILL.md` directly. Deploy needs a Cloudflare token with Pages:Edit,
+DNS:Edit and Zone:Read:
+
+```bash
+CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... scripts/deploy_site.sh
+```
+
+The project is a Pages project, not a Worker. wrangler 4 needs `--force` only
+when creating the project; the script handles that and deploys from `site/`.
+
+## Live canary
+
+The nightly job runs only with the schedule or manual dispatch. It uses a
+separate Akash account so a bug cannot touch the main account.
+
+1. Create a second Akash Console account, add $5, turn auto-reload off.
+2. Create an API key on that account.
+3. Store it as the repo secret `AKASH_CANARY_API_KEY`:
+
+   ```bash
+   gh secret set AKASH_CANARY_API_KEY
+   ```
+
+4. `gh workflow run ci.yml`, then confirm the nightly job ran the canary and
+   ended with `ours == 0`.
+
+Worst case per run is the CPU cap in `test_live_contract.py`: $0.05/h for one
+hour. One run costs a fraction of a cent.
+
+## Gotchas
+
+- Port 8000 belongs to the box agent. Serve a model on 8081.
+- `pipx` and `uv tool` environments can lack pip; `barge update` handles it.
+- Providers may restart a container at any time; use `--persist` and `--resume`.
+- The SDL and env token are visible to the provider. No secrets in an SDL.
+- Ingress bodies cap around 1 MB; the client chunks.
+- No em dashes in docs or output. No AI attribution in commits or docs.
