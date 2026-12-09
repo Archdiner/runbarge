@@ -82,9 +82,9 @@ def _jobs(d: Mapping[str, Any]) -> Lines:
             lines.append(f"  {name:<16} {label}")
     for name in d.get("starting_boxes") or []:
         lines.append(f"{name}  still starting")
-    for item in d.get("unreachable_boxes") or []:
-        lines.append(f"{item['box']}  did not answer, jobs unknown")
-    return lines or ["no open boxes"]
+    if not lines and not (d.get("unreachable_boxes") or []):
+        return ["no open boxes"]
+    return lines
 
 
 def _files(d: Mapping[str, Any]) -> Lines:
@@ -212,7 +212,33 @@ def _doctor(d: Mapping[str, Any]) -> Lines:
 
 
 def _status(d: Mapping[str, Any]) -> Lines:
-    return [json.dumps(dict(d), indent=1, sort_keys=True, default=str)]
+    lines = [
+        f"box       {d.get('name') or d.get('id') or ''}",
+        f"dseq      {d.get('dseq') or ''}",
+        f"state     {d.get('state') or ''}",
+        f"gpu       {d.get('gpu') or 'cpu'}",
+    ]
+    if d.get("url"):
+        lines.append(f"url       {d['url']}")
+    if d.get("usd_hr") is not None:
+        lines.append(f"price     ${float(d['usd_hr']):.4f}/h")
+    if d.get("spent_usd") is not None:
+        lines.append(f"spent     ${float(d['spent_usd']):.4f}")
+    if d.get("restarts") is not None:
+        lines.append(f"restarts  {d['restarts']}")
+    if d.get("chain_now"):
+        lines.append(f"chain     {d['chain_now']}")
+    elif d.get("chain"):
+        lines.append(f"chain     {d['chain']}")
+    if d.get("agent"):
+        lines.append(f"agent     {d['agent']}")
+    if d.get("starter"):
+        lines.append(f"starter   {d['starter']}")
+    if d.get("active_epoch") is not None:
+        lines.append(f"epoch     {d['active_epoch']}")
+    if d.get("note"):
+        lines.append(f"note      {d['note']}")
+    return lines
 
 
 def _sh(d: Mapping[str, Any]) -> Lines:
@@ -260,6 +286,10 @@ def human(verb: str, outcome: Outcome) -> tuple[Lines, Lines]:
             stdout = RENDERERS.get(verb, _keyvals)(data)
     elif outcome.message and outcome.ok:
         stdout.append(outcome.message)
+    if verb == "jobs":
+        for item in data.get("unreachable_boxes") or []:
+            reason = item.get("error") or "did not answer, jobs unknown"
+            stderr.append(f"{item['box']}: unreachable, {reason}")
     if verb == "sh" and data.get("err"):
         stderr.append(str(data["err"]).rstrip())
     if not outcome.ok:

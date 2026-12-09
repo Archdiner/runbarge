@@ -627,5 +627,182 @@ class VisibilityAndSpendTest(CliContractBase):
         self.assertEqual(Kind.UNEXPECTED_SPEND.value, spend_doc["outcome"])
 
 
+class Master0111ParityAndCwdGetTest(CliContractBase):
+    """Ported 0.1.11 CLI contract tests from master (c18d302) plus safe --get into cwd."""
+
+    def test_0111_json_before_the_verb(self) -> None:
+        from barge.surfaces.cli.main import parse
+
+        verb, values, as_json, _ = parse(["--json", "ls"], {})
+        self.assertEqual("ls", verb)
+        self.assertTrue(as_json)
+        self.assertEqual({}, values)
+
+    def test_0111_json_after_the_verb(self) -> None:
+        from barge.surfaces.cli.main import parse
+
+        verb, values, as_json, _ = parse(["ls", "--json"], {})
+        self.assertEqual("ls", verb)
+        self.assertTrue(as_json)
+        self.assertEqual({}, values)
+
+    def test_0111_json_after_double_dash_is_the_jobs_argument(self) -> None:
+        from barge.surfaces.cli.main import parse
+
+        verb, values, as_json, _ = parse(
+            ["run", "--max-usd-hr", "1.0", "--", "python", "x.py", "--json"], {}
+        )
+        self.assertEqual("run", verb)
+        self.assertFalse(as_json)
+        self.assertEqual("--json", values["command"][-1])
+
+    def test_0111_files_verb_exists(self) -> None:
+        proc = subprocess.run(
+            [sys.executable, "-m", "barge", "files", "--help"],
+            env={**os.environ, "PYTHONPATH": str(SRC), "BARGE_NO_UPDATE_CHECK": "1"},
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(0, proc.returncode, proc.stderr)
+
+    def test_0111_status_is_text_by_default_and_one_json_document(self) -> None:
+        h = self.harness()
+        h.run_json("up", "st1", "--gpu", "rtx4090", "--max-usd-hr", "1.0")
+        h.run_json("down", "st1")
+        text = h.run("status", "st1")
+        self.assertEqual(0, text.returncode, text.stderr)
+        self.assertIn("state     closed", text.stdout)
+        self.assertFalse(text.stdout.lstrip().startswith("{"))
+        data, _ = h.run_json("status", "st1")
+        self.assertEqual("closed", data["state"])
+
+    def test_0111_second_down_says_already_closed(self) -> None:
+        h = self.harness()
+        h.run_json("up", "d2", "--gpu", "rtx4090", "--max-usd-hr", "1.0")
+        h.run_json("down", "d2")
+        again = h.run("down", "d2")
+        self.assertEqual(0, again.returncode, again.stderr)
+        self.assertIn("already closed", again.stdout)
+
+    def test_0111_jobs_json_is_one_document_with_no_open_boxes_and_errors_to_stderr(self) -> None:
+        h = self.harness()
+        empty, _ = h.run_json("jobs")
+        self.assertEqual({}, empty["jobs"])
+        self.assertEqual([], empty["unreachable_boxes"])
+
+        h.run_json("up", "badj", "--gpu", "rtx4090", "--max-usd-hr", "1.0")
+        deployment = h.active()[0]
+        assert deployment.box is not None
+        deployment.box.stop()
+        proc = h.run("jobs")
+        self.assertEqual(EXIT_CODES[Kind.PARTIAL_INVENTORY], proc.returncode)
+        self.assertNotIn("badj", proc.stdout)
+        self.assertIn("badj: unreachable", proc.stderr)
+        h.run_json("down", "badj")
+
+    def test_0111_uninstall_without_yes_is_not_success(self) -> None:
+        h = self.harness()
+        proc = h.run("uninstall")
+        self.assertEqual(EXIT_CODES[Kind.INVALID_INPUT], proc.returncode)
+        self.assertIn("--yes", proc.stdout + proc.stderr)
+
+    def test_0111_login_without_a_terminal_is_a_clean_error(self) -> None:
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("AKASH_API_KEY", "BARGE_LIVE", "AKASH_CANARY_API_KEY")
+        }
+        env["PYTHONPATH"] = str(SRC)
+        env["BARGE_NO_UPDATE_CHECK"] = "1"
+        with tempfile.TemporaryDirectory(prefix="barge-login-notty-") as tmp:
+            env["BARGE_STATE_DIR"] = tmp
+            proc = subprocess.run(
+                [sys.executable, "-m", "barge", "login"],
+                cwd=REPO,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        self.assertEqual(EXIT_CODES[Kind.INVALID_INPUT], proc.returncode)
+        self.assertNotIn("Traceback", proc.stderr)
+        self.assertIn("terminal", proc.stderr.lower())
+
+    def test_wait_get_and_get_into_cwd_preserve_siblings_and_block_escapes(self) -> None:
+        from fakes import world
+
+        from barge.kernel.ids import box_name, job_name
+        from barge.kernel.outcome import DownloadFailed
+        from barge.kernel.spec import BoxSpec
+        from barge.workflows.attach import attach
+        from barge.workflows.write import jobs, transfer, up
+
+        spec = BoxSpec(gpu_models=("rtx4090",), gpus=1, hours=1.0, max_usd_hr=1.0)
+        with world() as w, tempfile.TemporaryDirectory(prefix="barge-cwd-get-") as work_raw:
+            work = Path(work_raw).resolve()
+            outside = work.parent / f"outside-{work.name}"
+            outside.mkdir()
+            (work / "keep.txt").write_text("sibling-intact", encoding="utf-8")
+            (work / "escape_link").symlink_to(outside)
+
+            old_cwd = Path.cwd()
+            try:
+                os.chdir(work)
+                up.start_box(w.env, box_name("cwdbox"), spec, w.env.budget(120))
+                attached = attach(w.env, box_name("cwdbox"))
+
+                # 1. wait --get out/:. downloads into cwd without deleting keep.txt
+                cmd = (
+                    f"{sys.executable} -c "
+                    "\"import pathlib; p = pathlib.Path('out/nested'); "
+                    "p.mkdir(parents=True, exist_ok=True); "
+                    "(pathlib.Path('out') / 'result.json').write_text('{\\\"ok\\\": true}'); "
+                    "(p / 'part.txt').write_text('nested-ok')\""
+                )
+                jobs.submit(w.env, attached, job_name("mkout"), cmd, False, w.env.budget(60))
+                res = jobs.wait(
+                    w.env,
+                    box_name("cwdbox"),
+                    job_name("mkout"),
+                    every=0.05,
+                    unreachable_min=0.5,
+                    gets=["out/:."],
+                    close=False,
+                    budget=w.env.budget(60),
+                )
+                self.assertTrue(res.ok)
+                self.assertEqual('{"ok": true}', (work / "result.json").read_text())
+                self.assertEqual("nested-ok", (work / "nested" / "part.txt").read_text())
+                self.assertEqual("sibling-intact", (work / "keep.txt").read_text())
+                self.assertFalse(list(work.glob(".barge-get.*")))
+
+                # 2. barge get into explicit <cwd> path and single file into '.'
+                got_dir = transfer.get(
+                    w.env, box_name("cwdbox"), "out/", str(work), w.env.budget(60)
+                )
+                self.assertTrue(got_dir.ok)
+                self.assertEqual("sibling-intact", (work / "keep.txt").read_text())
+
+                got_file = transfer.get(
+                    w.env, box_name("cwdbox"), "out/result.json", ".", w.env.budget(60)
+                )
+                self.assertTrue(got_file.ok)
+                self.assertEqual('{"ok": true}', (work / "result.json").read_text())
+
+                # 3. Symlink escape inside cwd is still strictly blocked
+                evil_src = work / "evil_src.txt"
+                evil_src.write_text("pwned", encoding="utf-8")
+                attached.client.put(evil_src, "evil/escape_link/pwn.txt", w.env.budget(30))
+                with self.assertRaises(DownloadFailed):
+                    transfer.get(w.env, box_name("cwdbox"), "evil/", ".", w.env.budget(60))
+                self.assertFalse((outside / "pwn.txt").exists())
+                self.assertEqual("sibling-intact", (work / "keep.txt").read_text())
+            finally:
+                os.chdir(old_cwd)
+                shutil.rmtree(outside, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -65,9 +65,10 @@ barge up cpu1 --gpus 0 --image python:3.12-slim --cpu 1 --mem 1Gi \
 
 `up` and `run` rent a box and require `--max-usd-hr`. `exec` and every other
 command attach to an existing box and never spend. A mistyped box name fails
-with "no box named X" instead of renting. Directory downloads (`barge get BOX out/ ./out`
-or `--get out/:./out`) atomically replace the local target directory, so always
-pass a dedicated output subfolder rather than `.` or `$HOME`.
+with "no box named X" instead of renting. Directory downloads (`barge get BOX out/ ./out` or `--get out/:.`) stage and
+verify every file before moving them into place; dedicated subfolders are
+swapped atomically, `.` merges verified files without deleting existing siblings,
+and `/`, `$HOME`, and parent directories are refused.
 
 Cleanup is installation-scoped: `BARGE_RUN_ID=<installation>:<run>` and an
 intent deadline. Two machines sharing one Akash key never close each other's

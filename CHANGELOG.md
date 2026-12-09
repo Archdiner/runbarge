@@ -34,9 +34,10 @@ All notable changes to `runbarge` (`barge`) are documented in this file.
 - **Single-document `--json` contract:** Passing `--json` on any verb emits
   exactly one JSON document on stdout with `outcome`, `exit_code`, `message`,
   and `next`. All progress lines, logs, and update notices go to stderr.
-- **Directory downloads require a dedicated target folder:** `barge get`
-  atomically replaces the local destination directory and refuses `/`, `$HOME`,
-  `.`, or any ancestor of the current working directory.
+- **Safe directory downloads:** `barge get` stages and SHA-256 verifies every
+  file before committing: dedicated output folders are replaced atomically, `.`
+  (`cwd`) merges verified files without touching sibling files, and `/`,
+  `$HOME`, and parent ancestors of `cwd` are refused.
 
 ### Architecture & Reliability
 

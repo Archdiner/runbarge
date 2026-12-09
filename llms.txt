@@ -65,6 +65,6 @@ exit returns CLI code 1 (`job_failed`). Code 15 (`unexpected_spend`) is new in
 - Pin GPU models (for example `--gpu a100:80Gi`). `--gpu any` can take an 8 GB card.
 - Use --persist for anything over a few minutes. /w survives restarts.
 - Port 8000 belongs to the box agent. Serve user models on 8081.
-- Directory `get` replaces the target directory atomically; always pass a dedicated subfolder, not `.` or `$HOME`.
+- Directory `get` stages and verifies files before committing (`. ` merges safely into cwd without deleting siblings; `/`, `$HOME`, and parent dirs are refused).
 - Run `barge canary --json` after teardown and verify `ours == 0` (and `active == 0` on a dedicated account).
 - The provider can read the container and the SDL. Do not upload secrets.

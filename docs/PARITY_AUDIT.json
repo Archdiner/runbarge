@@ -1,5 +1,5 @@
 {
-  "source_commit": "bc45e19",
+  "source_commit": "c18d302",
   "entries": [
     {
       "source_file": "tests/test_akash_create.py",
@@ -1168,6 +1168,69 @@
       "source_test": "test_newer",
       "target_file": "tests/test_version.py",
       "target": "test_newer",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_cli_contract.py",
+      "source_test": "test_json_before_the_verb",
+      "target_file": "tests/test_cli_contract.py",
+      "target": "test_0111_json_before_the_verb",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_cli_contract.py",
+      "source_test": "test_json_after_the_verb",
+      "target_file": "tests/test_cli_contract.py",
+      "target": "test_0111_json_after_the_verb",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_cli_contract.py",
+      "source_test": "test_json_after_double_dash_is_the_jobs_argument",
+      "target_file": "tests/test_cli_contract.py",
+      "target": "test_0111_json_after_double_dash_is_the_jobs_argument",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_cli_contract.py",
+      "source_test": "test_files_verb_exists",
+      "target_file": "tests/test_cli_contract.py",
+      "target": "test_0111_files_verb_exists",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_cli_contract.py",
+      "source_test": "test_status_is_text_by_default_and_one_json_document",
+      "target_file": "tests/test_cli_contract.py",
+      "target": "test_0111_status_is_text_by_default_and_one_json_document",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_cli_contract.py",
+      "source_test": "test_second_down_says_already_closed",
+      "target_file": "tests/test_cli_contract.py",
+      "target": "test_0111_second_down_says_already_closed",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_cli_contract.py",
+      "source_test": "test_jobs_json_is_one_document_with_no_open_boxes",
+      "target_file": "tests/test_cli_contract.py",
+      "target": "test_0111_jobs_json_is_one_document_with_no_open_boxes_and_errors_to_stderr",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_cli_contract.py",
+      "source_test": "test_uninstall_without_yes_is_not_success",
+      "target_file": "tests/test_cli_contract.py",
+      "target": "test_0111_uninstall_without_yes_is_not_success",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_cli_contract.py",
+      "source_test": "test_login_without_a_terminal_is_a_clean_error",
+      "target_file": "tests/test_cli_contract.py",
+      "target": "test_0111_login_without_a_terminal_is_a_clean_error",
       "status": "ported"
     }
   ]

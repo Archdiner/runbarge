@@ -123,3 +123,63 @@ def staged_dir(dest: Path, token: str) -> Iterator[Path]:
         shutil.rmtree(old)
     elif old.exists():
         old.unlink()
+
+
+@contextmanager
+def staged_merge_into_cwd(dest: Path, token: str) -> Iterator[Path]:
+    """Stage downloaded files under cwd and merge atomically without deleting sibling files."""
+    dest = dest.absolute()
+    if dest.is_symlink():
+        raise InvalidInput(f"{dest} is a symlink; barge will not write into it")
+    resolved = dest.resolve()
+    cwd = Path.cwd().resolve()
+    home = Path.home().resolve()
+    if resolved == Path("/") or resolved == home or resolved != cwd:
+        raise InvalidInput(
+            f"{dest} cannot be merged in place (must be the current directory and not / or $HOME)"
+        )
+    stage = dest / f".barge-get.{token}"
+    if stage.exists():
+        shutil.rmtree(stage)
+    stage.mkdir(parents=True)
+    try:
+        yield stage
+        staged_files: list[tuple[Path, Path]] = []
+        for src in sorted(stage.rglob("*")):
+            if src.is_dir():
+                continue
+            rel = src.relative_to(stage).as_posix()
+            target = contained(dest, rel).path
+            if target.is_dir():
+                raise InvalidInput(f"{target} is a directory; refusing to overwrite with a file")
+            staged_files.append((src, target))
+
+        backups: dict[Path, Path] = {}
+        placed: list[Path] = []
+        try:
+            for src, target in staged_files:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if os.path.lexists(target):
+                    backup = target.with_name(f".{target.name}.barge-prev.{token}")
+                    os.replace(target, backup)
+                    backups[target] = backup
+                os.replace(src, target)
+                placed.append(target)
+        except BaseException:
+            for _, target in staged_files:
+                prev = backups.get(target)
+                if prev is not None and os.path.lexists(prev):
+                    os.replace(prev, target)
+                elif target in placed and target not in backups:
+                    try:
+                        target.unlink()
+                    except OSError:
+                        pass
+            raise
+        for prev in backups.values():
+            try:
+                prev.unlink()
+            except OSError:
+                pass
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)

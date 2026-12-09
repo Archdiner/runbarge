@@ -68,15 +68,15 @@ def write_message(document: Any, framed: bool) -> None:
 
 
 def prompt_secret(label: str) -> str:
+    msg = "no interactive terminal available for API key prompt; set AKASH_API_KEY or run in a TTY"
+    if not sys.stdin.isatty():
+        raise InvalidInput(msg)
     import getpass
 
     try:
         return getpass.getpass(label, stream=sys.stderr)
     except (EOFError, OSError):
-        raise InvalidInput(
-            "no interactive terminal available for API key prompt; "
-            "set AKASH_API_KEY or run in a TTY"
-        ) from None
+        raise InvalidInput(msg) from None
 
 
 def _raise(signum: int, frame: FrameType | None) -> NoReturn:

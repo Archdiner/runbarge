@@ -9,7 +9,12 @@ from ...kernel.budget import ExecutionBudget
 from ...kernel.ids import BoxName, rel_remote_dir, rel_remote_path
 from ...kernel.outcome import DownloadFailed, InvalidInput, JobFailed, NotFound, Outcome, ok
 from ...remote.client import AgentError
-from ...remote.staging import contained, local_target, staged_dir
+from ...remote.staging import (
+    contained,
+    local_target,
+    staged_dir,
+    staged_merge_into_cwd,
+)
 from ..attach import Attached, attach
 from ..env import ReadEnv
 
@@ -35,7 +40,19 @@ def get_one(
             [f"barge files {box.record.name}"],
         )
     if not info.get("isdir"):
-        target = local_target(local or posixpath.basename(rel))
+        if local is not None:
+            raw_dest = Path(local).expanduser()
+            if (
+                raw_dest.is_dir()
+                and not raw_dest.is_symlink()
+                and raw_dest.resolve() == Path.cwd().resolve()
+                and raw_dest.resolve() not in (Path("/"), Path.home().resolve())
+            ):
+                target = contained(raw_dest, posixpath.basename(rel))
+            else:
+                target = local_target(local)
+        else:
+            target = local_target(posixpath.basename(rel))
         size = box.client.get_file(rel, int(info["size"]), target, budget)
         return {"path": str(target.path), "bytes": size, "files": 1}
     listing = box.client.listing(rel, budget)
@@ -46,9 +63,20 @@ def get_one(
             [f"barge files {box.record.name} {remote}"],
         )
     dest = Path(local or (posixpath.basename(rel) or "w")).expanduser()
+    resolved_dest = dest.resolve()
+    cwd = Path.cwd().resolve()
+    home = Path.home().resolve()
+    use_cwd_merge = (
+        not dest.is_symlink() and resolved_dest == cwd and resolved_dest not in (Path("/"), home)
+    )
     total = 0
     try:
-        with staged_dir(dest, secrets.token_hex(6)) as stage:
+        ctx = (
+            staged_merge_into_cwd(dest, secrets.token_hex(6))
+            if use_cwd_merge
+            else staged_dir(dest, secrets.token_hex(6))
+        )
+        with ctx as stage:
             for path, size in listing.entries:
                 inside = posixpath.relpath(path, rel) if rel else path
                 target = contained(stage, inside)

@@ -224,7 +224,8 @@ def execute(verb: str, values: Mapping[str, Any], env_vars: Mapping[str, str]) -
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(argv if argv is not None else [])
-    as_json = "--json" in argv
+    cut = argv.index("--") if "--" in argv else len(argv)
+    as_json = "--json" in argv[:cut]
     try:
         verb, values, as_json, wants_experimental = parse(argv, os.environ)
     except ArgumentError as exc:
