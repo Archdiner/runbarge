@@ -116,5 +116,7 @@ These stop the same bug from coming back. Each row is a test or a CI gate.
 | A start that never finishes is closed and dropped after the grace period | `test_g1_crash_after_create_leaves_no_orphan` |
 | A missing key is never reported as a dead network | `DoctorTest` |
 | `barge update` works when the environment has no pip | `UpdateTest` |
+| The update check is cached, optional, and never changes doctor's exit code | `VersionCheckTest`, `DoctorTest` |
+| At most one update notice per session, on stderr only | `SessionNoticeTest` |
 | The wheel contains the box agent and the `barge` entry point | `ci.yml` `package` job |
 | A release tag matches the version | `publish.yml` |

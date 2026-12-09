@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import getpass
+import importlib.util
+import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from dataclasses import replace
@@ -16,6 +19,7 @@ from . import __version__
 from .backends.akash import AkashBackend
 from .config import Config
 from .core.job import Box
+from .core.version import is_newer
 from .errors import AkashError, BargeError, NoBid, StartFailed
 
 SERVICE = "barge"
@@ -150,10 +154,85 @@ def network_ok() -> bool:
         return False
 
 
+def latest_version(cfg: Config, ttl: float = 6 * 3600, timeout: float = 3.0) -> str | None:
+    if os.environ.get("BARGE_NO_UPDATE_CHECK"):
+        return None
+    cache_path = cfg.state_dir / "update-check.json"
+    cached: str | None = None
+    try:
+        data = json.loads(cache_path.read_text())
+        cached = str(data.get("version") or "") or None
+        if time.time() - float(data.get("checked") or 0) < ttl:
+            return cached
+    except Exception:
+        pass
+    request = urllib.request.Request(
+        "https://pypi.org/pypi/runbarge/json",
+        headers={"User-Agent": f"barge/{__version__}"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as resp:
+            latest = str(json.load(resp)["info"]["version"])
+    except Exception:
+        return cached
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps({"version": latest, "checked": time.time()}))
+    except Exception:
+        pass
+    return latest
+
+
+def session_key() -> str:
+    explicit = os.environ.get("BARGE_SESSION_ID")
+    if explicit:
+        return explicit
+    try:
+        return f"sid:{os.getsid(0)}"
+    except Exception:
+        return f"ppid:{os.getppid()}"
+
+
+def maybe_notify_update(cfg: Config) -> str | None:
+    if os.environ.get("BARGE_NO_UPDATE_CHECK"):
+        return None
+    latest = latest_version(cfg, timeout=1.5)
+    if not latest or not is_newer(latest, __version__):
+        return None
+    path = cfg.state_dir / "update-seen.json"
+    seen: dict[str, Any] = {}
+    try:
+        loaded = json.loads(path.read_text())
+        if isinstance(loaded, dict):
+            seen = loaded
+    except Exception:
+        pass
+    key = session_key()
+    current = seen.get(key)
+    if isinstance(current, dict) and current.get("version") == latest:
+        return None
+    now = time.time()
+    seen = {
+        name: entry
+        for name, entry in seen.items()
+        if isinstance(entry, dict) and now - float(entry.get("at") or 0) < 7 * 86400
+    }
+    seen[key] = {"at": now, "version": latest}
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(seen, sort_keys=True))
+    except Exception:
+        pass
+    return f"barge {__version__}: {latest} is available. Run `barge update`"
+
+
 def doctor(cfg: Config) -> dict[str, Any]:
     source = key_source(cfg)
+    latest = latest_version(cfg)
     result: dict[str, Any] = {
         "version": __version__,
+        "latest_version": latest,
+        "update_available": bool(latest and is_newer(latest, __version__)),
         "key_source": source,
         "key_valid": False,
         "balance_usd": None,
@@ -317,36 +396,89 @@ def demo(cfg: Config) -> dict[str, Any]:
         }
 
 
-def update(quiet: bool = False) -> int:
-    import importlib.util
+def upgrade_command() -> list[str] | None:
+    if importlib.util.find_spec("pip") is not None:
+        return [sys.executable, "-m", "pip", "install", "--no-cache-dir", "--upgrade", "runbarge"]
+    if "pipx" in sys.prefix and shutil.which("pipx"):
+        return ["pipx", "upgrade", "--pip-args=--no-cache-dir", "runbarge"]
+    if "uv" in sys.prefix and shutil.which("uv"):
+        return ["uv", "tool", "upgrade", "--no-cache", "runbarge"]
+    return None
 
-    has_pip = importlib.util.find_spec("pip") is not None
-    if has_pip:
-        command = [
-            sys.executable,
-            "-m",
-            "pip",
-            "install",
-            "--no-cache-dir",
-            "--upgrade",
-            "runbarge",
-        ]
-    elif "pipx" in sys.prefix and shutil.which("pipx"):
-        command = ["pipx", "upgrade", "--pip-args=--no-cache-dir", "runbarge"]
-    elif "uv" in sys.prefix and shutil.which("uv"):
-        command = ["uv", "tool", "upgrade", "--no-cache", "runbarge"]
+
+def installed_version() -> str | None:
+    try:
+        from importlib.metadata import version
+
+        return version("runbarge")
+    except Exception:
+        return None
+
+
+def update(cfg: Config, *, check: bool = False, quiet: bool = False) -> dict[str, Any]:
+    current = __version__
+    latest = latest_version(cfg)
+    available = bool(latest and is_newer(latest, current))
+    say = (
+        (lambda *args: print(*args, file=sys.stderr, flush=True))
+        if quiet
+        else (lambda *args: print(*args, flush=True))
+    )
+    if latest is None:
+        say(f"current {current}; could not reach PyPI")
+    elif available:
+        say(f"current {current}, latest {latest}")
     else:
+        say(f"current {current} (up to date)")
+    info: dict[str, Any] = {
+        "current": current,
+        "latest": latest,
+        "update_available": available,
+        "checked": check,
+        "updated": False,
+        "exit": 0,
+    }
+    if check:
+        if available:
+            say("update available: run `barge update`")
+        return info
+    if latest is not None and not available:
+        say("already at latest")
+        return info
+    command = upgrade_command()
+    if command is None:
         print(
             "barge was installed without pip in this environment. Upgrade with one of:",
             file=sys.stderr,
         )
         print("  pipx upgrade runbarge", file=sys.stderr)
         print("  uv tool upgrade runbarge", file=sys.stderr)
-        return 1
-    if quiet:
-        return subprocess.run(command, capture_output=True).returncode
-    print(" ".join(command))
-    return subprocess.run(command).returncode
+        info["exit"] = 1
+        return info
+    say("running " + " ".join(command))
+    started = time.time()
+    rc = subprocess.run(
+        command,
+        stdout=sys.stderr if quiet else None,
+    ).returncode
+    info["seconds"] = round(time.time() - started, 1)
+    info["command"] = command
+    info["installed"] = installed_version()
+    moved = bool(
+        latest
+        and rc == 0
+        and (info["installed"] is None or not is_newer(latest, info["installed"]))
+    )
+    info["updated"] = moved
+    info["exit"] = 0 if moved else (rc or 1)
+    if moved:
+        say(f"finished in {info['seconds']}s, installed {info['installed'] or 'unknown'}")
+    elif rc != 0:
+        say(f"installer failed in {info['seconds']}s (exit {rc}); still on {current}")
+    else:
+        say(f"installer left {info['installed'] or current}; it may be pinned to {current}")
+        say("  reinstall unpinned: uv tool install runbarge@latest")
+    return info
 
 
 def uninstall(cfg: Config, purge: bool) -> dict[str, Any]:
