@@ -518,6 +518,20 @@ deployment:
                 total += int(svc.get("available_replicas") or 0)
         return total
 
+    def spend(self, days: int = 7) -> tuple[dict[str, float], dict[str, float]]:
+        end = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 86400))
+        start = time.strftime("%Y-%m-%d", time.gmtime(time.time() - days * 86400))
+        data = self.api("GET", f"/deployment-spend?startDate={start}&endDate={end}")["data"]
+        by_dseq = {
+            str(d.get("dseq")): round(float(d.get("consumedUsd") or 0), 4)
+            for d in data.get("deployments") or []
+        }
+        by_day: dict[str, float] = {}
+        for day in data.get("days") or []:
+            key = str(day.get("date"))
+            by_day[key] = round(by_day.get(key, 0.0) + float(day.get("consumedUsd") or 0), 4)
+        return by_dseq, by_day
+
     def deployment_state(self, dseq: str) -> str:
         try:
             dep = self.api("GET", f"/deployments/{dseq}")["data"]
