@@ -22,7 +22,7 @@ is taken there. `docs/SPEC.md` is the original spec and predates the name.
 |---|---|
 | CPU box: probe, up, put/get with sha256, job, wait with download, down, ls | passed 2026-12-08, ~$0.0002 |
 | A100-SXM4-40GB: `torch.cuda` true, `nvidia-smi` clean | passed 2026-12-08, $0.0209 |
-| Fake backend and job outcomes: files, restarts, lost, non-zero, 503 retries | 166 tests (1 live skipped) |
+| Fake backend and job outcomes: files, restarts, lost, non-zero, 503 retries | 167 tests (1 live skipped) |
 | Onboarding: doctor, env login, skill install, demo on trial V100 | demo 2m25, $0.0076 |
 | Update flow: pip 0.1.5 to 0.1.6, visible installer output, pinned uv refusal | passed 2026-12-08 |
 | TLC model: G1 liveness with fairness only on the runtime limit | 361 states, no error |

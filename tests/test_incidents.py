@@ -169,6 +169,14 @@ class IncidentTest(unittest.TestCase):
         self.assertIn("setup finished", err.getvalue())
         self.assertIn("line two", err.getvalue())
 
+    def test_runtime_limit_hours_is_an_integer(self):
+        from barge.backends.akash import runtime_limit_hours
+
+        self.assertEqual(runtime_limit_hours(1.0), 1)
+        self.assertEqual(runtime_limit_hours(0.2), 1)
+        self.assertEqual(runtime_limit_hours(2.4), 3)
+        self.assertIsInstance(runtime_limit_hours(1.0), int)
+
     def test_clock_uses_minutes_and_seconds(self):
         self.assertEqual(_clock(3), "00:03")
         self.assertEqual(_clock(63), "01:03")
