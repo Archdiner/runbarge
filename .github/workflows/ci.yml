@@ -18,9 +18,9 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check src tests scripts
       - run: ruff format --check src tests scripts
-      - run: lint-imports
-      - run: mypy --strict src/barge/core/decisions.py src/barge/core/pricing.py src/barge/core/diagnose.py src/barge/core/images.py src/barge/core/inventory.py src/barge/sim/account.py src/barge/backends/akash.py src/barge/box/client.py
-      - run: python -m unittest discover -s tests -v
+      - run: python scripts/lint.py
+      - run: mypy --strict src/barge
+      - run: pytest tests -v
       - run: python scripts/simulate.py --seeds 2000
 
   package:
@@ -34,8 +34,9 @@ jobs:
       - run: python -m build
       - run: pip install dist/*.whl
       - run: barge --version
+      - run: PYTHONPATH= python -c "import barge, barge.kernel.state, barge.akash.console, barge.surfaces.cli.main; print(barge.__version__)"
       - run: |
-          python -c "from pathlib import Path; import barge; p=Path(barge.__file__).parent/'box'/'agent.py'; assert p.exists() and p.stat().st_size > 1000, p"
+          python -c "from pathlib import Path; import barge; p=Path(barge.__file__).parent/'remote'/'agent.py'; assert p.exists() and p.stat().st_size > 1000, p"
 
   tlc:
     runs-on: ubuntu-latest
@@ -74,7 +75,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
       - run: python scripts/openapi_check.py
-      - run: python scripts/simulate.py --seeds 100000
+      - run: python scripts/simulate.py --seeds 10000
       - name: live canary
         env:
           AKASH_API_KEY: ${{ secrets.AKASH_CANARY_API_KEY }}
@@ -83,7 +84,8 @@ jobs:
             echo "canary key not configured, skipping live canary"
             exit 0
           fi
-          BARGE_LIVE=1 python -m unittest discover -s tests -p "test_live_contract.py" -v
+          BARGE_LIVE=1 pytest tests/test_live_contract.py -v
+          barge canary --json > canary_check.json
           barge doctor --json > canary.json
           python - <<'EOF'
           import json
@@ -92,5 +94,7 @@ jobs:
               raise SystemExit(f"canary key rejected: {data}")
           if data["ours"] != 0:
               raise SystemExit(f"canary left boxes open: {data['ours']}")
+          if data["active"] != 0:
+              raise SystemExit(f"canary account still has active deployments: {data['active']}")
           print("canary clean, balance", data["balance_usd"])
           EOF

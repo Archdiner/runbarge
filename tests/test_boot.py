@@ -1,5 +1,5 @@
-import base64
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -8,16 +8,17 @@ import unittest
 from pathlib import Path
 
 import requests
-from base import AGENT, free_port
 
-from barge.backends.akash import boot_script, boot_verdict
-from barge.backends.fake import FakeBackend
-from barge.config import Config
-from barge.core.job import Box
-from barge.core.state import State
-from barge.errors import SetupFailed
+from barge.kernel.sdl import boot_script, boot_verdict
+from barge.surfaces.bootstrap import agent_source
 
-TOOLS = ("mkdir", "base64", "sleep", "cat", "ln", "sh", "bash", "rm", "dirname")
+TOOLS = ("mkdir", "base64", "sleep", "cat", "ln", "sh", "bash", "rm", "dirname", "mv", "printf")
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
 
 
 def path_dir(root: Path, python_names: tuple[str, ...]) -> Path:
@@ -47,19 +48,23 @@ class BootScriptTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def boot(self, bin_dir: Path, setup: str = "", venv: str = "") -> subprocess.Popen:
-        script = boot_script(base64.b64encode(AGENT.read_bytes()).decode())
         env = {
             "PATH": str(bin_dir),
             "BOX_TOKEN": "tok",
             "BOX_PORT": str(self.port),
             "BOX_ROOT": str(self.root / "w"),
+            "BOX_RUNTIME": str(self.root / "runtime"),
         }
         if setup:
             env["BOX_SETUP"] = setup
         if venv:
             env["VIRTUAL_ENV"] = venv
         proc = subprocess.Popen(
-            ["/bin/sh", "-c", script], env=env, stderr=subprocess.PIPE, stdout=subprocess.DEVNULL
+            ["/bin/sh", "-c", boot_script(agent_source())],
+            env=env,
+            cwd=self.root,
+            stderr=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
         )
         self.procs.append(proc)
         return proc
@@ -82,7 +87,10 @@ class BootScriptTest(unittest.TestCase):
 
     def test_image_with_only_python3_boots(self):
         self.boot(path_dir(self.root, ("python3",)))
-        self.assertIsNotNone(self.healthy(), "agent must start when only python3 exists")
+        health = self.healthy()
+        self.assertIsNotNone(health, "agent must start when only python3 exists")
+        self.assertEqual("barge", health["agent"])
+        self.assertRegex(health["boot_id"], r"^[0-9a-f]{16}$")
 
     def test_python_only_in_a_venv_off_path_boots(self):
         venv = self.root / "venv"
@@ -92,9 +100,10 @@ class BootScriptTest(unittest.TestCase):
         self.assertIsNotNone(self.healthy(), "agent must find a venv python that is not on PATH")
 
     def test_common_venv_locations_are_probed(self):
-        script = boot_script("eA==")
+        script = boot_script(b"x")
         for place in ("/opt/venv", "/app/.venv", "/opt/conda"):
             self.assertIn(place, script)
+        self.assertNotIn("$(", script, "kubernetes rewrites $(NAME) in container args")
 
     def test_image_without_python_stays_up_and_says_why(self):
         proc = self.boot(path_dir(self.root, ()))
@@ -107,8 +116,8 @@ class BootScriptTest(unittest.TestCase):
 
     def test_setup_runs_first_when_python_is_missing(self):
         bin_dir = path_dir(self.root, ())
-        setup = f"ln -s {sys.executable} {bin_dir}/python3"
-        health = self.healthy() if self.boot(bin_dir, setup) else None
+        self.boot(bin_dir, f"ln -s {sys.executable} {bin_dir}/python3")
+        health = self.healthy()
         self.assertIsNotNone(health, "setup that installs python must let the agent start")
         self.assertIsNone(health["setup"], "setup already ran before the agent; not run twice")
 
@@ -121,37 +130,9 @@ class BootVerdictTest(unittest.TestCase):
         self.assertEqual("", boot_verdict(100, 279, 180))
 
     def test_verdict_blames_the_image_after_the_grace_period(self):
-        verdict = boot_verdict(100, 281, 180)
-        self.assertIn("image is the problem, not the provider", verdict)
+        self.assertIn("image is the problem, not the provider", boot_verdict(100, 281, 180))
 
-
-class SetupTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.cfg = Config(api_key="x", state_dir=Path(self.tmp.name) / "state")
-        self.backend = FakeBackend(root=str(Path(self.tmp.name) / "box"))
-
-    def tearDown(self):
-        for name in list(self.backend.procs):
-            from barge.backends.base import OwnedDeployment
-
-            self.backend.close(OwnedDeployment("fake", "", name, "local"))
-        self.tmp.cleanup()
-
-    def test_failed_setup_closes_the_box_and_shows_its_output(self):
-        box = Box("s1", cfg=self.cfg, backend=self.backend, gpus=0, setup="echo boom; exit 3")
-        with self.assertRaises(SetupFailed) as ctx:
-            box.open()
-        self.assertIn("exited 3", str(ctx.exception))
-        self.assertIn("boom", str(ctx.exception))
-        self.assertEqual([], self.backend.list_active())
-        self.assertTrue(State(self.cfg).load("s1").get("closed"))
-
-    def test_good_setup_runs_before_open_returns(self):
-        box = Box("s2", cfg=self.cfg, backend=self.backend, gpus=0, setup="echo ok > made.txt")
-        with box:
-            self.assertEqual("ok", box.sh("cat made.txt")["out"].strip())
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_boot_verdict_names_a_setup_command(self):
+        self.assertIn(
+            '--setup "apt-get update && apt-get install -y python3"', boot_verdict(0, 999, 180)
+        )

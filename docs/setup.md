@@ -2,8 +2,7 @@
 
 Paste this into your coding agent:
 
-> Set me up with Barge so you can run GPU jobs for me. Follow
-> https://runbarge.com/setup.md
+> set up https://runbarge.com/setup.md
 
 If that URL does not resolve yet, use `docs/setup.md` from the checkout.
 

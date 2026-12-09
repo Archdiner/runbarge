@@ -21,9 +21,15 @@ def proc_start(pid: int) -> str:
         return ""
 
 
+_SELF_OWNER: Owner | None = None
+
+
 def this_owner() -> Owner:
+    global _SELF_OWNER
     pid = os.getpid()
-    return Owner(pid, proc_start(pid), socket.gethostname())
+    if _SELF_OWNER is None or _SELF_OWNER.pid != pid:
+        _SELF_OWNER = Owner(pid, proc_start(pid), socket.gethostname())
+    return _SELF_OWNER
 
 
 def pid_alive(owner: Owner) -> bool:

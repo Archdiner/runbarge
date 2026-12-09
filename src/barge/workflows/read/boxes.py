@@ -88,13 +88,14 @@ def ls(env: ReadEnv, budget: ExecutionBudget) -> Outcome:
 def status(env: ReadEnv, name: BoxName, budget: ExecutionBudget) -> Outcome:
     record = find(env, name)
     view = box_view(record, env.rates(), env.clock.now())
+    steps: list[str] = []
     cur = record.current
     if record.ended is None and cur is not None and cur.phase is not BoxPhase.READY:
         alive = owner_running(env.root, record.run) or (
             cur.phase is not BoxPhase.INTENT and pid_alive(record.owner)
         )
         view["process_alive"] = alive
-        view["next"] = (
+        steps.append(
             f"barge down {name} stops it now"
             if alive
             else f"the starter is gone; barge down {name} closes it and frees the name"
@@ -106,7 +107,7 @@ def status(env: ReadEnv, name: BoxName, budget: ExecutionBudget) -> Outcome:
         view["agent"] = "answering" if health is not None else "not answering"
         if health is not None and health.boot_id != cur.boot_id:
             view["restarted_since_last_check"] = True
-    return ok(view)
+    return Outcome(Kind.OK, view, next_steps=tuple(steps))
 
 
 def cost(env: ReadEnv, name: BoxName | None, budget: ExecutionBudget) -> Outcome:

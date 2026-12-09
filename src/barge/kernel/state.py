@@ -186,7 +186,12 @@ def transition(state: BoxState, event: BoxEvent) -> tuple[BoxState, tuple[Effect
         return evidence, ()
     moved = replace(evidence, phase=target)
     effects = ENTRY_EFFECTS.get(target, ()) if target is not state.phase else ()
-    if moved.cancel and (moved.phase, BoxEvent.CANCEL) in BOX_TRANSITIONS:
+    if (
+        moved.cancel
+        and event is not BoxEvent.CLOSE_TIMEOUT
+        and moved.phase is not BoxPhase.CLOSE_UNCONFIRMED
+        and (moved.phase, BoxEvent.CANCEL) in BOX_TRANSITIONS
+    ):
         follow, more = transition(moved, BoxEvent.CANCEL)
         return follow, effects + more
     return moved, effects

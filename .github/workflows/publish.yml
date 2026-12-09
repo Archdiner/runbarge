@@ -14,7 +14,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
-      - run: python -m unittest discover -s tests
+      - run: pytest tests -v
       - name: tag matches version
         if: github.event_name == 'release'
         env:

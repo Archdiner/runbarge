@@ -40,7 +40,7 @@ profiles:
       pricing:
         box:
           denom: uact
-          amount: 104
+          amount: 83
 deployment:
   box:
     dcloud:

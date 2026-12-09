@@ -443,19 +443,23 @@ def _start(env: WriteEnv, record: RunRecord, budget: ExecutionBudget) -> RunReco
     finally:
         reader.close()
     last = ""
-    for _ in range(spec.retries + 1):
-        try:
-            _attempt(s, spec, deny, None, timeout_min, dict(history))
-        except Retryable as exc:
-            last = str(exc)
-            failed = s.fresh().current
-            if failed is not None and failed.provider:
-                deny.add(failed.provider)
-            s.say(f"attempt failed and closed: {last}")
-            continue
-        ready = s.fresh()
-        s.say(f"ready after {clock(env.clock.now() - s.t0)}")
-        return ready
+    try:
+        for _ in range(spec.retries + 1):
+            try:
+                _attempt(s, spec, deny, None, timeout_min, dict(history))
+            except Retryable as exc:
+                last = str(exc)
+                failed = s.fresh().current
+                if failed is not None and failed.provider:
+                    deny.add(failed.provider)
+                s.say(f"attempt failed and closed: {last}")
+                continue
+            ready = s.fresh()
+            s.say(f"ready after {clock(env.clock.now() - s.t0)}")
+            return ready
+    except BaseException as exc:
+        finish_run(env, record.run, f"start stopped: {exc}")
+        raise
     finish_run(env, record.run, f"start failed: {last}")
     raise StartFailed(
         f"gave up after {spec.retries + 1} attempts: {last}",

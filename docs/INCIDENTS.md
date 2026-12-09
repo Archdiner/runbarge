@@ -49,7 +49,7 @@ Status: `fixed` (test and replay), `fixed, no replay` (test only), `open`.
   free unit, which says nothing about the account.
 - Fix: funding comes from the wallet's `isTrialing`; unknown is printed as
   unknown (04182e5).
-- Check: `ReceiptTest` in `test_starting.py`; every live run prints "paid from".
+- Check: `test_receipt_reports_funding_from_wallet` in `test_lifecycle.py`; every live run prints "paid from".
 
 ## 3. Serving
 
@@ -94,7 +94,8 @@ Status: `fixed` (test and replay), `fixed, no replay` (test only), `open`.
   `agent_grace_s`, not retried, and not held against the provider
   (e6b1830, fca0853). Image size preflight sizes the timeout (1a35a9e).
 - Check: `test_boot.py` runs the real boot line under `sh`;
-  `test_akash_create.py` checks one attempt and cause `image`.
+  `test_boot_failure_blames_image_and_does_not_retry` in `test_lifecycle.py`
+  checks one attempt and cause `image`.
 - Replay: ubuntu without python failed in 2m43s with the image message
   (live, 2026-12-09). Fresh agent ran the same vLLM image on CPU. Gap: GPU
   plus `vllm serve`.
@@ -113,8 +114,9 @@ Status: `fixed` (test and replay), `fixed, no replay` (test only), `open`.
   the rules forbid, and killed the `up` process by hand.
 - Fix: `down` works in every phase and the starter stops at its next check
   without renting again (G8).
-- Check: `test_starting.py`, the stop test in `test_akash_create.py`.
-  Replay: `down` during boot, live 2026-12-09; fresh agent cancel test.
+- Check: `test_down_on_a_starting_box_closes_it_and_stops_the_starter` in
+  `test_lifecycle.py`. Replay: `down` during boot, live 2026-12-09; fresh agent
+  cancel test.
 
 ## 9. Stale record blocked the name
 
@@ -122,14 +124,15 @@ Status: `fixed` (test and replay), `fixed, no replay` (test only), `open`.
   and the agent removed the state file after checking the chain by hand.
 - Fix: `ls` asks Akash about each open record and frees one only when Akash
   says it is closed; it labels a starter whose process died (b0eb589).
-- Check: `test_inventory.py`. Gap: no live replay of a killed `up`.
+- Check: `test_dead_starter_is_named_by_status` and `test_missing_is_not_closed`
+  in `test_lifecycle.py`. Gap: no live replay of a killed `up`.
 
 ## 10. Spend by hand
 
 - Symptom: agent built its own table of "~$0.17", "~$0.20" estimates.
 - Fix: `barge cost` with no name, failed attempts in the ledger, Akash's
   billed amount where it has one (74ecd95, G10).
-- Check: `test_cost.py`.
+- Check: `test_cost_single_box_and_account_summary` in `test_lifecycle.py`.
 
 ## 11. Block time
 
@@ -265,4 +268,4 @@ with zero of their boxes open; both deployments checked were closed on chain.
 - Root cause: tests start agents through the AgentProcess helper and the fake backend
   and stop them in code that a failing assertion skips.
 - Fix: both register an `atexit` kill when they start an agent.
-- Check: `test_base_kills_agents_at_exit` in `tests/test_invariants.py`.
+- Check: `test_fakes_kills_agents_and_jobs_at_exit` in `tests/test_invariants.py`.

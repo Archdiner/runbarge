@@ -4,6 +4,7 @@ import json
 from typing import Any
 
 from ... import __version__
+from ...kernel.outcome import Kind, Outcome
 from ...workflows.outcomes import to_outcome
 from ..cli import io
 from ..handlers import HANDLERS, Context
@@ -18,7 +19,7 @@ LISTED = [{k: v for k, v in t.items() if k != "verb"} for t in mcp_tools()]
 def call_tool(ctx: Context, name: str, args: dict[str, Any]) -> tuple[dict[str, Any], bool]:
     verb = TOOL_VERBS.get(name)
     if verb is None:
-        return {"outcome": "invalid_input", "message": f"unknown tool {name}"}, True
+        return Outcome(Kind.INVALID_INPUT, {}, f"unknown tool {name}").to_json(), True
     try:
         outcome = HANDLERS[verb](ctx, values_for(COMMAND_REGISTRY[verb], args))
     except Exception as exc:

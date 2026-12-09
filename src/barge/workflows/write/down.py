@@ -56,6 +56,12 @@ def close_box(
     record = _fresh(env, record)
     detail = ""
     cur = record.current
+    if cur is None and owner_running(env.root, record.run):
+        wait = budget.within(STARTER_WAIT_S)
+        while owner_running(env.root, record.run) and not wait.expired():
+            wait.sleep(env.settings.poll_s)
+        record = _fresh(env, record)
+        cur = record.current
     if cur is not None and not cur.terminal:
         if cur.phase in (BoxPhase.INTENT, BoxPhase.CREATING, BoxPhase.CREATE_UNKNOWN):
             apply(env, record.run, cur.epoch, BoxEvent.CANCEL)

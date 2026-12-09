@@ -1,10 +1,8 @@
 import random
 import unittest
 
-from base import SRC  # noqa: F401
-
-from barge.backends.base import Offer
-from barge.core.decisions import (
+from barge.kernel.decisions import (
+    Offer,
     ProviderHistory,
     choose_offer,
     provider_history,
@@ -16,7 +14,7 @@ NOW = 1_800_000_000.0
 
 
 def offer(provider, usd):
-    return Offer(provider=provider, gpu_model="a100", usd_hr=usd)
+    return Offer(provider=provider, gpu_model="a100", usd_hr=usd, uact=0.0)
 
 
 class RankTest(unittest.TestCase):

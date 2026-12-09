@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any, TypeVar
 from urllib.parse import urlencode
 
+from ..kernel.accounting import runtime_limit_hours
 from ..kernel.decisions import Offer
 from ..kernel.ids import Dseq, dseq
 from .ops import DefinitiveError, IdempotentOp, MutatingOp, TransientError
@@ -291,9 +292,21 @@ class Console:
             lambda raw: float(_dict(_dict(raw).get("data")).get("total") or 0) / 1e6,
         )
 
+    def trial_gpu_model(self) -> IdempotentOp[str | None]:
+        def parse(raw: Any) -> str | None:
+            for item in _list(_dict(raw).get("data")):
+                entry = _dict(item)
+                if int(entry.get("freeUnits") or 0) > 0:
+                    model = str(entry.get("model") or "").strip()
+                    if model:
+                        return model
+            return None
+
+        return self._read("GET trial gpu availability", "/trial-gpu-availability", parse)
+
     def create_deployment(self, sdl: str, runtime_hours: float) -> MutatingOp[Dseq]:
         def call(timeout: float) -> Dseq:
-            body = {"data": {"sdl": sdl, "runtimeLimitHours": runtime_hours}}
+            body = {"data": {"sdl": sdl, "runtimeLimitHours": runtime_limit_hours(runtime_hours)}}
             data = _dict(
                 _dict(self._send("POST", "/deployments", timeout, body).json()).get("data")
             )

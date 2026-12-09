@@ -1,8 +1,6 @@
 import unittest
 
-from base import SRC  # noqa: F401
-
-from barge.core.version import is_newer, parse
+from barge.kernel.version import is_newer, parse
 
 
 class VersionTest(unittest.TestCase):

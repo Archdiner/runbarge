@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from .outcome import InvalidInput
@@ -85,6 +86,10 @@ def runtime_hours_for_attempt(run: RunCost, rates: Rates, now: float, hours_left
     if left is None:
         return hours_left
     return max(0.0, min(hours_left, left / run.max_usd_hr))
+
+
+def runtime_limit_hours(hours: float) -> int:
+    return max(1, math.ceil(hours))
 
 
 def budget_exhausted(run: RunCost, rates: Rates, horizon: float) -> bool:

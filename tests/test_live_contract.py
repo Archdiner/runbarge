@@ -1,40 +1,53 @@
+from __future__ import annotations
+
 import os
 import secrets
+import tempfile
 import unittest
+from pathlib import Path
 
-from base import SRC  # noqa: F401
+from barge.kernel.ids import box_name
+from barge.kernel.outcome import Kind
+from barge.kernel.spec import BoxSpec
+from barge.surfaces.bootstrap import make_env
+from barge.workflows.read import boxes as read_boxes
+from barge.workflows.write import fleet
 
-from barge.backends.akash import AkashBackend
-from barge.config import load_config
-from barge.core.job import Box
 
-
-@unittest.skipUnless(os.environ.get("BARGE_LIVE") == "1", "set BARGE_LIVE=1 to rent a real box")
+@unittest.skipUnless(os.environ.get("BARGE_LIVE") == "1", "opt-in live contract test")
 class LiveContractTest(unittest.TestCase):
-    def test_the_command_reaches_the_container(self):
-        name = "live-" + secrets.token_hex(4)
-        with Box(
-            name=name,
-            gpus=0,
-            image="python:3.12-slim",
-            hours=1,
-            max_usd_hr=0.05,
-            persist="1Gi",
-        ) as box:
-            job = box.run(
-                "probe",
-                "cat /w/created_by_barge 2>/dev/null || "
-                "echo reached > /w/created_by_barge; "
-                "cat /w/created_by_barge",
+    def test_live_cpu_roundtrip_leaves_zero_ours(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_vars = {**os.environ, "BARGE_STATE_DIR": tmp}
+            env, _ = make_env(lambda _: None, env_vars=env_vars)
+            spec = BoxSpec(
+                gpus=0,
+                cpu=1,
+                mem="1Gi",
+                disk="2Gi",
+                image="python:3.12-slim",
+                hours=1,
+                max_usd_hr=0.05,
+                retries=1,
             )
-            self.assertEqual(job.wait(every=2), 0)
-            self.assertIn("reached", job.logs())
-            cfg = load_config()
-            tag = AkashBackend(cfg).tag(box.handle.dseq)
-            self.assertTrue(
-                tag.startswith(f"{cfg.installation_id}:"),
-                f"the Console did not return a readable tag: {tag!r}",
+            out = Path(tmp) / "out.txt"
+            name = box_name("live-" + secrets.token_hex(3))
+            res = fleet.run(
+                env,
+                name,
+                spec,
+                [],
+                "echo ok > out.txt",
+                [f"out.txt:{out}"],
+                False,
+                2.0,
+                10.0,
+                env.budget(1200),
             )
+            self.assertEqual(Kind.OK, res.kind)
+            self.assertEqual("ok\n", out.read_text())
+            listed = read_boxes.ls(env, env.budget(60))
+            self.assertEqual(0, listed.data["ours_open"])
 
 
 if __name__ == "__main__":

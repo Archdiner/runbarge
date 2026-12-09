@@ -238,7 +238,7 @@ def human(verb: str, outcome: Outcome) -> tuple[Lines, Lines]:
         stderr.append(str(data["err"]).rstrip())
     if not outcome.ok:
         stderr.append(f"barge: {outcome.message}")
-        if outcome.next_steps:
-            stderr.append("next:")
-            stderr += [f"  {step}" for step in outcome.next_steps]
+    if outcome.next_steps:
+        stderr.append("next:")
+        stderr += [f"  {step}" for step in outcome.next_steps]
     return stdout, stderr

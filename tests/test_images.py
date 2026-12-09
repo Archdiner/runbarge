@@ -1,19 +1,22 @@
+import json
 import unittest
 
-from base import SRC  # noqa: F401
+from barge.akash import registry
+from barge.akash.transport import Response
+from barge.kernel import images
+from barge.kernel.images import ImageInfo, ImageRef, parse_ref
 
-from barge.core import images
-from barge.core.images import ImageInfo, ImageRef, parse_ref
+
+def Resp(status, body=None, headers=None):
+    return Response(status, json.dumps(body or {}).encode(), headers or {})
 
 
-class Resp:
-    def __init__(self, status, body=None, headers=None):
-        self.status_code = status
-        self._body = body or {}
-        self.headers = headers or {}
+class Fn:
+    def __init__(self, get):
+        self.get = get
 
-    def json(self):
-        return self._body
+    def send(self, method, url, *, timeout, headers=None, json_body=None, data=None):
+        return self.get(url, headers=headers, timeout=timeout)
 
 
 class ParseTest(unittest.TestCase):
@@ -58,7 +61,7 @@ class InspectTest(unittest.TestCase):
         def get(url, headers=None, params=None, timeout=None):
             calls.append(url)
             auth = (headers or {}).get("Authorization")
-            if url == "https://auth/token":
+            if url.split("?")[0] == "https://auth/token":
                 return Resp(200, {"token": "t"})
             if url.endswith("/manifests/1"):
                 if not auth:
@@ -78,7 +81,7 @@ class InspectTest(unittest.TestCase):
                 return Resp(200, {"config": {"User": "vllm"}})
             return Resp(404)
 
-        info = images.inspect("reg.io/a/b:1", get=get)
+        info = registry.inspect(Fn(get), "reg.io/a/b:1")
         self.assertEqual(12, info.size_bytes)
         self.assertEqual("vllm", info.user)
         self.assertNotIn("https://reg.io/v2/a/b/manifests/arm", calls)
@@ -87,7 +90,7 @@ class InspectTest(unittest.TestCase):
         def get(url, **_):
             return Resp(500)
 
-        self.assertIsNone(images.inspect("reg.io/a/b:1", get=get))
+        self.assertIsNone(registry.inspect(Fn(get), "reg.io/a/b:1"))
 
 
 if __name__ == "__main__":

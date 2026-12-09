@@ -11,24 +11,20 @@ Repo: https://github.com/Archdiner/runbarge (private).
 
 | Path | What it is |
 |---|---|
-| `src/barge/cli.py` | argparse surface, rent/attach split, receipts, JSON |
-| `src/barge/core/job.py` | `Box` lifecycle: intent, lock, open, wait, close, reconcile |
-| `src/barge/core/state.py` | state files, intents, locks, installation id |
-| `src/barge/core/decisions.py` | pure offer choice and ranking from provider history, budget, outcomes |
-| `src/barge/core/diagnose.py` | pure no-offer diagnosis from bids and `/gpu-prices` |
-| `src/barge/core/images.py` | registry lookup of image size and user, start timeout sizing |
-| `src/barge/core/inventory.py` | pure `ls` view: local records against Akash, owner labels |
-| `src/barge/backends/akash.py` | Console API, SDL, readiness, verified close |
-| `src/barge/backends/base.py` | `BoxSpec`, `Handle`, `Offer`, `OwnedDeployment` |
-| `src/barge/box/agent.py` | stdlib HTTP server inside the container (port 8000) |
-| `src/barge/box/client.py` | HTTP client, atomic chunked put/get, retries |
-| `src/barge/onboarding.py` | login, doctor, skill install, demo, update, uninstall |
-| `src/barge/sim/account.py` | in-memory Akash for tests and the simulator |
-| `tests/` | guarantees, invariants, SDL goldens, fake backend, live contract |
+| `src/barge/kernel/` | pure domain: state reducer, accounting, budget, decisions, diagnose, images, inventory, sdl, spec, tags, ids, outcome |
+| `src/barge/store/` | SQLite WAL persistence (`store.db`), `WriteStore`/`ReadStore`, integrity-checked `installation.id`, liveness locks, legacy 0.1 migration |
+| `src/barge/akash/` | Console API client, typed `IdempotentOp`/`MutatingOp`, live `/blocks` clock, OCI registry preflight, single `requests` transport |
+| `src/barge/remote/` | stdlib-only container agent (`agent.py`, port 8000), typed HTTPS `BoxClient`, atomic transfer staging |
+| `src/barge/workflows/read/` | read-only workflows (`ls`, `files`, `jobs`, `job`, `status`, `cost`, `ledger`, `receipt`, `canary`, `doctor`) using `ReadEnv` only |
+| `src/barge/workflows/write/` | mutating workflows (`up`, `down`, `run`, `quote`, `exec`, `put`, `get`, `sh`, `kill`, `wait`, `gc`, `login`, `demo`, `update`, `uninstall`, `skill`) |
+| `src/barge/surfaces/cli/` | argparse parser, `io.py` (sole stdout/stderr/exit/signal boundary), human renderers |
+| `src/barge/surfaces/sdk/` | public Python API (`barge.Box`, `barge.Job`, `barge.BoxSpec`, `barge.run`) |
+| `src/barge/surfaces/mcp/` | MCP stdio server (`barge mcp`) wrapping the same `COMMAND_REGISTRY` and workflows |
+| `tests/` | kernel, store, lifecycle, agent, boot, surfaces (CLI/SDK/MCP), invariants, SDL goldens, live contract |
 | `spec/` | TLA+ model and the deliberately broken variant |
 | `site/` | landing page, `llms.txt`, `_redirects`; docs copied at deploy |
-| `scripts/` | simulator, OpenAPI check, site deploy |
-| `docs/` | `setup.md` (agents), `GUARANTEES.md`, `SPEC.md`, `INCIDENTS.md` (field log) |
+| `scripts/` | architectural linter (`lint.py`), lifecycle simulator (`simulate.py`), OpenAPI check, site deploy |
+| `docs/` | `setup.md` (agents), `AUDIT.md`, `INVARIANTS.md`, `GUARANTEES.md`, `SPEC.md`, `INCIDENTS.md` (field log) |
 
 `SKILL.md` is the user-facing agent skill. `AGENTS.md` (this file) is for
 maintainers.
@@ -46,10 +42,9 @@ maintainers.
 
 ```
 ~/.local/share/barge/
-├── boxes/NAME.json      one record per named box, written at deploy time
-├── intents/RUN_ID.json  write-ahead record, closed after verified close
-├── locks/RUN_ID.lock    flock held for the life of the process
-└── ledger.jsonl         append-only cost history
+├── store.db             SQLite WAL database (runs, attempts, jobs, ledger, meta)
+├── installation.id      integrity-checked installation id mirror
+└── locks/RUN_ID.lock    flock held for the life of a starting process
 ```
 
 Key lives in the OS keychain under service `barge`, user `akash`, or in
@@ -58,8 +53,9 @@ keychain entry and the state directory.
 
 ## Invariants
 
-Runtime guarantees G1 to G7 are in `docs/GUARANTEES.md`; read it before
-changing lifecycle code. The short version:
+Runtime guarantees G1 to G7 are in `docs/GUARANTEES.md`; the automation and
+lifecycle contracts are in `docs/INVARIANTS.md` and `docs/AUDIT.md`; read them
+before changing lifecycle code. The short version:
 
 - intent before `POST /deployments`, verified close after `DELETE`
 - box record exists as soon as the deployment exists, so `ls` never calls our
@@ -97,11 +93,9 @@ fails without the fix.
 pip install -e ".[dev]"
 ruff check src tests scripts
 ruff format --check src tests scripts
-lint-imports
-mypy --strict src/barge/core/decisions.py src/barge/core/pricing.py \
-  src/barge/core/diagnose.py src/barge/core/images.py src/barge/core/inventory.py \
-  src/barge/sim/account.py src/barge/backends/akash.py src/barge/box/client.py
-python -m unittest discover -s tests
+python scripts/lint.py
+mypy --strict src/barge
+pytest tests -v
 python scripts/simulate.py --seeds 2000
 ```
 

@@ -242,21 +242,10 @@ DEMO_SCRIPT = (
 
 
 def _trial_model(env: WriteEnv, budget: ExecutionBudget) -> str | None:
-    console = env.console()
     try:
-        resp = console.transport.send(
-            "GET",
-            console.base + "/trial-gpu-availability",
-            timeout=min(20.0, budget.remaining()),
-            headers={"x-api-key": console.key},
-        )
-    except (TransientError, DefinitiveError):
+        return retry(env.console().trial_gpu_model(), budget.within(20))
+    except (TransientError, DefinitiveError, DeadlineExceeded):
         return None
-    data = resp.json()
-    for item in (data or {}).get("data", []) if isinstance(data, dict) else []:
-        if isinstance(item, dict) and int(item.get("freeUnits") or 0) > 0:
-            return str(item.get("model") or "") or None
-    return None
 
 
 def demo(env: WriteEnv, budget: ExecutionBudget) -> Outcome:

@@ -1,9 +1,8 @@
 import unittest
 
-from base import SRC  # noqa: F401
-
-from barge.backends.base import BoxSpec, Offer
-from barge.core.diagnose import MarketModel, Variant, diagnose, market_from_prices
+from barge.kernel.decisions import Offer
+from barge.kernel.diagnose import MarketModel, Variant, diagnose, market_from_prices
+from barge.kernel.spec import BoxSpec
 
 
 def model(name, *variants):
@@ -30,12 +29,12 @@ class DiagnoseTest(unittest.TestCase):
     def test_every_case_names_a_reason(self):
         cases = [
             (spec(), [], MARKET),
-            (spec(gpu_models=["h100"]), [], MARKET),
-            (spec(gpu_models=["v100"]), [], MARKET),
+            (spec(gpu_models=("h100",)), [], MARKET),
+            (spec(gpu_models=("v100",)), [], MARKET),
             (spec(gpus=0), [], None),
             (spec(), [], None),
-            (spec(), [Offer("p", "a100", 0.9)], MARKET),
-            (spec(), [Offer("p", "a100", 0.5)], MARKET),
+            (spec(), [Offer("p", "a100", 0.9, 0.0)], MARKET),
+            (spec(), [Offer("p", "a100", 0.5, 0.0)], MARKET),
         ]
         for case_spec, offers, market in cases:
             found = diagnose(case_spec, offers, {"p"}, market)
@@ -47,17 +46,17 @@ class DiagnoseTest(unittest.TestCase):
         self.assertFalse(any("--gpu" in step for step in found.next_steps), "nothing big enough")
 
     def test_alternatives_have_at_least_the_memory_asked_for(self):
-        found = diagnose(spec(gpu_models=["rtx4090"], max_usd_hr=0.3), [], set(), MARKET)
+        found = diagnose(spec(gpu_models=("rtx4090",), max_usd_hr=0.3), [], set(), MARKET)
         self.assertIn("--gpu v100   (67 free with 32Gi, from $0.20/h)", found.next_steps)
         self.assertFalse(any("gtx1050" in step for step in found.next_steps))
 
     def test_cap_below_market_suggests_the_price_that_works(self):
-        found = diagnose(spec(gpu_models=["h100"]), [], set(), MARKET)
+        found = diagnose(spec(gpu_models=("h100",)), [], set(), MARKET)
         self.assertIn("over your $0.60 cap", found.reasons[0])
         self.assertIn("--max-usd-hr 2.55   (for h100)", found.next_steps)
 
     def test_free_supply_at_your_price_blames_the_box_size(self):
-        found = diagnose(spec(gpu_models=["v100"], mem="64Gi", persist="50Gi"), [], set(), MARKET)
+        found = diagnose(spec(gpu_models=("v100",), mem="64Gi", persist="50Gi"), [], set(), MARKET)
         self.assertIn("larger than what they have free", found.reasons[0])
         self.assertIn(
             "drop --persist   (fewer providers offer persistent storage)", found.next_steps
@@ -65,11 +64,11 @@ class DiagnoseTest(unittest.TestCase):
         self.assertIn("--mem 32Gi", found.next_steps)
 
     def test_offers_over_the_cap_say_the_price_to_use(self):
-        found = diagnose(spec(), [Offer("p", "a100", 0.613)], set(), MARKET)
+        found = diagnose(spec(), [Offer("p", "a100", 0.613, 0.0)], set(), MARKET)
         self.assertEqual(["--max-usd-hr 0.62"], found.next_steps)
 
     def test_offers_under_the_cap_from_denied_providers_say_so(self):
-        found = diagnose(spec(), [Offer("slow", "a100", 0.49)], {"slow"}, MARKET)
+        found = diagnose(spec(), [Offer("slow", "a100", 0.49, 0.0)], {"slow"}, MARKET)
         self.assertIn("already tried in this run: slow", found.reasons[0])
 
     def test_market_payload_sums_variants_of_a_model(self):
@@ -98,7 +97,7 @@ class DiagnoseTest(unittest.TestCase):
             "h100": model("h100", (80, 10, 2.55)),
             "a100": model("a100", (40, 1, 0.57), (80, 65, 1.07)),
         }
-        found = diagnose(spec(gpu_models=["h100"], max_usd_hr=1.2), [], set(), market)
+        found = diagnose(spec(gpu_models=("h100",), max_usd_hr=1.2), [], set(), market)
         self.assertIn("--gpu a100   (65 free with 80Gi, from $1.07/h)", found.next_steps)
 
     def test_market_payload_reads_memory(self):
