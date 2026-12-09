@@ -126,36 +126,32 @@ Departure Mono is used for the wordmark, headings and step names because it give
 
 ```text
 +----------------------------------------------------------------+
-| version / verified date                                        |
+| barge                 how it works  prices  guarantees docs gh |
 +----------------------------------------------------------------+
-| barge       how  walkthrough  prices  guarantees  docs  github |
+| H1 (3 lines)                          [ascii ship, sized to    |
+| one-line lede                          clear the copy]         |
+| [setup prompt        Copy]            ~~~~~~ water ~~~~~~~~~~  |
+| works with ... / akash account link                            |
 +----------------------------------------------------------------+
-| H1                                             [ascii harbor   |
-| sub copy                                        ship + water]  |
-| [copy setup prompt]                                            |
-| first-time disclosure                                          |
+| HOW IT WORKS: pinned stage, 5 scroll steps                     |
+|  01 / quote                         [full-bleed ship scene:    |
+|  title, one sentence                 bids, cap, crane, crates, |
+|  $ command                           close, sail off]          |
+|  quote ── up ── exec ── wait ── ls   (progress fills)          |
+| one-line `barge run` with copy                                 |
 +----------------------------------------------------------------+
-| proof number | proof number | proof number | proof | proof     |
-+----------------------------------------------------------------+
-| walkthrough text steps       | progress | sticky ship/terminal |
-| 0 setup                                           ^ anchors    |
-| 1 demo                                                         |
-| ... 10 ledger                                                  |
-+----------------------------------------------------------------+
-| how it works: architecture hops, ceiling control, mechanisms   |
-+----------------------------------------------------------------+
-| asks | prices | guarantees manifest | modal/runpod | agents    |
-+----------------------------------------------------------------+
-| FAQ                                                            |
-| footer                                                         |
+| PRICES: table (Akash, RunPod, Modal) | three flags             |
+| GUARANTEES: six one-line promises, proof sentence              |
+| FAQ: five questions                                            |
+| footer: version, agent files, PyPI, GitHub                     |
 +----------------------------------------------------------------+
 ```
 
-The content grid is 1120 px. Long reading copy uses a 680 px column. The hero is left aligned over the only full-bleed canvas. The walkthrough uses a sticky visual beside real HTML steps, so the page remains readable with JavaScript disabled.
+One idea per section, one sentence per idea. The ship is the only illustration and gets the stage to itself: in the hero it is sized so it never sits under the copy, and in the walkthrough it fills the pinned stage with the caption beside it (below it on narrow screens). There are no tabs, hover reveals or tooltips; nothing moves because the pointer passed over it.
 
 ## Motion rules
 
-Motion answers an input. The only ambient motion is water in the canvas. Entrances and state changes use `cubic-bezier(0.22, 1, 0.36, 1)`. Confirmations may use `cubic-bezier(0.34, 1.56, 0.64, 1)`. Scroll-linked typing is linear because it maps directly to scroll position. Timings stay between 120 and 600 ms. CSS animation is limited to transform and opacity. The guarantee expansion uses the explicitly permitted grid-template-rows technique. Reduced motion freezes the water, prints full commands and removes shake and overshoot. Animation pauses offscreen and in hidden tabs.
+Motion answers an input. Ambient motion is the water, at 30 fps in both canvases. The walkthrough is scroll-scrubbed: scroll sets a target position and each frame eases 14% of the way toward it, so wheel steps and trackpad jitter turn into one continuous motion and scrubbing backward reverses it. Each step animates over the first 75% of its scroll range and holds for the rest. Captions crossfade with a 14 px rise. Sections fade up once on entry. Easing is `cubic-bezier(0.22, 1, 0.36, 1)` throughout; nothing overshoots or shakes. Reduced motion draws each step's settled frame, with no easing or reveal. Canvases pause offscreen and in hidden tabs.
 
 ## Anti-slop critique
 
@@ -165,6 +161,4 @@ A second default would be a dashboard clone with dense charts and glowing termin
 
 ## Implementation notes
 
-The page is static HTML first. JavaScript enhances copying, the canvases, scroll typing, tabs that benefit from shared state, the ceiling control, architecture hop notes and walkthrough navigation. The walkthrough text, commands, prices, guarantee mechanisms, security caveats, agent snippets and FAQ are present in HTML order without JavaScript.
-
-Fonts are self-hosted and subset where practical. The canvas waits until after first paint, draws at devicePixelRatio, caps ambient water at 30 fps and uses a scrim behind copy. No receipt visual motif is used. The CLI may be said to print a receipt in prose, but the visual language stays with harbor, containers and ledgers.
+The page is static HTML first. Without JavaScript the five steps read as a plain list with their commands, and every section is visible. JavaScript adds copying, the two canvases, the pinned walkthrough and the entry fades. Fonts are self-hosted; the canvases draw at devicePixelRatio after fonts load.

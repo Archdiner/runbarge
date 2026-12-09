@@ -2,11 +2,14 @@
   "use strict";
 
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+  const easeOut = (p) => 1 - Math.pow(1 - clamp(p, 0, 1), 3);
+  const easeInOut = (p) => { p = clamp(p, 0, 1); return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
   const announcer = document.getElementById("announcer");
   const say = (text) => { if (announcer) announcer.textContent = text; };
-  const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-  let celebrateHero = () => {};
+  let celebrate = () => {};
 
+  // Copy buttons
   document.querySelectorAll("[data-copy]").forEach((button) => {
     button.addEventListener("click", async () => {
       const target = document.getElementById(button.dataset.copy);
@@ -15,11 +18,8 @@
       try {
         if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
         else {
-          const area = document.createElement("textarea");
-          area.value = text;
-          area.setAttribute("readonly", "");
-          area.style.position = "fixed";
-          area.style.opacity = "0";
+          const area = Object.assign(document.createElement("textarea"), { value: text });
+          area.style.cssText = "position:fixed;opacity:0";
           document.body.appendChild(area);
           area.select();
           document.execCommand("copy");
@@ -27,507 +27,229 @@
         }
         button.classList.add("copied");
         say("Copied");
-        if (button.classList.contains("primary-copy")) celebrateHero();
-        setTimeout(() => button.classList.remove("copied"), 1400);
+        if (button.classList.contains("primary-copy")) celebrate();
+        setTimeout(() => button.classList.remove("copied"), 1500);
       } catch {
         say("Copy failed. Select the text instead.");
       }
     });
   });
 
-  function initTabs(list, onChange) {
-    if (!list) return;
-    const tabs = [...list.querySelectorAll('[role="tab"]')];
-    if (!tabs.length) return;
-    const underline = document.createElement("span");
-    underline.className = "tab-underline";
-    underline.setAttribute("aria-hidden", "true");
-    list.prepend(underline);
+  // Nav border once the page moves
+  const nav = document.querySelector(".nav");
+  const onScrollNav = () => nav && nav.classList.toggle("scrolled", scrollY > 8);
+  addEventListener("scroll", onScrollNav, { passive: true });
+  onScrollNav();
 
-    const move = (tab) => {
-      const lr = list.getBoundingClientRect();
-      const r = tab.getBoundingClientRect();
-      underline.style.transform = `translateX(${r.left - lr.left}px) scaleX(${r.width})`;
-    };
-    const activate = (tab) => {
-      tabs.forEach((t) => {
-        const selected = t === tab;
-        t.setAttribute("aria-selected", String(selected));
-        t.tabIndex = selected ? 0 : -1;
-      });
-      move(tab);
-      if (onChange) onChange(tab);
-    };
-    tabs.forEach((tab, i) => {
-      tab.addEventListener("click", () => activate(tab));
-      tab.addEventListener("keydown", (event) => {
-        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-        event.preventDefault();
-        let next = i;
-        if (event.key === "ArrowRight") next = (i + 1) % tabs.length;
-        if (event.key === "ArrowLeft") next = (i - 1 + tabs.length) % tabs.length;
-        if (event.key === "Home") next = 0;
-        if (event.key === "End") next = tabs.length - 1;
-        tabs[next].focus();
-        activate(tabs[next]);
-      });
-    });
-    addEventListener("resize", () => move(tabs.find((t) => t.getAttribute("aria-selected") === "true") || tabs[0]));
-    tabs.forEach((tab, i) => { tab.tabIndex = i === 0 ? 0 : -1; });
-    requestAnimationFrame(() => move(tabs[0]));
-    return activate;
-  }
-
-  const setupLabel = document.getElementById("setup-label");
-  const setupPanel = document.getElementById("setup-panel");
-  const setupPrompt = document.getElementById("setup-prompt");
-  initTabs(document.querySelector(".agent-tabs"), (tab) => {
-    if (!setupLabel || !setupPanel || !setupPrompt) return;
-    setupPrompt.classList.add("switching");
-    setTimeout(() => {
-      setupLabel.textContent = `Copy setup prompt for ${tab.dataset.agent}`;
-      setupPanel.setAttribute("aria-labelledby", tab.id);
-      setupPrompt.classList.remove("switching");
-    }, reduce ? 0 : 120);
-  });
-
-  document.querySelectorAll("[data-tabs]").forEach((box) => {
-    const list = box.querySelector(".tab-list");
-    const tabs = [...box.querySelectorAll('[role="tab"]')];
-    const panels = tabs.map((tab) => document.getElementById(tab.getAttribute("aria-controls"))).filter(Boolean);
-    const activate = initTabs(list, (tab) => {
-      panels.forEach((panel) => { panel.hidden = panel.id !== tab.getAttribute("aria-controls"); });
-    });
-    panels.forEach((panel, i) => { panel.hidden = i !== 0; });
-    if (activate) activate(tabs[0]);
-  });
-
+  // Ships
   const heroCanvas = document.getElementById("harbor-canvas");
   const walkCanvas = document.getElementById("walk-canvas");
-  const heroShip = heroCanvas ? new Ship(heroCanvas, { mode: "hero" }) : null;
-  const walkShip = walkCanvas ? new Ship(walkCanvas, { mode: "walk" }) : null;
-  let heroHover = -1;
-  let heroLiftStart = -Infinity;
-  let walkProgress = 0;
-  let boots = 1;
-  let restartAt = -10;
+  const clearOf = (canvas, el) => () => {
+    if (!el) return 0;
+    return el.getBoundingClientRect().right - canvas.getBoundingClientRect().left + 40;
+  };
+  const heroShip = heroCanvas && window.Ship
+    ? new Ship(heroCanvas, { mode: "hero", reserve: clearOf(heroCanvas, document.querySelector(".hero-copy")) }) : null;
+  const walkShip = walkCanvas && window.Ship
+    ? new Ship(walkCanvas, { mode: "walk", reserve: clearOf(walkCanvas, document.querySelector(".captions")) }) : null;
+  const slotOf = (ship) => ship.slots === 6 ? 3 : 2;
   let heroVisible = true;
-  let walkVisible = true;
-  let currentStep = -1;
+  let walkVisible = false;
+  let liftStart = -Infinity;
   let heroBaseValid = false;
 
-  const activeSlot = (ship) => ship.slots === 6 ? 3 : 2;
-  const shipTicker = "a100 $0.507/h on 2026-12-08 · cap $1.00/h · sha256 ok · box closed · ";
-
+  const heroTicker = "a100 $0.507/h · cap $1.00/h · sha256 ok · box closed · nothing left billing · ";
   function heroState(now) {
-    const elapsed = now - heroLiftStart;
-    const lift = elapsed >= 0 && elapsed < 520 && !reduce ? Math.sin(Math.PI * elapsed / 520) : 0;
-    return {
-      activeSlot: activeSlot(heroShip), activeOn: true, ticker: shipTicker,
-      hullName: "barge", lights: true, crane: false, hover: heroHover, lift,
-    };
+    const e = now - liftStart;
+    const lift = e >= 0 && e < 700 && !reduce ? Math.sin(Math.PI * easeOut(e / 700)) * 2 : 0;
+    return { activeSlot: slotOf(heroShip), activeOn: true, ticker: heroTicker, hullName: "barge", lights: true, lift };
   }
+  celebrate = () => { liftStart = performance.now(); heroBaseValid = false; };
 
-  function drawHeroReduced() {
-    if (heroShip && reduce) heroShip.draw(heroState(performance.now()), 0);
-  }
-
-  function drawWalkReduced() {
-    if (walkShip && reduce && currentStep >= 0) walkShip.draw(walkState(currentStep, walkProgress, 0), 0);
-  }
-
-  celebrateHero = () => {
-    heroLiftStart = performance.now();
-    drawHeroReduced();
-  };
-
-  const tip = document.getElementById("canvas-tip");
-  if (heroCanvas && heroShip) {
-    document.querySelector(".hero").addEventListener("pointermove", (event) => {
-      const rect = heroCanvas.getBoundingClientRect();
-      const x = event.clientX - rect.left;
-      const y = event.clientY - rect.top;
-      const hit = heroShip.hit(x, y);
-      heroHover = hit;
-      if (tip) {
-        tip.hidden = hit < 0;
-        tip.classList.toggle("show", hit >= 0);
-        if (hit >= 0) {
-          const active = hit === activeSlot(heroShip);
-          tip.textContent = active ? "leased: one Akash deployment under your cap" : "a GPU box: one Akash deployment";
-          tip.style.left = `${clamp(x + 14, 12, Math.max(12, rect.width - 250))}px`;
-          tip.style.top = `${clamp(y + 14, 12, Math.max(12, rect.height - 58))}px`;
-        }
-      }
-      drawHeroReduced();
-    });
-    document.querySelector(".hero").addEventListener("pointerleave", () => {
-      heroHover = -1;
-      if (tip) {
-        tip.hidden = true;
-        tip.classList.remove("show");
-      }
-      drawHeroReduced();
-    });
-  }
-
-  const bidEls = [...document.querySelectorAll(".bid")];
-  const bidOffsets = [[-30, 0], [-18, 2], [-6, 0], [6, 2], [16, 0]];
-  const cheapestBid = Math.min(...bidEls.map((el) => Number(el.dataset.price)));
-  const sampleBids = bidEls.map((el, i) => ({
-    v: Number(el.dataset.price), c: bidOffsets[i][0], r: bidOffsets[i][1], win: Number(el.dataset.price) === cheapestBid,
-  }));
-  const stepTickers = [
-    "setup: version, key, balance, network, open boxes",
-    "demo: prove the loop, then close the box",
-    "quote: read bids, close, cost nothing",
-    "up: intent first, acceptable bid under the cap",
-    "put: 1 MB chunks, sha256 before rename",
-    "sh: one short request",
-    "exec --resume: exit code in jobs/train.exit",
-    "status: logs by offset, cost by wallclock",
-    "wait --get --down: results safe, billing stopped",
-    "ls and gc: foreign deployments reported only",
-    "ledger: evidence per provider",
+  const bids = [
+    { v: 0.507, c: -30, r: 0, win: true },
+    { v: 0.62, c: -17, r: 2 },
+    { v: 0.74, c: -4, r: 0 },
+    { v: 1.18, c: 8, r: 2 },
+    { v: 1.65, c: 19, r: 0 },
   ];
 
-  function walkState(index, progress, time) {
-    const slot = activeSlot(walkShip);
-    const state = {
-      activeSlot: slot, ticker: `${stepTickers[index]} · `, crane: true, dock: true,
-      hullName: "exp1", lights: true, activeOn: false, activeVisible: true,
-      activeGrey: false, cap: 1,
+  // One state per step; p is that step's eased progress, so every step starts where the last one ended.
+  function walkState(step, p, time) {
+    const st = {
+      activeSlot: slotOf(walkShip), crane: true, hullName: "exp1", lights: true,
+      activeOn: false, activeVisible: true, activeGrey: false, cap: 1,
     };
-    const eased = 1 - Math.pow(1 - clamp(progress, 0, 1), 3);
-    switch (index) {
+    switch (step) {
       case 0:
-        state.activeVisible = false;
-        state.lights = progress > 0.25;
-        state.sail = -(1 - eased) * 14;
+        st.activeVisible = false;
+        st.ceiling = "open";
+        st.bids = bids;
+        st.bidP = p;
         break;
-      case 1:
-        state.activeOn = progress < 0.86;
-        state.activeGrey = progress >= 0.86;
-        state.sail = Math.sin(clamp(progress, 0, 1) * Math.PI * 2) * 5;
-        state.label = progress < 0.86 ? "demo" : "closed";
-        state.labelColor = progress < 0.86 ? Ship.color.orangeMuted : Ship.color.ok;
+      case 1: {
+        const drop = easeInOut(clamp((p - 0.15) / 0.6, 0, 1));
+        st.bids = p < 0.35 ? bids : null;
+        st.bidP = 1;
+        st.bidFade = clamp(1 - p / 0.35, 0, 1);
+        st.lift = 12 * (1 - drop);
+        st.activeGrey = drop < 1;
+        st.activeOn = drop >= 1;
+        st.ceiling = p > 0.7 ? "locked" : "open";
+        if (p > 0.7) st.label = "a100 $0.507/h";
         break;
+      }
       case 2:
-        state.activeVisible = false;
-        state.bids = sampleBids;
-        state.bidP = progress;
-        state.ceiling = "open";
+        st.activeOn = true;
+        st.ceiling = "locked";
+        st.crates = { n: 4, p: clamp(p / 0.7, 0, 1) };
+        if (p > 0.55) st.okText = "sha256 ok";
+        if (p > 0.72) { st.hum = true; st.label = "train"; }
         break;
-      case 3:
-        state.lift = 8 * (1 - clamp(progress / 0.58, 0, 1));
-        state.activeOn = progress > 0.5;
-        state.activeGrey = progress <= 0.5;
-        state.ceiling = progress > 0.68 ? "locked" : "open";
-        state.label = progress > 0.68 ? "a100 $0.507/h" : "";
-        state.bids = progress < 0.3 ? sampleBids : null;
-        state.bidP = 1;
+      case 3: {
+        const done = p > 0.6;
+        st.crates = { n: 4, p: clamp(p / 0.55, 0, 1), back: true };
+        st.activeOn = !done;
+        st.activeGrey = done;
+        st.hum = !done;
+        st.ceiling = done ? "open" : "locked";
+        st.label = done ? "closed" : "train";
+        st.labelColor = done ? Ship.color.ok : undefined;
+        if (p > 0.4) st.okText = "exit 0";
         break;
+      }
       case 4:
-        state.activeOn = true;
-        state.ceiling = "locked";
-        state.crates = { n: 5, p: progress };
-        if (progress > 0.82) state.okText = "sha256 ok";
-        break;
-      case 5:
-        state.activeOn = true;
-        state.ceiling = "locked";
-        state.flicker = progress > 0.42 && progress < 0.58;
-        state.side = "one request";
-        state.sideColor = Ship.color.mist;
-        break;
-      case 6:
-        state.activeOn = true;
-        state.ceiling = "locked";
-        state.hum = true;
-        state.label = "train";
-        state.side = `boot ${boots}`;
-        state.sideColor = boots > 1 ? Ship.color.orange : Ship.color.mist;
-        state.flicker = time - restartAt < 0.9;
-        break;
-      case 7:
-        state.activeOn = true;
-        state.ceiling = "locked";
-        state.hum = true;
-        state.label = "train";
-        state.side = "$0.507/h x time";
-        state.sideColor = Ship.color.orangeMuted;
-        break;
-      case 8:
-        state.crates = { n: 5, p: progress, back: true };
-        state.activeOn = progress < 0.62;
-        state.activeGrey = progress >= 0.62;
-        state.ceiling = progress < 0.72 ? "locked" : "open";
-        if (progress > 0.45) state.okText = "sha256 ok";
-        if (progress >= 0.62) {
-          state.label = "closed";
-          state.labelColor = Ship.color.ok;
-        }
-        break;
-      case 9:
-        state.activeGrey = true;
-        state.foreign = true;
-        state.scan = clamp(progress * 1.2 - 0.1, 0, 1);
-        state.label = "closed";
-        state.labelColor = Ship.color.ok;
-        break;
-      case 10:
-        state.activeGrey = true;
-        state.wake = true;
-        state.sail = -eased * 7;
+        st.activeGrey = true;
+        st.foreign = true;
+        st.scan = clamp(p / 0.6, 0, 1);
+        st.label = p > 0.6 ? "0 left billing" : "closed";
+        st.labelColor = Ship.color.ok;
+        st.wake = p > 0.7;
+        st.sail = -easeInOut(clamp((p - 0.7) / 0.3, 0, 1)) * 6;
         break;
     }
-    return state;
+    return st;
   }
+
+  // Story: scroll sets a target, the frame loop eases toward it
+  const track = document.querySelector(".story-track");
+  const caps = [...document.querySelectorAll(".cap")];
+  const goButtons = [...document.querySelectorAll("[data-go]")];
+  const N = caps.length;
+  let target = 0;
+  let shown = 0;
+  let currentStep = -1;
+
+  function readTarget() {
+    if (!track) return;
+    const r = track.getBoundingClientRect();
+    const run = Math.max(1, r.height - innerHeight);
+    target = clamp(-r.top / run, 0, 1) * N;
+  }
+
+  function setStep(i) {
+    if (i === currentStep) return;
+    currentStep = i;
+    caps.forEach((c, k) => c.classList.toggle("on", k === i));
+    goButtons.forEach((b, k) => {
+      if (k === i) b.setAttribute("aria-current", "true");
+      else b.removeAttribute("aria-current");
+    });
+  }
+
+  function renderStory(time) {
+    const pos = clamp(shown, 0, N - 1e-4);
+    const step = Math.floor(pos);
+    // Each step animates over its first 75%, then holds so the reader can take it in.
+    const p = easeOut(clamp((pos - step) / 0.75, 0, 1));
+    setStep(step);
+    goButtons.forEach((b, k) => b.style.setProperty("--fill", `${clamp(shown - k, 0, 1) * 100}%`));
+    if (walkShip) walkShip.draw(walkState(step, p, time), time);
+  }
+
+  goButtons.forEach((b) => b.addEventListener("click", () => {
+    if (!track) return;
+    const run = track.offsetHeight - innerHeight;
+    const top = track.getBoundingClientRect().top + scrollY;
+    const k = Number(b.dataset.go);
+    scrollTo({ top: top + run * ((k + 0.78) / N), behavior: reduce ? "auto" : "smooth" });
+  }));
 
   if ("IntersectionObserver" in window) {
-    if (heroCanvas) new IntersectionObserver((entries) => { heroVisible = entries[0].isIntersecting; }).observe(heroCanvas);
-    if (walkCanvas) new IntersectionObserver((entries) => { walkVisible = entries[0].isIntersecting; }).observe(walkCanvas);
+    if (heroCanvas) new IntersectionObserver(([e]) => { heroVisible = e.isIntersecting; }).observe(heroCanvas);
+    if (walkCanvas) new IntersectionObserver(([e]) => { walkVisible = e.isIntersecting; }).observe(walkCanvas);
   }
 
-  let lastHeroFrame = -Infinity;
-  let lastWalkFrame = -Infinity;
-  function shipFrame(now) {
+  let lastHero = -Infinity;
+  let lastWalk = -Infinity;
+  function frame(now) {
     const time = now / 1000;
     if (!document.hidden) {
-      const lifting = now - heroLiftStart < 520;
-      const heroInterval = lifting || heroHover >= 0 ? 33 : 100;
-      if (heroShip && heroVisible && now - lastHeroFrame > heroInterval) {
-        lastHeroFrame = now;
-        const interactive = lifting || heroHover >= 0;
-        const state = heroState(now);
-        state.partial = !interactive && heroBaseValid;
-        heroBaseValid = !interactive;
-        heroShip.draw(state, time);
+      if (heroShip && heroVisible && now - lastHero >= 33) {
+        lastHero = now;
+        const lifting = now - liftStart < 700;
+        const st = heroState(now);
+        st.partial = !lifting && heroBaseValid;
+        heroBaseValid = !lifting;
+        heroShip.draw(st, time);
       }
-      if (walkShip && walkVisible && currentStep >= 0 && now - lastWalkFrame > 33) {
-        lastWalkFrame = now;
-        walkShip.draw(walkState(currentStep, walkProgress, time), time);
+      if (walkShip && walkVisible) {
+        const delta = target - shown;
+        shown = Math.abs(delta) < 0.0005 ? target : shown + delta * 0.14;
+        if (now - lastWalk >= 33) { lastWalk = now; renderStory(time); }
       }
     }
-    if (!reduce) requestAnimationFrame(shipFrame);
+    requestAnimationFrame(frame);
   }
 
-  function startShips() {
-    if (heroShip) { heroShip.resize(); heroBaseValid = false; }
+  function start() {
+    if (heroShip) { heroShip.resize(); heroBaseValid = false; heroCanvas.classList.add("ready"); }
     if (walkShip) walkShip.resize();
+    readTarget();
+    shown = target;
     if (reduce) {
-      drawHeroReduced();
-      drawWalkReduced();
-    } else {
-      requestAnimationFrame(shipFrame);
-    }
+      if (heroShip) heroShip.draw(heroState(0), 0);
+      renderStory(0);
+    } else requestAnimationFrame(frame);
   }
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(startShips);
-  else startShips();
+
+  addEventListener("scroll", () => {
+    readTarget();
+    if (reduce) { shown = target; renderStory(0); }
+  }, { passive: true });
   addEventListener("resize", () => {
     if (heroShip) { heroShip.resize(); heroBaseValid = false; }
     if (walkShip) walkShip.resize();
-    drawHeroReduced();
-    drawWalkReduced();
+    readTarget();
+    if (reduce) { if (heroShip) heroShip.draw(heroState(0), 0); renderStory(0); }
   });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(start);
+  else start();
 
-  // Typing length derives from scroll progress, so scrubbing backward un-types it.
-  const walkthrough = document.querySelector(".walkthrough");
-  const stepEls = [...document.querySelectorAll(".step")];
-  const railLinks = [...document.querySelectorAll(".progress-rail a")];
-  const terminal = document.getElementById("terminal-text");
-  const prevButton = document.getElementById("prev-step");
-  const nextButton = document.getElementById("next-step");
-  const steps = stepEls.map((el) => ({
-    el,
-    command: (el.querySelector(".step-command code") || {}).textContent?.trim() || "",
-    output: (el.querySelector(".step-output")?.content || el.querySelector(".step-output") || { textContent: "" }).textContent.trim(),
-  }));
-  let ticking = false;
-
-  function stepProgress(el, mid) {
-    const rect = el.getBoundingClientRect();
-    return clamp((mid - rect.top) / Math.max(1, rect.height), 0, 1);
-  }
-
-  function renderTerminal(index, progress) {
-    if (!terminal || !steps[index]) return;
-    const { command, output } = steps[index];
-    const typedLength = reduce ? command.length : Math.floor(clamp(progress * 1.45, 0, 1) * command.length);
-    const typed = command.slice(0, typedLength);
-    const shell = typed ? `$ ${typed}` : "$";
-    const cursor = !reduce && typedLength < command.length ? "_" : "";
-    const finished = typedLength >= command.length && progress > 0.66;
-    terminal.textContent = shell + cursor + (finished && output ? `\n${output}` : "");
-  }
-
-  function updateWalk() {
-    ticking = false;
-    if (!steps.length) return;
-    const mobile = innerWidth < 980;
-    const mid = innerHeight * (mobile ? 0.68 : 0.52);
-    let index = 0;
-    steps.forEach((step, i) => {
-      const rect = step.el.getBoundingClientRect();
-      if (rect.top <= mid) index = i;
-    });
-    const progress = stepProgress(steps[index].el, mid);
-    walkProgress = progress;
-    if (index !== currentStep) {
-      currentStep = index;
-      stepEls.forEach((el, i) => el.classList.toggle("active", i === index));
-      railLinks.forEach((link, i) => {
-        if (i === index) link.setAttribute("aria-current", "true");
-        else link.removeAttribute("aria-current");
+  // Reveal on enter, once
+  const reveals = [...document.querySelectorAll(".reveal")];
+  if ("IntersectionObserver" in window && !reduce) {
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        e.target.classList.add("in");
+        io.unobserve(e.target);
       });
-      if (prevButton) prevButton.disabled = index === 0;
-      if (nextButton) nextButton.disabled = index === steps.length - 1;
-    }
-    renderTerminal(index, progress);
-    drawWalkReduced();
-  }
+    }, { rootMargin: "0px 0px -12% 0px" });
+    reveals.forEach((el) => io.observe(el));
+  } else reveals.forEach((el) => el.classList.add("in"));
 
-  function requestWalkUpdate() {
-    if (!ticking) {
-      ticking = true;
-      requestAnimationFrame(updateWalk);
-    }
-  }
-
-  function goStep(index) {
-    const target = steps[clamp(index, 0, steps.length - 1)];
-    if (!target) return;
-    target.el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
-  }
-
-  if (steps.length) {
-    stepEls[0].classList.add("active");
-    addEventListener("scroll", requestWalkUpdate, { passive: true });
-    addEventListener("resize", requestWalkUpdate);
-    requestWalkUpdate();
-    if (prevButton) prevButton.addEventListener("click", () => goStep(currentStep - 1));
-    if (nextButton) nextButton.addEventListener("click", () => goStep(currentStep + 1));
-    walkthrough.addEventListener("keydown", (event) => {
-      if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(event.key)) return;
-      if (event.target.matches("input, textarea, select")) return;
-      event.preventDefault();
-      const delta = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
-      goStep(currentStep + delta);
-    });
-  }
-
-  const restartButton = document.querySelector('[data-action="restart"]');
-  if (restartButton) {
-    restartButton.addEventListener("click", () => {
-      boots += 1;
-      restartAt = performance.now() / 1000;
-      drawWalkReduced();
-      say(`Container restarted. Boot ${boots}; job resumed from its checkpoint.`);
-    });
-  }
-
-  const capRange = document.getElementById("cap-range");
-  const capOut = document.getElementById("cap-out");
-  const hoursInput = document.getElementById("hours-input");
-  const budgetInput = document.getElementById("budget-input");
-  const worstOut = document.getElementById("worst-out");
-  const budgetState = document.getElementById("budget-state");
-  const ceilingLab = document.querySelector(".ceiling-lab");
-  const bids = bidEls;
-  let wasRefused = null;
-
-  function money(n) { return `$${n.toFixed(2)}`; }
-  function updateCeiling() {
-    if (!capRange || !hoursInput || !budgetInput) return;
-    const cap = Number(capRange.value);
-    const rawHours = Number(hoursInput.value);
-    const hours = Number.isFinite(rawHours) ? clamp(rawHours, 1, 12) : 1;
-    const rawBudget = budgetInput.value === "" ? null : Number(budgetInput.value);
-    const budget = Number.isFinite(rawBudget) ? rawBudget : null;
-    const worst = cap * hours;
-    if (capOut) capOut.textContent = money(cap);
-    if (worstOut) worstOut.textContent = money(worst);
-
-    const eligible = bids.filter((bid) => Number(bid.dataset.price) <= cap);
-    const pick = eligible.length ? eligible.reduce((a, b) => Number(a.dataset.price) < Number(b.dataset.price) ? a : b) : null;
-    bids.forEach((bid) => {
-      const price = Number(bid.dataset.price);
-      bid.classList.toggle("over", price > cap);
-      bid.classList.toggle("pick", bid === pick);
-    });
-
-    const refused = budget !== null && worst > budget;
-    if (budgetState) {
-      budgetState.classList.toggle("refused", refused);
-      budgetState.textContent = refused
-        ? `refused: worst case exceeds --budget ${money(budget)}`
-        : budget === null ? "allowed: no --budget set" : `allowed under --budget ${money(budget)}`;
-    }
-    if (ceilingLab) {
-      if (refused && wasRefused === false) {
-        ceilingLab.classList.remove("refused");
-        void ceilingLab.offsetWidth;
-        ceilingLab.classList.add("refused");
-      } else {
-        ceilingLab.classList.toggle("refused", refused);
-      }
-    }
-    wasRefused = refused;
-  }
-
-  if (capRange) {
-    capRange.addEventListener("input", updateCeiling);
-    hoursInput.addEventListener("input", updateCeiling);
-    hoursInput.addEventListener("change", () => {
-      hoursInput.value = String(clamp(Number(hoursInput.value) || 1, 1, 12));
-      updateCeiling();
-    });
-    budgetInput.addEventListener("input", updateCeiling);
-    document.querySelectorAll("[data-hours]").forEach((button) => {
-      button.addEventListener("click", () => {
-        hoursInput.value = String(clamp(Number(hoursInput.value || 1) + Number(button.dataset.hours), 1, 12));
-        updateCeiling();
+  // Current section in nav
+  const links = new Map([...document.querySelectorAll("[data-nav]")].map((a) => [a.dataset.nav, a]));
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        links.forEach((a) => a.removeAttribute("aria-current"));
+        const a = links.get(e.target.id);
+        if (a) a.setAttribute("aria-current", "true");
       });
-    });
-    updateCeiling();
-  }
-
-  const hopNote = document.getElementById("hop-note");
-  const hops = [...document.querySelectorAll(".hop")];
-  hops.forEach((hop) => {
-    const activate = () => {
-      hops.forEach((h) => h.classList.toggle("active", h === hop));
-      if (hopNote) hopNote.textContent = hop.dataset.note || "";
-    };
-    hop.addEventListener("pointerenter", activate);
-    hop.addEventListener("focus", activate);
-    hop.addEventListener("click", activate);
-  });
-
-  const race = document.querySelector(".price-race");
-  if (race) {
-    if (reduce || !("IntersectionObserver" in window)) race.classList.add("seen");
-    else {
-      const observer = new IntersectionObserver((entries) => {
-        if (!entries[0].isIntersecting) return;
-        race.classList.add("seen");
-        observer.disconnect();
-      }, { threshold: 0.35 });
-      observer.observe(race);
-    }
-  }
-
-  const navMap = new Map([...document.querySelectorAll("[data-nav]")].map((a) => [a.dataset.nav, a]));
-  const navSections = [...navMap.keys()].map((id) => document.getElementById(id)).filter(Boolean);
-  if (navSections.length && "IntersectionObserver" in window) {
-    const navObserver = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return;
-        navMap.forEach((link) => link.removeAttribute("aria-current"));
-        const link = navMap.get(entry.target.id);
-        if (link) link.setAttribute("aria-current", "true");
-      });
-    }, { rootMargin: "-35% 0px -55% 0px", threshold: 0 });
-    navSections.forEach((section) => navObserver.observe(section));
+    }, { rootMargin: "-45% 0px -50% 0px" });
+    links.forEach((_, id) => { const s = document.getElementById(id); if (s) io.observe(s); });
   }
 })();

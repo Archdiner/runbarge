@@ -17,49 +17,14 @@
 <link rel="preload" href="/fonts/departure-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/instrument-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/jetbrains-400.woff2" as="font" type="font/woff2" crossorigin>
+<script>document.documentElement.classList.add("js")</script>
 <style>
-@font-face {
-  font-family: "Departure Mono";
-  src: url("/fonts/departure-mono.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Instrument Sans";
-  src: url("/fonts/instrument-400.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Instrument Sans";
-  src: url("/fonts/instrument-500.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Instrument Sans";
-  src: url("/fonts/instrument-600.woff2") format("woff2");
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "JetBrains Mono";
-  src: url("/fonts/jetbrains-400.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "JetBrains Mono";
-  src: url("/fonts/jetbrains-500.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
+@font-face { font-family: "Departure Mono"; src: url("/fonts/departure-mono.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Instrument Sans"; src: url("/fonts/instrument-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Instrument Sans"; src: url("/fonts/instrument-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Instrument Sans"; src: url("/fonts/instrument-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
 
 :root {
   color-scheme: dark;
@@ -75,683 +40,260 @@
   --sans: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --confirm: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --nav: 60px;
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
   background: var(--harbor);
   color: var(--fog);
-  font: 400 16px/1.6 var(--sans);
+  font: 400 17px/1.6 var(--sans);
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
 }
-body, button, input { font-family: var(--sans); }
-button, input { font-size: 16px; }
-a { color: var(--fog); text-decoration-color: color-mix(in srgb, var(--tide) 70%, transparent); text-underline-offset: 0.18em; }
+a { color: var(--fog); text-decoration-color: color-mix(in srgb, var(--tide) 70%, transparent); text-underline-offset: 0.2em; transition: color 160ms var(--ease); }
 a:hover { color: var(--tide); }
 code, pre { font-family: var(--mono); }
-code { font-size: 0.9em; color: var(--fog); }
+code { font-size: 0.88em; }
 pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-h1, h2, h3, .wordmark, .step-count {
-  font-family: var(--display);
-  font-weight: 400;
-  letter-spacing: -0.025em;
-}
-h1, h2, h3, p { margin-top: 0; }
-h1 { max-width: 13ch; margin-bottom: 24px; font-size: clamp(44px, 6vw, 56px); line-height: 0.98; }
-h2 { margin-bottom: 14px; font-size: clamp(33px, 4.8vw, 44px); line-height: 1.02; }
-h3 { margin-bottom: 12px; font-size: 25px; line-height: 1.15; }
-p { max-width: 68ch; }
+h1, h2, h3 { margin: 0; font-family: var(--display); font-weight: 400; letter-spacing: -0.03em; }
+p { margin: 0; }
 ::selection { background: var(--orange); color: var(--harbor); }
+:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; border-radius: 4px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip { position: fixed; left: 16px; top: 12px; z-index: 100; transform: translateY(-64px); background: var(--orange); color: var(--harbor); padding: 8px 12px; border-radius: 6px; font-weight: 600; text-decoration: none; transition: transform 160ms var(--ease); }
+.skip:focus { transform: none; color: var(--harbor); }
+.wrap { width: min(1120px, calc(100% - 48px)); margin-inline: auto; }
 
-:focus-visible {
-  outline: 2px solid var(--orange);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-.sr-only {
-  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
-}
-.skip {
-  position: fixed; left: 16px; top: 12px; z-index: 100;
-  transform: translateY(-56px);
-  background: var(--orange); color: var(--harbor); padding: 8px 12px;
-  border-radius: 6px; font-weight: 600; text-decoration: none;
-  transition: transform 160ms var(--ease);
-}
-.skip:focus { transform: translateY(0); color: var(--harbor); }
-.wrap { width: min(1120px, calc(100% - 32px)); margin-inline: auto; }
-
-.topline {
-  border-bottom: 1px solid var(--hairline);
-  color: var(--mist);
-  font: 500 13px/1 var(--sans);
-}
-.topline-inner { display: flex; align-items: center; gap: 10px; min-height: 32px; }
-.topline a { color: var(--mist); text-decoration: none; }
-.topline a:hover { color: var(--fog); }
-
+/* nav */
 .nav {
   position: sticky; top: 0; z-index: 40;
-  border-bottom: 1px solid var(--hairline);
-  background: rgba(11, 30, 51, 0.88);
-  backdrop-filter: blur(12px);
+  height: var(--nav);
+  background: color-mix(in srgb, var(--harbor) 82%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid transparent;
+  transition: border-color 240ms var(--ease);
 }
-.nav-inner { display: flex; align-items: center; min-height: 58px; gap: 28px; }
-.wordmark { color: var(--fog); font-size: 22px; text-decoration: none; }
-.nav-links { display: flex; align-items: center; gap: clamp(12px, 2vw, 24px); margin-left: auto; }
-.nav-links a {
-  position: relative;
-  color: var(--mist);
-  font-size: 14px;
-  font-weight: 500;
-  text-decoration: none;
-  padding-block: 6px;
-}
+.nav.scrolled { border-bottom-color: var(--hairline); }
+.nav-inner { height: 100%; display: flex; align-items: center; gap: 32px; }
+.wordmark { font: 400 22px/1 var(--display); letter-spacing: -0.03em; color: var(--fog); text-decoration: none; }
+.nav-links { display: flex; align-items: center; gap: 28px; margin-left: auto; }
+.nav-links a { color: var(--mist); font-size: 15px; font-weight: 500; text-decoration: none; }
 .nav-links a:hover, .nav-links a[aria-current="true"] { color: var(--fog); }
-.nav-links a[aria-current="true"]::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px;
-  background: var(--orange);
-}
 
+/* hero */
 .hero {
   position: relative;
-  min-height: calc(100svh - 91px);
-  display: grid;
-  align-items: center;
+  height: calc(100svh - var(--nav));
+  min-height: 640px;
+  max-height: 980px;
   overflow: clip;
-  border-bottom: 1px solid var(--hairline);
 }
-#harbor-canvas {
-  position: absolute; inset: 0; width: 100%; height: 100%;
-  display: block;
+#harbor-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 900ms var(--ease); }
+#harbor-canvas.ready { opacity: 1; }
+.hero::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, var(--harbor) 0%, rgba(11,30,51,.86) 34%, rgba(11,30,51,0) 56%),
+    linear-gradient(0deg, var(--harbor) 0%, rgba(11,30,51,0) 18%);
 }
-.hero-scrim {
-  position: absolute; inset: 0;
-  background: linear-gradient(90deg, rgba(11,30,51,.97) 0%, rgba(11,30,51,.91) 34%, rgba(11,30,51,.44) 67%, rgba(11,30,51,.72) 100%);
-  pointer-events: none;
-}
-.hero-inner { position: relative; z-index: 2; padding-block: 64px 96px; }
-.hero-copy { max-width: 660px; }
-.hero-sub { color: var(--mist); font-size: 19px; line-height: 1.55; margin-bottom: 34px; }
-.text-link { display: inline-block; margin-top: 18px; font-weight: 600; color: var(--fog); }
-.canvas-tip {
-  position: absolute; z-index: 4;
-  max-width: 230px;
-  padding: 7px 9px;
-  border: 1px solid var(--hairline);
-  border-radius: 6px;
+.hero-inner { position: relative; z-index: 2; height: 100%; display: flex; flex-direction: column; justify-content: center; padding-bottom: 6vh; }
+.hero-copy { max-width: 580px; }
+h1 { font-size: clamp(38px, 3.9vw, 54px); line-height: 1.02; margin-bottom: 24px; }
+h1 em { font-style: normal; color: var(--orange); }
+.lede { color: var(--mist); font-size: 19px; line-height: 1.55; margin-bottom: 36px; max-width: 34em; }
+.prompt {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px;
+  padding: 14px 14px 14px 18px;
   background: var(--deck);
-  color: var(--fog);
-  font: 500 13px/1.35 var(--sans);
-  pointer-events: none;
-  opacity: 0;
-  transform: translateY(4px);
-  transition: opacity 150ms var(--ease), transform 150ms var(--ease);
-}
-.canvas-tip.show { opacity: 1; transform: translateY(0); }
-
-.setup-box {
-  max-width: 640px;
   border: 1px solid var(--hairline);
   border-radius: 10px;
-  background: rgba(19, 41, 74, 0.92);
 }
-.agent-tabs, .tab-list {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 6px;
-  border-bottom: 1px solid var(--hairline);
-}
-.agent-tabs button, .tab-list button {
-  position: relative; z-index: 1;
-  min-height: 36px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--mist);
-  cursor: pointer;
-  font: 500 14px/1 var(--sans);
-  padding: 0 12px;
-}
-.agent-tabs button:hover, .tab-list button:hover,
-.agent-tabs button[aria-selected="true"], .tab-list button[aria-selected="true"] { color: var(--fog); }
-.tab-underline {
-  position: absolute; z-index: 0; top: 6px; bottom: 6px; left: 0; width: 1px; transform-origin: left center;
-  border: 1px solid var(--hairline);
-  border-radius: 6px;
-  background: var(--harbor);
-  transition: transform 240ms var(--ease);
-  pointer-events: none;
-}
-.setup-panel { padding: 20px; }
-.setup-label { margin-bottom: 10px; color: var(--mist); font-size: 14px; font-weight: 500; }
-.prompt-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 14px;
-  align-items: start;
-}
-#setup-prompt {
-  min-height: 82px;
-  padding: 14px;
-  border: 1px solid var(--hairline);
-  border-radius: 6px;
-  background: var(--harbor);
-  color: var(--fog);
-  font-size: 14px;
-  line-height: 1.55;
-  transition: opacity 180ms var(--ease), transform 180ms var(--ease);
-}
-#setup-prompt.switching { opacity: 0; transform: translateY(3px); }
+.prompt pre { font-size: 14px; line-height: 1.6; color: var(--fog); }
 .copy-btn {
   position: relative;
-  min-width: 76px;
-  min-height: 40px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--orange);
-  color: var(--harbor);
+  height: 40px; min-width: 84px; padding: 0 16px;
+  border: 0; border-radius: 6px;
+  background: var(--orange); color: var(--harbor);
+  font: 600 15px/1 var(--sans);
   cursor: pointer;
-  font-weight: 600;
-  padding: 0 14px;
-  transition: transform 140ms var(--confirm);
+  transition: transform 140ms var(--ease), filter 160ms var(--ease);
 }
-.copy-btn:active { transform: scale(.98); }
-.copy-label, .copy-btn::after { transition: opacity 180ms var(--ease), transform 220ms var(--confirm); }
-.copy-btn::after {
-  content: "Copied";
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  opacity: 0;
-  transform: translateY(7px) scale(.96);
-}
-.copy-btn.copied .copy-label { opacity: 0; transform: translateY(-7px) scale(.96); }
-.copy-btn.copied::after { opacity: 1; transform: translateY(0) scale(1); }
-.first-time { margin-top: 16px; border-top: 1px solid var(--hairline); padding: 14px 20px 16px; }
-.first-time summary { cursor: pointer; font-weight: 600; }
-.first-time ol { margin: 12px 0 0; padding-left: 22px; color: var(--mist); }
-.first-time li + li { margin-top: 6px; }
-.manual { margin: 0; padding: 0 20px 20px; color: var(--mist); font-size: 14px; }
+.copy-btn:hover { filter: brightness(1.08); }
+.copy-btn:active { transform: scale(.97); }
+.copy-btn span, .copy-btn::after { transition: opacity 180ms var(--ease), transform 260ms var(--ease); }
+.copy-btn::after { content: "Copied"; position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transform: translateY(6px); }
+.copy-btn.copied span { display: inline-block; opacity: 0; transform: translateY(-6px); }
+.copy-btn.copied::after { opacity: 1; transform: none; }
+.copy-btn.ghost { background: transparent; color: var(--mist); border: 1px solid var(--hairline); height: 34px; min-width: 72px; font-size: 14px; }
+.copy-btn.ghost:hover { color: var(--fog); border-color: var(--tide); filter: none; }
+.hint { margin-top: 16px; color: var(--mist); font-size: 15px; }
 
-.proof { border-bottom: 1px solid var(--hairline); background: var(--harbor); }
-.proof-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-.proof-grid a {
-  display: block;
-  min-height: 96px;
-  padding: 18px 16px;
-  color: var(--fog);
-  text-decoration: none;
-  border-left: 1px solid var(--hairline);
-}
-.proof-grid a:first-child { border-left: 0; }
-.proof-grid a:hover strong { color: var(--tide); }
-.proof-grid strong { display: block; font: 400 25px/1.1 var(--display); letter-spacing: -0.02em; }
-.proof-grid span { display: block; margin-top: 8px; color: var(--mist); font-size: 13px; line-height: 1.35; }
+/* sections */
+section { scroll-margin-top: var(--nav); }
+.block { padding-block: clamp(96px, 14vh, 160px); }
+.head { max-width: 640px; margin-bottom: 56px; }
+.eyebrow { display: block; margin-bottom: 16px; color: var(--tide); font: 500 13px/1 var(--mono); }
+h2 { font-size: clamp(32px, 3.6vw, 46px); line-height: 1.05; }
+.head p { margin-top: 18px; color: var(--mist); font-size: 19px; }
 
-section { scroll-margin-top: 76px; }
-.section-head { padding-top: 104px; margin-bottom: 44px; }
-.section-head p { color: var(--mist); font-size: 18px; }
+/* story */
+.story-head { padding-top: clamp(96px, 14vh, 160px); }
+#walk-canvas { display: none; }
+.captions { display: grid; gap: 48px; }
+.cap .num { color: var(--tide); font: 500 13px/1 var(--mono); }
+.cap h3 { margin: 12px 0 10px; font-size: clamp(24px, 2.4vw, 30px); line-height: 1.1; }
+.cap p { color: var(--mist); max-width: 36em; }
+.cap p code { white-space: nowrap; }
+.cmd { margin-top: 18px; color: var(--fog); font-size: 14px; line-height: 1.7; }
+.cmd::before { content: "$ "; color: var(--orange); }
+.cmd { padding-left: 2ch; text-indent: -2ch; overflow-wrap: break-word; }
+.progress { display: none; }
 
-.walk-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.02fr) minmax(390px, .98fr);
-  gap: clamp(32px, 6vw, 72px);
-  align-items: start;
+html.js .story-track { height: calc(var(--steps) * 85vh + 100svh); }
+html.js .stage {
+  position: sticky; top: var(--nav);
+  height: calc(100svh - var(--nav));
+  overflow: clip;
 }
-.steps { min-width: 0; }
-.step {
-  min-height: 118vh;
-  display: grid;
-  align-items: center;
-  scroll-margin-top: 84px;
-  padding-block: 8vh;
+html.js #walk-canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+html.js .stage::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, var(--harbor) 0%, rgba(11,30,51,.8) 26%, rgba(11,30,51,0) 40%),
+    linear-gradient(0deg, var(--harbor) 0%, rgba(11,30,51,0) 16%);
 }
-.step-copy {
-  max-width: 680px;
+html.js .stage-ui { position: relative; z-index: 2; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; padding-bottom: 36px; }
+html.js .captions { display: grid; gap: 0; align-self: center; max-width: 400px; }
+html.js .cap {
+  grid-area: 1 / 1;
+  opacity: 0; transform: translateY(14px);
+  transition: opacity 420ms var(--ease), transform 520ms var(--ease);
+  pointer-events: none;
 }
-.step-count { color: var(--tide); font-size: 14px; margin-bottom: 12px; }
-.what-how-why { margin: 24px 0; }
-.what-how-why div {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
-  gap: 18px;
-  padding-block: 13px;
-  border-top: 1px solid var(--hairline);
+html.js .cap.on { opacity: 1; transform: none; pointer-events: auto; transition-delay: 90ms; }
+html.js .progress {
+  display: grid; grid-template-columns: repeat(var(--steps), 1fr); gap: 6px;
+  margin-top: 32px; padding: 0; list-style: none;
 }
-.what-how-why dt { color: var(--mist); font-size: 14px; font-weight: 600; }
-.what-how-why dd { margin: 0; color: var(--fog); }
-.step-command {
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
-  background: var(--deck);
-  padding: 16px;
-  color: var(--fog);
-  font-size: 14px;
-  line-height: 1.6;
+.progress button {
+  display: grid; gap: 10px; padding: 0 0 4px; border: 0; background: none; cursor: pointer;
+  color: var(--mist); font: 500 12px/1 var(--mono); text-align: left;
+  transition: color 200ms var(--ease);
 }
-.step-note, .inline-note { color: var(--mist); font-size: 14px; }
-.small-action, .step-controls button {
-  min-height: 36px;
-  border: 1px solid var(--hairline);
-  border-radius: 6px;
-  background: var(--deck);
-  color: var(--fog);
-  cursor: pointer;
-  font-weight: 600;
-  padding: 0 12px;
+.progress button::before {
+  content: ""; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--orange) var(--fill, 0%), var(--hairline) var(--fill, 0%));
 }
-.small-action:hover, .step-controls button:hover { border-color: var(--tide); }
-.one-command { min-height: 70vh; padding-block: 12vh 16vh; scroll-margin-top: 84px; }
-.code-tabs { border: 1px solid var(--hairline); border-radius: 10px; background: var(--deck); overflow: hidden; }
-.tab-panel { position: relative; padding: 20px; }
-.tab-panel[hidden] { display: none; }
-.tab-panel pre {
-  border-radius: 6px;
-  background: var(--harbor);
-  padding: 16px;
-  font-size: 14px;
-  line-height: 1.6;
-}
-.tab-panel .copy-btn, .snippet .copy-btn { position: absolute; top: 14px; right: 14px; min-height: 34px; }
+.progress button[aria-current="true"], .progress button:hover { color: var(--fog); }
 
-.walk-visual {
-  position: sticky;
-  top: 74px;
-  height: calc(100svh - 90px);
-  min-height: 590px;
-  display: grid;
-  grid-template-rows: auto minmax(170px, 1fr) minmax(180px, .82fr) auto;
-  gap: 10px;
-  align-self: start;
+.oneliner {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center;
+  margin-top: 72px; padding: 22px 24px;
+  border: 1px solid var(--hairline); border-radius: 10px;
 }
-.progress-rail {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  min-height: 34px;
-  align-items: center;
-}
-.progress-rail a {
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--mist);
-  font: 500 12px/1 var(--mono);
-  padding: 7px 7px;
-  text-decoration: none;
-  transition: transform 140ms var(--ease);
-}
-.progress-rail a:hover { color: var(--fog); }
-.progress-rail a[aria-current="true"] {
-  color: var(--fog);
-  border-color: var(--orange);
-  transform: translateY(-1px);
-}
-#walk-canvas {
-  width: 100%; height: 100%; min-height: 0;
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
-  background: var(--harbor);
-}
-.terminal {
-  min-height: 0;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
-  background: var(--deck);
-  overflow: hidden;
-}
-.terminal-head {
-  display: flex; justify-content: space-between; gap: 12px;
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--hairline);
-  color: var(--mist);
-  font: 500 12px/1.2 var(--mono);
-}
-#terminal-text {
-  padding: 14px;
-  color: var(--fog);
-  font-size: 13px;
-  line-height: 1.55;
-  overflow: auto;
-}
-.step-controls { display: flex; gap: 8px; justify-content: flex-end; }
-.step-controls button { min-width: 124px; }
+.oneliner p { color: var(--mist); font-size: 15px; margin-bottom: 8px; }
+.oneliner pre { font-size: 14px; line-height: 1.7; }
 
-.architecture {
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
-  background: var(--deck);
-  padding: clamp(14px, 2vw, 24px);
-}
-.arch-svg { display: block; width: 100%; height: auto; min-height: 230px; }
-.arch-svg rect { fill: var(--harbor); stroke: var(--hairline); stroke-width: 1.2; }
-.arch-svg text { fill: var(--fog); font: 500 16px var(--sans); }
-.arch-svg text.small { fill: var(--mist); font-size: 12px; }
-.arch-svg line { stroke: var(--tide); stroke-width: 2; opacity: .78; }
-.hop { cursor: pointer; outline-offset: 4px; }
-.hop:hover line, .hop:focus line, .hop.active line { stroke: var(--orange); }
-.hop .pulse { fill: var(--orange); opacity: 0; }
-.hop:hover .pulse, .hop:focus .pulse, .hop.active .pulse { animation: packet 900ms linear infinite; }
-.hop:hover .p2, .hop:focus .p2, .hop.active .p2 { animation-delay: 140ms; }
-.hop:hover .p3, .hop:focus .p3, .hop.active .p3 { animation-delay: 280ms; }
-@keyframes packet { 0%, 100% { opacity: 0; } 35%, 65% { opacity: 1; } }
-.hop-note { margin: 8px 0 0; color: var(--mist); font-size: 14px; }
+/* prices */
+.split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(40px, 7vw, 96px); align-items: start; }
+table { width: 100%; border-collapse: collapse; font-size: 16px; }
+th, td { padding: 14px 0; border-bottom: 1px solid var(--hairline); text-align: right; font-variant-numeric: tabular-nums; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--mist); font-size: 13px; font-weight: 500; padding-top: 0; }
+td { font-family: var(--mono); font-size: 15px; }
+td:first-child { font-family: var(--sans); font-size: 16px; color: var(--fog); }
+td.us { color: var(--orange); }
+td.na { color: var(--mist); opacity: .55; }
+.note { margin-top: 18px; color: var(--mist); font-size: 14px; }
+.flags { display: grid; gap: 28px; margin: 0; }
+.flags dt { font: 500 15px/1.3 var(--mono); color: var(--orange); }
+.flags dd { margin: 6px 0 0; color: var(--mist); }
 
-.mechanics { display: grid; gap: 1px; margin-bottom: 70px; border-block: 1px solid var(--hairline); }
-.mechanism {
-  display: grid;
-  grid-template-columns: minmax(180px, .45fr) minmax(0, 1fr);
-  gap: clamp(20px, 4vw, 48px);
-  padding-block: 32px;
-  border-bottom: 1px solid var(--hairline);
-}
-.mechanism:last-child { border-bottom: 0; }
-.mechanism h3 { margin-bottom: 0; font-size: 25px; }
-.mechanism p { color: var(--mist); margin-bottom: 0; }
-.mechanism p + p { margin-top: 12px; }
-.ceiling { grid-template-columns: minmax(230px, .5fr) minmax(0, 1fr); }
-.sample-note { font-size: 14px; }
-.ceiling-lab {
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
-  background: var(--deck);
-  padding: 18px;
-}
-.control-row label { display: flex; justify-content: space-between; gap: 16px; font-weight: 600; }
-output { font-family: var(--mono); }
-input[type="range"] { width: 100%; accent-color: var(--orange); margin-top: 12px; }
-.control-split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-block: 18px; }
-.control-split label { display: block; margin-bottom: 6px; color: var(--mist); font-size: 14px; font-weight: 600; }
-.stepper { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; }
-.stepper button {
-  border: 1px solid var(--hairline); background: var(--harbor); color: var(--fog);
-  min-height: 40px; cursor: pointer;
-}
-.stepper button:first-child { border-radius: 6px 0 0 6px; }
-.stepper button:last-child { border-radius: 0 6px 6px 0; }
-.stepper input { border-block: 1px solid var(--hairline); border-inline: 0; border-radius: 0; text-align: center; }
-.budget-control input, .stepper input {
-  width: 100%; min-height: 40px;
-  border: 1px solid var(--hairline);
-  border-radius: 6px;
-  background: var(--harbor);
-  color: var(--fog);
-  padding: 0 10px;
-}
-.bids { display: grid; gap: 9px; }
-.bid {
-  display: grid;
-  grid-template-columns: minmax(110px, .7fr) minmax(90px, 1fr) 70px;
-  gap: 12px;
-  align-items: center;
-  color: var(--mist);
-  font: 400 12px/1.2 var(--mono);
-  opacity: 1;
-  transform: translateX(0);
-  transition: opacity 180ms var(--ease), transform 180ms var(--ease);
-}
-.bid i {
-  display: block; height: 12px;
-  background: var(--hairline);
-  transform-origin: left center;
-  transform: scaleX(var(--scale, 1));
-}
-.bid i::after { content: ""; display: block; width: var(--w); height: 100%; background: var(--tide); }
-.bid b { color: var(--fog); font-weight: 500; text-align: right; }
-.bid.over { transform: translateX(8px); }
-.bid.over i { opacity: .28; }
-.bid.over span, .bid.over b { text-decoration: line-through; text-decoration-thickness: 1px; }
-.bid.pick span, .bid.pick b { color: var(--fog); }
-.bid.pick i::after { background: var(--orange); }
-.ceiling-result {
-  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--hairline);
-  font: 500 13px/1.4 var(--mono);
-}
-.budget-state { color: var(--ok); }
-.budget-state.refused { color: var(--fog); }
-.ceiling-lab.refused { border-color: var(--orange); animation: refuse-shake 300ms var(--ease) 1; }
-@keyframes refuse-shake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-5px); }
-  70% { transform: translateX(5px); }
-}
+/* guarantees */
+.promises { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 40px; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hairline); }
+.promises li { padding: 24px 0 28px; border-bottom: 1px solid var(--hairline); }
+.promises span { display: block; margin-bottom: 10px; color: var(--tide); font: 500 13px/1 var(--mono); }
+.promises strong { display: block; font-size: 18px; font-weight: 500; line-height: 1.4; }
+.proof { margin-top: 32px; color: var(--mist); font-size: 15px; max-width: 70ch; }
 
-.ask-list { display: grid; gap: 1px; border-block: 1px solid var(--hairline); margin-bottom: 70px; }
-.ask-list details { border-bottom: 1px solid var(--hairline); padding-block: 18px; }
-.ask-list details:last-child { border-bottom: 0; }
-.ask-list summary { cursor: pointer; font-size: 19px; font-weight: 600; }
-.ask-list pre {
-  margin-top: 14px;
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
-  background: var(--deck);
-  padding: 16px;
-  font-size: 14px;
+/* faq */
+.faq { max-width: 760px; border-top: 1px solid var(--hairline); }
+.faq details { border-bottom: 1px solid var(--hairline); }
+.faq summary {
+  display: flex; justify-content: space-between; gap: 24px; align-items: center;
+  padding: 22px 0; cursor: pointer; list-style: none;
+  font-size: 18px; font-weight: 500;
 }
-
-.price-race { display: grid; gap: 14px; margin-bottom: 28px; }
-.race-row {
-  display: grid;
-  grid-template-columns: minmax(180px, .42fr) minmax(150px, 1fr) 80px;
-  align-items: center;
-  gap: 16px;
-}
-.race-row span { color: var(--mist); }
-.race-row b { font-family: var(--mono); font-weight: 500; text-align: right; }
-.race-track { height: 24px; border: 1px solid var(--hairline); background: var(--deck); overflow: hidden; }
-.race-track i {
-  display: block; width: var(--w); height: 100%;
-  background: var(--orange);
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform 520ms var(--ease);
-}
-.race-row + .race-row .race-track i { background: var(--tide); transition-delay: 60ms; }
-.price-race.seen .race-track i { transform: scaleX(1); }
-.tablewrap { overflow-x: auto; border: 1px solid var(--hairline); border-radius: 10px; background: var(--deck); }
-table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 15px; }
-th, td { padding: 13px 14px; border-bottom: 1px solid var(--hairline); text-align: left; vertical-align: top; }
-tr:last-child td { border-bottom: 0; }
-th { color: var(--mist); font-weight: 600; }
-td:first-child { color: var(--mist); }
-.price-notes { display: grid; gap: 6px; margin-top: 14px; color: var(--mist); font-size: 14px; }
-.price-notes p { margin: 0; }
-
-.manifest { border-top: 1px solid var(--hairline); margin-bottom: 80px; }
-.guarantee { border-bottom: 1px solid var(--hairline); }
-.g-main {
-  display: grid;
-  grid-template-columns: 58px minmax(0, 1fr) minmax(150px, auto);
-  gap: 18px;
-  align-items: baseline;
-  padding-block: 18px;
-}
-.g-main span { color: var(--orange); font: 400 19px/1 var(--display); }
-.g-main strong { font-size: 19px; font-weight: 500; }
-.g-main a { color: var(--mist); font-size: 14px; text-align: right; }
-.g-mech {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 280ms var(--ease);
-}
-.g-mech > div { overflow: hidden; }
-.g-mech p {
-  margin: 0;
-  padding: 0 0 18px 76px;
-  color: var(--mist);
-  opacity: 0;
-  transform: translateY(-3px);
-  transition: opacity 220ms var(--ease), transform 220ms var(--ease);
-}
-.guarantee:hover .g-mech, .guarantee:focus-within .g-mech { grid-template-rows: 1fr; }
-.guarantee:hover .g-mech p, .guarantee:focus-within .g-mech p { opacity: 1; transform: translateY(0); }
-
-.compare-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1px;
-  border: 1px solid var(--hairline);
-  background: var(--hairline);
-  margin-bottom: 24px;
-}
-.compare-grid > div { background: var(--deck); padding: 24px; }
-.compare-grid ul { margin: 0; padding-left: 20px; color: var(--mist); }
-.compare-grid li + li { margin-top: 7px; }
-.mapping { margin-bottom: 24px; border: 1px solid var(--hairline); border-radius: 10px; overflow: hidden; background: var(--deck); }
-.mapping .tab-panel { padding: 0; }
-.mapping .tablewrap { border: 0; border-radius: 0; }
-.compare-table { margin-bottom: 70px; }
-
-.agent-grid {
-  display: grid;
-  grid-template-columns: .7fr 1fr 1fr;
-  gap: 18px;
-  margin-bottom: 76px;
-}
-.agent-doc {
-  padding: 20px 0;
-}
-.snippet {
-  position: relative;
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
-  background: var(--deck);
-  padding: 20px;
-}
-.agent-doc ul { margin: 0; padding-left: 20px; color: var(--mist); }
-.snippet pre {
-  margin-top: 12px;
-  padding: 14px;
-  border-radius: 6px;
-  background: var(--harbor);
-  font-size: 13px;
-  line-height: 1.55;
-}
-.snippet p { margin: 12px 0 0; color: var(--mist); font-size: 14px; }
-
-.faq-list { border-top: 1px solid var(--hairline); margin-bottom: 70px; }
-.faq-list details { border-bottom: 1px solid var(--hairline); padding-block: 17px; }
-.faq-list summary { cursor: pointer; font-weight: 600; font-size: 18px; }
-.faq-list p { margin: 10px 0 0; color: var(--mist); }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; color: var(--mist); font: 400 22px/1 var(--mono); transition: transform 240ms var(--ease); }
+.faq details[open] summary::after { transform: rotate(45deg); }
+.faq p { padding-bottom: 24px; color: var(--mist); max-width: 62ch; }
 
 .footer { border-top: 1px solid var(--hairline); color: var(--mist); font-size: 14px; }
-.footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding-block: 22px; }
-.footer a { color: var(--mist); }
+.footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding-block: 28px; }
+.footer nav { display: flex; flex-wrap: wrap; gap: 20px; }
+.footer a { color: var(--mist); text-decoration: none; }
+.footer a:hover { color: var(--fog); }
 
-@media (max-width: 980px) {
-  .nav-inner { gap: 16px; }
-  .nav-links { overflow-x: auto; scrollbar-width: none; }
-  .nav-links a { white-space: nowrap; }
-  .proof-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .proof-grid a { border-top: 1px solid var(--hairline); }
-  .proof-grid a:nth-child(-n+2) { border-top: 0; }
-  .proof-grid a:nth-child(odd) { border-left: 0; }
-  .walk-grid { grid-template-columns: 1fr; gap: 0; }
-  .steps, .walk-visual { grid-column: 1; grid-row: 1; }
-  .steps { padding-top: 45svh; }
-  .walk-visual {
-    top: 58px;
-    z-index: 20;
-    height: 45svh;
-    min-height: 330px;
-    grid-template-rows: auto minmax(90px, .9fr) minmax(100px, .8fr) auto;
-    background: var(--harbor);
-    padding-bottom: 8px;
-  }
-  .step { min-height: 112vh; align-items: start; padding-top: 18vh; }
-  .step:first-child { padding-top: 12vh; }
-  .one-command { padding-top: 10vh; }
-  .mechanism, .ceiling { grid-template-columns: 1fr; }
-  .agent-grid { grid-template-columns: 1fr; }
+/* reveal */
+html.js .reveal { opacity: 0; transform: translateY(20px); transition: opacity 700ms var(--ease), transform 900ms var(--ease); }
+html.js .reveal.in { opacity: 1; transform: none; }
+
+@media (max-width: 1100px) {
+  .hero { height: auto; max-height: none; min-height: calc(100svh - var(--nav)); }
+  .hero::after { background: linear-gradient(180deg, var(--harbor) 0%, rgba(11,30,51,.9) 42%, rgba(11,30,51,0) 62%), linear-gradient(0deg, var(--harbor) 0%, rgba(11,30,51,0) 14%); }
+  .hero-inner { justify-content: flex-start; padding-top: 56px; padding-bottom: 46svh; }
+  .hero-copy { max-width: 620px; }
+  .split { grid-template-columns: 1fr; }
+  .promises { grid-template-columns: 1fr 1fr; }
 }
-
-@media (max-width: 640px) {
+@media (max-width: 899px) {
+  html.js .stage::after { background: linear-gradient(0deg, var(--harbor) 0%, rgba(11,30,51,.94) 38%, rgba(11,30,51,0) 54%); }
+  html.js .stage-ui { display: flex; flex-direction: column; justify-content: flex-end; }
+  html.js .captions { align-self: stretch; max-width: none; }
+}
+@media (max-width: 720px) {
   body { font-size: 16px; }
-  .wrap { width: min(100% - 24px, 1120px); }
-  .topline-inner { min-height: 30px; font-size: 12px; }
-  .nav-inner { min-height: 54px; }
-  .nav-links { gap: 13px; }
-  .nav-links a { font-size: 13px; display: inline-flex; align-items: center; min-height: 44px; padding-block: 0; }
-  .wordmark { display: inline-flex; align-items: center; min-height: 44px; }
-  .hero { min-height: 100svh; align-items: start; }
-  .hero-inner { padding-block: 48px 46svh; }
-  .hero-scrim { background: linear-gradient(180deg, rgba(11,30,51,.98) 0%, rgba(11,30,51,.92) 46%, rgba(11,30,51,.42) 78%, rgba(11,30,51,.78) 100%); }
-  h1 { font-size: clamp(34px, 10vw, 40px); max-width: 14ch; }
-  .hero-sub { font-size: 17px; }
-  .prompt-row { grid-template-columns: 1fr; }
-  .primary-copy { justify-self: start; }
-  .section-head { padding-top: 76px; margin-bottom: 30px; }
-  .proof-grid { grid-template-columns: 1fr; }
-  .proof-grid a { min-height: 0; border-left: 0; border-top: 1px solid var(--hairline); }
-  .proof-grid a:first-child { border-top: 0; }
-  .what-how-why div { grid-template-columns: 1fr; gap: 4px; }
-  .walk-visual { top: 54px; min-height: 315px; }
-  .progress-rail { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .progress-rail a { white-space: nowrap; padding-inline: 6px; }
-  .terminal-head span:last-child { display: none; }
-  #terminal-text { font-size: 12px; }
-  .step-controls button { flex: 1; min-width: 0; min-height: 44px; }
-  .copy-btn, .stepper button, .budget-control input, .stepper input { min-height: 44px; }
-  .first-time summary, .ask-list summary, .faq-list summary { min-height: 44px; }
-  .control-split { grid-template-columns: 1fr; }
-  .bid { grid-template-columns: 1fr 74px; }
-  .bid i { grid-column: 1 / -1; grid-row: 2; }
-  .race-row { grid-template-columns: 1fr 70px; }
-  .race-track { grid-column: 1 / -1; grid-row: 2; }
-  .g-main { grid-template-columns: 42px 1fr; }
-  .g-main a { grid-column: 2; text-align: left; }
-  .g-mech p { padding-left: 42px; }
-  .compare-grid { grid-template-columns: 1fr; }
-  .footer-inner { display: grid; }
+  .wrap { width: calc(100% - 32px); }
+  .nav-inner { gap: 16px; }
+  .nav-links { gap: 18px; }
+  .nav-links .opt { display: none; }
+  .hero-inner { padding-top: 40px; padding-bottom: 300px; }
+  .lede { font-size: 17px; margin-bottom: 28px; }
+  .prompt { grid-template-columns: 1fr; }
+  .prompt .copy-btn { justify-self: start; }
+  .head p { font-size: 17px; }
+  html.js .story-track { height: calc(var(--steps) * 95vh + 100svh); }
+  html.js .stage-ui { padding-bottom: 20px; }
+  .cmd { font-size: 13px; }
+  .progress button { font-size: 11px; }
+  .oneliner { grid-template-columns: 1fr; }
+  .oneliner .copy-btn { justify-self: start; }
+  .promises { grid-template-columns: 1fr; }
+  th, td { font-size: 14px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  *, *::before, *::after {
-    animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
-  }
-  .race-track i { transform: scaleX(1); }
+  *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+  html.js .reveal { opacity: 1; transform: none; }
 }
-
 </style>
 <script src="/ship.js" defer></script>
 <script src="/main.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div class="topline">
-  <div class="wrap topline-inner">
-    <a href="https://pypi.org/project/runbarge/">0.1.7 on PyPI</a>
-    <span aria-hidden="true">·</span>
-    <a href="https://github.com/Archdiner/runbarge/blob/master/README.md#what-is-verified">A100 verified 2026-12-08</a>
-  </div>
-</div>
 <header class="nav">
   <div class="wrap nav-inner">
     <a class="wordmark" href="#top" aria-label="barge home">barge</a>
     <nav class="nav-links" aria-label="Sections">
       <a href="#how" data-nav="how">How it works</a>
-      <a href="#walkthrough" data-nav="walkthrough">Walkthrough</a>
-      <a href="#prices" data-nav="prices">Prices</a>
-      <a href="#guarantees" data-nav="guarantees">Guarantees</a>
+      <a class="opt" href="#prices" data-nav="prices">Prices</a>
+      <a class="opt" href="#guarantees" data-nav="guarantees">Guarantees</a>
       <a href="/setup.md">Docs</a>
       <a href="https://github.com/Archdiner/runbarge">GitHub</a>
     </nav>
@@ -760,625 +302,156 @@ td:first-child { color: var(--mist); }
 
 <main id="main">
 <section class="hero" id="top" aria-labelledby="hero-title">
-  <canvas id="harbor-canvas" role="img" aria-label="ASCII illustration of a container ship; each container is a GPU box"></canvas>
-  <div class="hero-scrim" aria-hidden="true"></div>
-  <div class="canvas-tip" id="canvas-tip" hidden>a GPU box: one Akash deployment</div>
+  <canvas id="harbor-canvas" aria-hidden="true"></canvas>
   <div class="wrap hero-inner">
     <div class="hero-copy">
-      <h1 id="hero-title">Your agent rents the GPU. You set the ceiling.</h1>
-      <p class="hero-sub">Cheap Akash GPUs your coding agent can rent, run and return, under a hard price cap, with nothing left billing. A100 40GB averaged $0.57 an hour on Akash on 2026-12-08.</p>
-
-      <div class="setup-box" id="start">
-        <div class="agent-tabs" role="tablist" aria-label="Choose your coding agent">
-          <button type="button" role="tab" aria-selected="true" aria-controls="setup-panel" id="tab-claude" data-agent="Claude Code">Claude Code</button>
-          <button type="button" role="tab" aria-selected="false" aria-controls="setup-panel" id="tab-codex" data-agent="Codex">Codex</button>
-          <button type="button" role="tab" aria-selected="false" aria-controls="setup-panel" id="tab-cursor" data-agent="Cursor">Cursor</button>
-          <button type="button" role="tab" aria-selected="false" aria-controls="setup-panel" id="tab-opencode" data-agent="OpenCode">OpenCode</button>
-        </div>
-        <div class="setup-panel" role="tabpanel" id="setup-panel" aria-labelledby="tab-claude">
-          <p class="setup-label" id="setup-label">Copy setup prompt for Claude Code</p>
-          <div class="prompt-row">
-            <pre id="setup-prompt">Set me up with Barge so you can run GPU jobs for me.
+      <h1 id="hero-title">Your agent rents the GPU. You set the <em>ceiling</em>.</h1>
+      <p class="lede">Cheap Akash GPUs your coding agent can rent, run and return under a hard price cap. Nothing is left billing.</p>
+      <div class="prompt">
+        <pre id="setup-prompt">Set me up with Barge so you can run GPU jobs for me.
 Follow https://runbarge.com/setup.md</pre>
-            <button class="copy-btn primary-copy" type="button" data-copy="setup-prompt" aria-label="Copy setup prompt">
-              <span class="copy-label">Copy</span>
-            </button>
-          </div>
-        </div>
-        <details class="first-time">
-          <summary>First time? You need an Akash account (about 3 minutes)</summary>
-          <ol>
-            <li>Create an Akash account through <a href="/akash">the Console referral link</a>.</li>
-            <li>Add a card in the Console. Credits are prepaid; Barge never holds or prices compute.</li>
-            <li>Create an API key in Console, Settings, API Keys.</li>
-            <li>Run <code>! barge login</code> in the agent session. The prompt is hidden, the key goes to the OS keychain, and it never enters the chat.</li>
-          </ol>
-        </details>
-        <p class="manual">Or by hand: <code>pipx install runbarge</code>, then <code>barge login</code>.</p>
+        <button class="copy-btn primary-copy" type="button" data-copy="setup-prompt" aria-label="Copy setup prompt"><span>Copy</span></button>
       </div>
-      <a class="text-link" href="#how">See how it works</a>
+      <p class="hint">Paste into Claude Code, Codex, Cursor or OpenCode. First time? <a href="/akash">Create an Akash account</a>, about 3 minutes.</p>
     </div>
   </div>
 </section>
 
-<section class="proof" aria-label="Verified proof">
-  <div class="wrap proof-grid">
-    <a href="https://github.com/Archdiner/runbarge/blob/master/README.md#what-is-verified"><strong>$0.0209</strong><span>A100 check, 2026-12-08</span></a>
-    <a href="https://github.com/Archdiner/runbarge/blob/master/README.md#what-is-verified"><strong>2m25</strong><span>demo for $0.0076, 2026-12-08</span></a>
-    <a href="https://github.com/Archdiner/runbarge/blob/master/README.md#what-is-verified"><strong>78 tests</strong><span>fake backend and outcomes</span></a>
-    <a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md#tlc"><strong>361 states</strong><span>TLC model, no error</span></a>
-    <a href="https://github.com/Archdiner/runbarge/blob/master/README.md#what-is-verified"><strong>2,000 seeds</strong><span>ownership simulator</span></a>
+<section class="story" id="how" aria-labelledby="how-title">
+  <div class="wrap story-head head reveal">
+    <span class="eyebrow">How it works</span>
+    <h2 id="how-title">One box, from bid to closed.</h2>
+    <p>Five commands your agent runs for you. Scroll to watch one rental.</p>
   </div>
-</section>
-
-<section class="walkthrough" id="walkthrough" aria-labelledby="walkthrough-title">
-  <div class="wrap section-head">
-    <h2 id="walkthrough-title">A run, step by step</h2>
-    <p>The replay uses the real command sequence. Terminal output is illustrative and sped up.</p>
-  </div>
-  <div class="wrap walk-grid">
-    <div class="steps" id="steps">
-
-      <section class="step" id="step-setup" data-step="0" aria-labelledby="step-setup-title">
-        <div class="step-copy">
-          <p class="step-count">Step 0 of 10</p>
-          <h3 id="step-setup-title">Setup teaches the agent the rules</h3>
-          <dl class="what-how-why">
-            <div><dt>What it does</dt><dd>Installs Barge, checks the machine, stores the key and installs the agent instructions.</dd></div>
-            <div><dt>How it works</dt><dd><code>doctor</code> checks the version, key, balance, network path to <code>console-api.akash.network</code> on 443 and open boxes. <code>login</code> is a hidden prompt to the OS keychain. <code>skill install</code> writes the agent instructions.</dd></div>
-            <div><dt>Why it matters</dt><dd>The agent can set itself up. The only human step is the Akash account and key, and the key never enters the chat.</dd></div>
-          </dl>
-          <pre class="step-command"><code>pipx install runbarge
-barge doctor
-! barge login
-barge skill install</code></pre>
-          <p class="step-note">OpenCode uses <code>barge skill install --path ~/.config/opencode</code>.</p>
-          <template class="step-output">key ok
-network ok
-skill installed</template>
-        </div>
-      </section>
-
-      <section class="step" id="step-demo" data-step="1" aria-labelledby="step-demo-title">
-        <div class="step-copy">
-          <p class="step-count">Step 1 of 10</p>
-          <h3 id="step-demo-title">The demo proves the loop</h3>
-          <dl class="what-how-why">
-            <div><dt>What it does</dt><dd>Runs a two-minute end-to-end demo.</dd></div>
-            <div><dt>How it works</dt><dd>It uses a free trial GPU when one is available, otherwise a CPU box for a fraction of a cent. It closes the box.</dd></div>
-            <div><dt>Why it matters</dt><dd>You see install, rental, execution, download and cleanup before you spend anything.</dd></div>
-          </dl>
-          <pre class="step-command"><code>barge demo</code></pre>
-          <template class="step-output">trial GPU ready
-exit 0
-box closed</template>
-        </div>
-      </section>
-
-      <section class="step" id="step-quote" data-step="2" aria-labelledby="step-quote-title">
-        <div class="step-copy">
-          <p class="step-count">Step 2 of 10</p>
-          <h3 id="step-quote-title">Quote checks the market for free</h3>
-          <dl class="what-how-why">
-            <div><dt>What it does</dt><dd>Shows every bid with provider, GPU model and price.</dd></div>
-            <div><dt>How it works</dt><dd>It opens a deployment, reads the bids, then closes it. It writes the same write-ahead intent, so a crashed quote is cleaned up too.</dd></div>
-            <div><dt>Why it matters</dt><dd>Price discovery costs nothing. Akash prices move by the minute.</dd></div>
-          </dl>
-          <pre class="step-command"><code>barge quote --gpu a100,h100 --hours 3 --max-usd-hr 1.0</code></pre>
-          <template class="step-output">bids listed
-quote closed</template>
-        </div>
-      </section>
-
-      <section class="step" id="step-up" data-step="3" aria-labelledby="step-up-title">
-        <div class="step-copy">
-          <p class="step-count">Step 3 of 10</p>
-          <h3 id="step-up-title">Up rents one box under the cap</h3>
-          <dl class="what-how-why">
-            <div><dt>What it does</dt><dd>Rents one persistent GPU box named <code>exp1</code>.</dd></div>
-            <div><dt>How it works</dt><dd>Barge writes the intent, then creates the deployment with <code>BARGE_RUN_ID</code>. Bids above the cap and denied providers are never taken. Recent evidence can prefer a provider that started this image before when it is within 25% of the cheapest acceptable bid. The SDL carries the price ceiling and runtime limit. Readiness comes from <code>/health</code>. A provider that misses the start deadline is closed, denied and retried past; an image failure is reported as one.</dd></div>
-            <div><dt>Why it matters</dt><dd>The deployment itself carries the ceiling. The lifecycle is crash-safe from the first byte.</dd></div>
-          </dl>
-          <pre class="step-command"><code>barge up exp1 --gpu a100,h100 --hours 3 --max-usd-hr 1.0 --persist 50Gi \
-  --setup 'pip install -q pandas timm'</code></pre>
-          <template class="step-output">intent written
-bid accepted under cap
-box ready</template>
-        </div>
-      </section>
-
-      <section class="step" id="step-put" data-step="4" aria-labelledby="step-put-title">
-        <div class="step-copy">
-          <p class="step-count">Step 4 of 10</p>
-          <h3 id="step-put-title">Put uploads exact inputs</h3>
-          <dl class="what-how-why">
-            <div><dt>What it does</dt><dd>Uploads <code>data.tgz</code> to the box.</dd></div>
-            <div><dt>How it works</dt><dd>The client writes 1 MB chunks at offsets, in parallel. The file lands as <code>.barge-part</code> and is renamed only after a sha256 check.</dd></div>
-            <div><dt>Why it matters</dt><dd>Ingress request bodies cap around 1 MB. Outputs and inputs are exact or absent.</dd></div>
-          </dl>
-          <pre class="step-command"><code>barge put exp1 data.tgz
-barge put exp1 train.py</code></pre>
-          <template class="step-output">data.tgz checksum ok
-train.py checksum ok</template>
-        </div>
-      </section>
-
-      <section class="step" id="step-sh" data-step="5" aria-labelledby="step-sh-title">
-        <div class="step-copy">
-          <p class="step-count">Step 5 of 10</p>
-          <h3 id="step-sh-title">Sh is for short checks</h3>
-          <dl class="what-how-why">
-            <div><dt>What it does</dt><dd>Unpacks the archive and checks the GPU.</dd></div>
-            <div><dt>How it works</dt><dd>One request runs one shell command. Keep it under about 50 seconds because requests drop around 60 seconds.</dd></div>
-            <div><dt>Why it matters</dt><dd>Quick checks stay simple. Long work goes through jobs, where exit codes and restart handling are explicit.</dd></div>
-          </dl>
-          <pre class="step-command"><code>barge sh  exp1 'tar xzf data.tgz && nvidia-smi'</code></pre>
-          <template class="step-output">archive unpacked
-gpu visible</template>
-        </div>
-      </section>
-
-      <section class="step" id="step-exec" data-step="6" aria-labelledby="step-exec-title">
-        <div class="step-copy">
-          <p class="step-count">Step 6 of 10</p>
-          <h3 id="step-exec-title">Exec starts a restart-aware job</h3>
-          <dl class="what-how-why">
-            <div><dt>What it does</dt><dd>Starts training as a named job.</dd></div>
-            <div><dt>How it works</dt><dd>The job is recorded in <code>/w/jobs</code>. A wrapper writes the exit code to <code>jobs/NAME.exit</code>. With <code>--resume</code>, the box agent relaunches it after a restart.</dd></div>
-            <div><dt>Why it matters</dt><dd>Providers can restart containers. The job survives when it checkpoints, and it must be idempotent because resume is at-least-once.</dd></div>
-          </dl>
-          <pre class="step-command"><code>barge exec exp1 train --resume 'python train.py --epochs 40'</code></pre>
-          <p><button class="small-action" type="button" data-action="restart">Simulate restart</button> <span class="inline-note">Watch the boot count in the ship visual.</span></p>
-          <template class="step-output">job train on exp1
-resume armed</template>
-        </div>
-      </section>
-
-      <section class="step" id="step-status" data-step="7" aria-labelledby="step-status-title">
-        <div class="step-copy">
-          <p class="step-count">Step 7 of 10</p>
-          <h3 id="step-status-title">Status, logs and cost stay detached</h3>
-          <dl class="what-how-why">
-            <div><dt>What it does</dt><dd>Checks job state, reads logs and reports spend so far.</dd></div>
-            <div><dt>How it works</dt><dd>Logs are read by byte offset. Cost is <code>usd_hr × wallclock</code>.</dd></div>
-            <div><dt>Why it matters</dt><dd>The agent can check in without holding a connection open.</dd></div>
-          </dl>
-          <pre class="step-command"><code>barge job exp1 train
-barge logs exp1 train --tail 6000
-barge cost exp1</code></pre>
-          <template class="step-output">running
-log offset advanced
-cost computed from wallclock</template>
-        </div>
-      </section>
-
-      <section class="step" id="step-wait" data-step="8" aria-labelledby="step-wait-title">
-        <div class="step-copy">
-          <p class="step-count">Step 8 of 10</p>
-          <h3 id="step-wait-title">Wait downloads, then closes</h3>
-          <dl class="what-how-why">
-            <div><dt>What it does</dt><dd>Waits for training, downloads <code>out/</code> and closes the box.</dd></div>
-            <div><dt>How it works</dt><dd>It returns the job's exit code: 3 means lost to a restart, 4 means unreachable for <code>--unreachable-min</code>, default 20. Downloads use 8 MB ranges and sha256. Close is verified by reading until the deployment says closed.</dd></div>
-            <div><dt>Why it matters</dt><dd>Billing stops as soon as results are safe, even if the chat goes idle.</dd></div>
-          </dl>
-          <pre class="step-command"><code>barge wait exp1 train --every 120 --get out/:/tmp/out --down</code></pre>
-          <template class="step-output">exit 0
-out checksum ok
-close verified</template>
-        </div>
-      </section>
-
-      <section class="step" id="step-verify" data-step="9" aria-labelledby="step-verify-title">
-        <div class="step-copy">
-          <p class="step-count">Step 9 of 10</p>
-          <h3 id="step-verify-title">Ls and gc confirm the account</h3>
-          <dl class="what-how-why">
-            <div><dt>What it does</dt><dd>Confirms what is still running and reports cleanup candidates.</dd></div>
-            <div><dt>How it works</dt><dd><code>ls</code> separates your boxes from untracked ones and never touches them. <code>gc</code> reports orphans and closes only with <code>--yes</code>.</dd></div>
-            <div><dt>Why it matters</dt><dd>Barge never closes a stranger's deployment, including a deployment from another Barge installation on the same account.</dd></div>
-          </dl>
-          <pre class="step-command"><code>barge ls
-barge gc</code></pre>
-          <template class="step-output">0 ours
-foreign deployments reported only</template>
-        </div>
-      </section>
-
-      <section class="step" id="step-ledger" data-step="10" aria-labelledby="step-ledger-title">
-        <div class="step-copy">
-          <p class="step-count">Step 10 of 10</p>
-          <h3 id="step-ledger-title">The ledger turns anecdotes into evidence</h3>
-          <dl class="what-how-why">
-            <div><dt>What it does</dt><dd>Shows provider history from closed boxes.</dd></div>
-            <div><dt>How it works</dt><dd>Barge writes one JSON line per box at close, then aggregates readiness, restarts per hour and real dollars per hour by provider.</dd></div>
-            <div><dt>Why it matters</dt><dd>You can choose providers on evidence instead of repeating anecdotes.</dd></div>
-          </dl>
-          <pre class="step-command"><code>barge ledger --providers</code></pre>
-          <template class="step-output">provider history aggregated</template>
-        </div>
-      </section>
-
-      <section class="one-command" aria-labelledby="one-command-title">
-        <h3 id="one-command-title">One command can do the whole loop</h3>
-        <div class="code-tabs" data-tabs>
-          <div class="tab-list" role="tablist" aria-label="Equivalent interfaces">
-            <button type="button" role="tab" aria-selected="true" id="tab-cli" aria-controls="panel-cli">CLI</button>
-            <button type="button" role="tab" aria-selected="false" id="tab-python" aria-controls="panel-python">Python</button>
-            <button type="button" role="tab" aria-selected="false" id="tab-mcp" aria-controls="panel-mcp">MCP</button>
-          </div>
-          <div class="tab-panel" role="tabpanel" id="panel-cli" aria-labelledby="tab-cli">
-            <button class="copy-btn" type="button" data-copy="one-cli" aria-label="Copy CLI command"><span class="copy-label">Copy</span></button>
-            <pre id="one-cli"><code>barge run --gpu a100 --max-usd-hr 0.6 --hours 1 \
-  --put train.py --get out/:/tmp/out -- python train.py</code></pre>
-          </div>
-          <div class="tab-panel" role="tabpanel" id="panel-python" aria-labelledby="tab-python">
-            <button class="copy-btn" type="button" data-copy="one-python" aria-label="Copy Python example"><span class="copy-label">Copy</span></button>
-            <pre id="one-python"><code>import barge
-
-result = barge.run("python train.py", gpu="a100", put=["train.py"],
-                    get=["out/"], max_usd_hr=1.0, hours=1)
-print(result.exit, result.cost_usd)</code></pre>
-          </div>
-          <div class="tab-panel" role="tabpanel" id="panel-mcp" aria-labelledby="tab-mcp">
-            <button class="copy-btn" type="button" data-copy="one-mcp" aria-label="Copy MCP command"><span class="copy-label">Copy</span></button>
-            <pre id="one-mcp"><code>barge mcp</code></pre>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <aside class="walk-visual" aria-label="Ship and terminal walkthrough visual">
-      <nav class="progress-rail" aria-label="Walkthrough steps">
-        <a href="#step-setup">setup</a>
-        <a href="#step-demo">demo</a>
-        <a href="#step-quote">quote</a>
-        <a href="#step-up">up</a>
-        <a href="#step-put">put</a>
-        <a href="#step-sh">sh</a>
-        <a href="#step-exec">exec</a>
-        <a href="#step-status">status</a>
-        <a href="#step-wait">wait</a>
-        <a href="#step-verify">verify</a>
-        <a href="#step-ledger">ledger</a>
-      </nav>
-      <canvas id="walk-canvas" role="img" aria-label="ASCII ship state for the current walkthrough step"></canvas>
-      <div class="terminal">
-        <div class="terminal-head"><span>terminal</span><span>illustrative and sped up</span></div>
-        <pre id="terminal-text">The commands are written out in each step. JavaScript makes this terminal type in sync with scrolling.</pre>
+  <div class="story-track" style="--steps:5">
+    <div class="stage">
+      <canvas id="walk-canvas" aria-hidden="true"></canvas>
+      <div class="wrap stage-ui">
+      <div class="captions" aria-live="polite">
+        <article class="cap" data-step="0">
+          <span class="num">01 / quote</span>
+          <h3>Read the market, free</h3>
+          <p>Every bid, with provider, GPU and price. A quote opens and closes without renting anything.</p>
+          <pre class="cmd">barge quote --gpu a100,h100 --hours 3 --max-usd-hr 1.0</pre>
+        </article>
+        <article class="cap" data-step="1">
+          <span class="num">02 / up</span>
+          <h3>Rent one box under your cap</h3>
+          <p>Bids above the cap are never taken. The deployment carries the ceiling and a hard runtime limit.</p>
+          <pre class="cmd">barge up exp1 --gpu a100 --hours 3 --max-usd-hr 1.0 --persist 50Gi</pre>
+        </article>
+        <article class="cap" data-step="2">
+          <span class="num">03 / put, exec</span>
+          <h3>Send the code, start the job</h3>
+          <p>Files appear only after a sha256 check. With <code>--resume</code>, a restarted container picks the job back up.</p>
+          <pre class="cmd">barge put exp1 train.py
+barge exec exp1 train --resume 'python train.py'</pre>
+        </article>
+        <article class="cap" data-step="3">
+          <span class="num">04 / wait</span>
+          <h3>Results home, box closed</h3>
+          <p>Returns the job's real exit code, downloads checksummed outputs, then closes the box and confirms it closed.</p>
+          <pre class="cmd">barge wait exp1 train --get out/:/tmp/out --down</pre>
+        </article>
+        <article class="cap" data-step="4">
+          <span class="num">05 / ls</span>
+          <h3>Nothing left billing</h3>
+          <p>See what is still running. Deployments Barge did not create are reported, never touched.</p>
+          <pre class="cmd">barge ls</pre>
+        </article>
       </div>
-      <div class="step-controls">
-        <button type="button" id="prev-step">Previous step</button>
-        <button type="button" id="next-step">Next step</button>
+      <ol class="progress" aria-label="Steps">
+        <li><button type="button" data-go="0">quote</button></li>
+        <li><button type="button" data-go="1">up</button></li>
+        <li><button type="button" data-go="2">exec</button></li>
+        <li><button type="button" data-go="3">wait</button></li>
+        <li><button type="button" data-go="4">ls</button></li>
+      </ol>
       </div>
-    </aside>
-  </div>
-</section>
-
-<section class="how" id="how" aria-labelledby="how-title">
-  <div class="wrap section-head">
-    <h2 id="how-title">How it works</h2>
-    <p>Three parties, one constrained transport, and local state that exists so cleanup survives a crash. Lifecycle details come from the <a href="https://github.com/Archdiner/runbarge/blob/master/README.md#how-it-works">README</a> and <a href="/SKILL.md">SKILL.md</a>.</p>
-  </div>
-
-  <div class="wrap architecture">
-    <svg class="arch-svg" viewBox="0 0 960 320" role="img" aria-labelledby="arch-title arch-desc">
-      <title id="arch-title">Barge architecture</title>
-      <desc id="arch-desc">Your agent drives the Barge CLI. The CLI uses local state and the Akash Console API. The provider ingress forwards HTTPS on port 443 to the box agent, which writes in /w.</desc>
-      <g class="node"><rect x="30" y="54" width="140" height="66" rx="6"/><text x="100" y="82" text-anchor="middle">you + agent</text><text x="100" y="102" text-anchor="middle" class="small">CLI, Python or MCP</text></g>
-      <g class="node"><rect x="240" y="54" width="130" height="66" rx="6"/><text x="305" y="82" text-anchor="middle">barge CLI</text><text x="305" y="102" text-anchor="middle" class="small">Console key</text></g>
-      <g class="node"><rect x="240" y="204" width="130" height="66" rx="6"/><text x="305" y="232" text-anchor="middle">local state</text><text x="305" y="252" text-anchor="middle" class="small">boxes, intents, ledger</text></g>
-      <g class="node"><rect x="440" y="54" width="150" height="66" rx="6"/><text x="515" y="82" text-anchor="middle">Akash Console API</text><text x="515" y="102" text-anchor="middle" class="small">bids + deployments</text></g>
-      <g class="node"><rect x="650" y="54" width="130" height="66" rx="6"/><text x="715" y="82" text-anchor="middle">provider ingress</text><text x="715" y="102" text-anchor="middle" class="small">real certificate</text></g>
-      <g class="node"><rect x="820" y="54" width="110" height="66" rx="6"/><text x="875" y="82" text-anchor="middle">box agent</text><text x="875" y="102" text-anchor="middle" class="small">port 8000</text></g>
-      <g class="node"><rect x="820" y="204" width="110" height="66" rx="6"/><text x="875" y="232" text-anchor="middle">/w</text><text x="875" y="252" text-anchor="middle" class="small">files, jobs, boots</text></g>
-
-      <g class="hop" tabindex="0" data-note="The agent uses the CLI, Python or MCP. Only up and run can rent."><title>Agent to Barge CLI</title><line x1="170" y1="87" x2="240" y2="87"/><circle class="pulse" cx="185" cy="87" r="3"/><circle class="pulse p2" cx="205" cy="87" r="3"/><circle class="pulse p3" cx="225" cy="87" r="3"/></g>
-      <g class="hop" tabindex="0" data-note="Write-ahead intents, box records and the ledger live locally, mode 600."><title>CLI to local state</title><line x1="305" y1="120" x2="305" y2="204"/><circle class="pulse" cx="305" cy="140" r="3"/><circle class="pulse p2" cx="305" cy="164" r="3"/><circle class="pulse p3" cx="305" cy="188" r="3"/></g>
-      <g class="hop" tabindex="0" data-note="The Console REST API creates the deployment and reports bids."><title>CLI to Console API</title><line x1="370" y1="87" x2="440" y2="87"/><circle class="pulse" cx="385" cy="87" r="3"/><circle class="pulse p2" cx="405" cy="87" r="3"/><circle class="pulse p3" cx="425" cy="87" r="3"/></g>
-      <g class="hop" tabindex="0" data-note="The winning provider runs the container described by the SDL."><title>Console API to provider</title><line x1="590" y1="87" x2="650" y2="87"/><circle class="pulse" cx="605" cy="87" r="3"/><circle class="pulse p2" cx="620" cy="87" r="3"/><circle class="pulse p3" cx="635" cy="87" r="3"/></g>
-      <g class="hop" tabindex="0" data-note="HTTPS 443 only. No provider port 8443, NodePort or WebSocket is needed."><title>Ingress to box agent</title><line x1="780" y1="87" x2="820" y2="87"/><circle class="pulse" cx="790" cy="87" r="3"/><circle class="pulse p2" cx="800" cy="87" r="3"/><circle class="pulse p3" cx="810" cy="87" r="3"/></g>
-      <g class="hop" tabindex="0" data-note="Uploads use 1 MB chunks. Files become visible only after sha256 verification."><title>Box agent to storage</title><line x1="875" y1="120" x2="875" y2="204"/><circle class="pulse" cx="875" cy="140" r="3"/><circle class="pulse p2" cx="875" cy="164" r="3"/><circle class="pulse p3" cx="875" cy="188" r="3"/></g>
-    </svg>
-    <p class="hop-note" id="hop-note">Hover or focus a connection to inspect it.</p>
-  </div>
-
-  <div class="wrap mechanics">
-    <section class="mechanism" aria-labelledby="transport-title">
-      <h3 id="transport-title">The 443 transport</h3>
-      <p>Everything goes over HTTPS on port 443 through the provider ingress to the small stdlib box agent on port 8000. Provider port 8443, NodePort, WebSockets and <code>akt console</code> are unreachable from a 443-only sandbox, so Barge uses none of them. That is why it works inside locked-down agent sandboxes.</p>
-    </section>
-
-    <section class="mechanism ceiling" aria-labelledby="ceiling-title">
-      <div class="mechanism-copy">
-        <h3 id="ceiling-title">The spending ceiling</h3>
-        <p><code>--max-usd-hr</code> is required on <code>up</code> and <code>run</code>. Bids above it are never taken, and the SDL ceiling enforces it. <code>--hours</code> becomes the hard runtime limit. <code>--budget</code> refuses the box when <code>max_usd_hr × hours</code> exceeds it.</p>
-        <p class="sample-note">The bids below are sample bids for the control, not live prices; the pick assumes no provider history.</p>
-      </div>
-      <div class="ceiling-lab">
-        <div class="control-row">
-          <label for="cap-range">--max-usd-hr <output id="cap-out" for="cap-range">$1.00</output></label>
-          <input id="cap-range" type="range" min="0.10" max="3.00" step="0.01" value="1.00">
-        </div>
-        <div class="control-split">
-          <div class="hours-control">
-            <label for="hours-input">--hours</label>
-            <div class="stepper">
-              <button type="button" data-hours="-1" aria-label="Decrease hours">-</button>
-              <input id="hours-input" type="number" min="1" max="12" step="1" value="3">
-              <button type="button" data-hours="1" aria-label="Increase hours">+</button>
-            </div>
-          </div>
-          <div class="budget-control">
-            <label for="budget-input">--budget</label>
-            <input id="budget-input" type="number" min="0.5" step="0.5" value="2">
-          </div>
-        </div>
-        <div class="bids" aria-label="Sample bids">
-          <div class="bid" data-price="0.507"><span>sample provider a</span><i style="--w:17%"></i><b>$0.507/h</b></div>
-          <div class="bid" data-price="0.62"><span>sample provider b</span><i style="--w:21%"></i><b>$0.62/h</b></div>
-          <div class="bid" data-price="0.74"><span>sample provider c</span><i style="--w:25%"></i><b>$0.74/h</b></div>
-          <div class="bid" data-price="1.18"><span>sample provider d</span><i style="--w:39%"></i><b>$1.18/h</b></div>
-          <div class="bid" data-price="1.65"><span>sample provider e</span><i style="--w:55%"></i><b>$1.65/h</b></div>
-        </div>
-        <div class="ceiling-result" aria-live="polite">
-          <span>worst case <output id="worst-out">$3.00</output></span>
-          <span id="budget-state" class="budget-state">refused: worst case exceeds --budget</span>
-        </div>
-      </div>
-    </section>
-
-    <section class="mechanism" aria-labelledby="cleanup-title">
-      <h3 id="cleanup-title">Write-ahead cleanup</h3>
-      <p><code>intents/RUN_ID.json</code> is written before the deployment request. The SDL carries <code>BARGE_RUN_ID=&lt;installation&gt;:&lt;run&gt;</code>. If the client dies, the next <code>up</code>, <code>run</code> or <code>gc</code> closes the tagged deployment after the intent deadline. The <code>--hours</code> runtime limit remains the backstop. Close is verified by reading until the deployment says closed.</p>
-    </section>
-
-    <section class="mechanism" aria-labelledby="owned-title">
-      <h3 id="owned-title">Owned-only closing</h3>
-      <p>Cleanup is installation-scoped. Barge closes only deployments tagged by this installation and builds every close operation from its own registry. Foreign deployments are reported, never closed, so two machines can share one Akash account.</p>
-    </section>
-
-    <section class="mechanism" aria-labelledby="atomic-title">
-      <h3 id="atomic-title">Atomic files</h3>
-      <p>Uploads land in <code>/w/x.barge-part</code> and become <code>x</code> only after the sha256 check. Downloads land in <code>local.part</code> and are renamed after the same check. A partial file never appears as a complete one.</p>
-    </section>
-
-    <section class="mechanism" aria-labelledby="restart-title">
-      <h3 id="restart-title">Restarts and resume</h3>
-      <p>Providers can restart containers at any time. <a href="https://github.com/Archdiner/runbarge/blob/master/SKILL.md#containers-are-disposable">One account saw 18 restarts in 45 minutes</a>. <code>--persist SIZE</code> keeps <code>/w</code> across restarts, and <code>--resume</code> relaunches the job. The job must checkpoint and be idempotent. Readiness is <code>/health</code>; 404 or 503 means not yet until the start deadline, 10 minutes for CPU and 20 for GPU by default.</p>
-    </section>
-
-    <section class="mechanism" aria-labelledby="exit-title">
-      <h3 id="exit-title">Exit codes mean what they say</h3>
-      <p>A wrapper writes <code>$?</code> to disk; Barge does not parse log markers. <code>wait</code> returns the job's own code, 3 if the job was lost to a restart, and 4 if the box stopped answering for <code>--unreachable-min</code>, default 20.</p>
-    </section>
-
-    <section class="mechanism" aria-labelledby="security-title">
-      <h3 id="security-title">Security caveats</h3>
-      <p>The provider can read everything in the container and the SDL. The current Akash SDL has no secret environment field; secrets are AEP-92, still on the roadmap. Do not upload private data without agreement, and never put real secrets in the SDL. The Console key stays in the OS keychain or AKASH_API_KEY for CI. State files are mode 600.</p>
-    </section>
-  </div>
-</section>
-
-<section class="asks" id="asks" aria-labelledby="asks-title">
-  <div class="wrap section-head">
-    <h2 id="asks-title">Ask in plain words</h2>
-    <p>Your agent turns these into the checked command sequence.</p>
-  </div>
-  <div class="wrap ask-list">
-    <details>
-      <summary>train this model on an A100 for under $2</summary>
-      <pre><code>barge run --gpu a100 --max-usd-hr 0.6 --hours 1 --budget 2 \
-  --put train.py --get out/:/tmp/out -- python train.py</code></pre>
-    </details>
-    <details>
-      <summary>sweep these three learning rates on one GPU</summary>
-      <pre><code>barge up exp1 --gpu a100 --hours 2 --max-usd-hr 0.8 --persist 20Gi
-barge put exp1 train.py
-for lr in 1e-3 3e-4 1e-4; do
-  barge exec exp1 "lr_$lr" "python train.py --lr $lr --out out/$lr.json"
-done
-barge jobs exp1
-barge wait exp1 "lr_1e-3" --get out/:/tmp/out
-barge wait exp1 "lr_3e-4" --get out/:/tmp/out
-barge wait exp1 "lr_1e-4" --get out/:/tmp/out --down</code></pre>
-    </details>
-    <details>
-      <summary>run this eval and bring back the JSON</summary>
-      <pre><code>barge run --gpu a100 --max-usd-hr 0.6 --hours 1 \
-  --put eval.py --get out/:/tmp/out -- python eval.py</code></pre>
-    </details>
-    <details>
-      <summary>what is the cheapest A100 right now?</summary>
-      <pre><code>barge quote --gpu a100,h100 --hours 3 --max-usd-hr 1.0</code></pre>
-    </details>
-  </div>
-</section>
-
-<section class="prices" id="prices" aria-labelledby="prices-title">
-  <div class="wrap section-head">
-    <h2 id="prices-title">Prices, dated and compared like for like</h2>
-    <p>Observed Akash bids and public list prices, all from 2026-12-08. Barge does not own or price compute.</p>
-  </div>
-  <div class="wrap price-race" role="img" aria-label="A100 40GB price per hour: Akash average $0.57, Modal $2.19, on 2026-12-08">
-    <div class="race-row"><span>A100 40GB, Akash average</span><div class="race-track"><i style="--w:26%"></i></div><b>$0.57/h</b></div>
-    <div class="race-row"><span>A100 40GB, Modal</span><div class="race-track"><i style="--w:100%"></i></div><b>$2.19/h</b></div>
-  </div>
-  <div class="wrap tablewrap">
-    <table>
-      <thead><tr><th>GPU</th><th>Akash avg</th><th>RunPod Community</th><th>RunPod Secure</th><th>Modal</th></tr></thead>
-      <tbody>
-        <tr><td>A100 40GB</td><td>$0.57</td><td>not listed</td><td>not listed</td><td>$2.19</td></tr>
-        <tr><td>A100 80GB</td><td>$1.67</td><td>$1.19 to $1.39</td><td>$2.09 to $2.19</td><td>$2.69</td></tr>
-        <tr><td>H100 80GB</td><td>$2.73</td><td>$1.99 to $2.69</td><td>$2.89 to $4.39</td><td>$4.29</td></tr>
-        <tr><td>RTX 4090</td><td>$0.34</td><td>$0.34</td><td>$0.89</td><td>not listed</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <div class="wrap price-notes">
-    <p>Sources, all 2026-12-08: <a href="https://akash.network/pricing/gpus">Akash</a>, <a href="https://www.runpod.io/pricing">RunPod</a>, <a href="https://modal.com/pricing">Modal</a>. RunPod Community is cheaper than the Akash average for A100 80GB and H100 80GB in this table.</p>
-    <p>Akash prices move by the minute. Always run <code>barge quote</code> and set a cap.</p>
-  </div>
-</section>
-
-<section class="guarantees" id="guarantees" aria-labelledby="guarantees-title">
-  <div class="wrap section-head">
-    <h2 id="guarantees-title">Guarantees, written as a manifest</h2>
-    <p>Each promise has a mechanism and a test, model or simulation behind it.</p>
-  </div>
-  <div class="wrap manifest">
-    <article class="guarantee"><div class="g-main"><span>G1</span><strong>No orphan billing, even if the client dies</strong><a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md#how-g1-works">crash tests, simulation, TLC</a></div><div class="g-mech"><div><p>Intent before create, installation tag, lock and deadline reconciliation, runtime-limit backstop, verified close.</p></div></div></article>
-    <article class="guarantee"><div class="g-main"><span>G2</span><strong>Never touches a deployment it did not create</strong><a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md#installation-scoping">foreign-install test, simulation</a></div><div class="g-mech"><div><p>OwnedDeployment only; cleanup filters by installation ID and reports foreign tags.</p></div></div></article>
-    <article class="guarantee"><div class="g-main"><span>G3</span><strong>Price cap, deny list and worst-case budget hold</strong><a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md">offer-choice tests</a></div><div class="g-mech"><div><p>Bids above the cap and denied providers are rejected before lease; worst case is checked against budget.</p></div></div></article>
-    <article class="guarantee"><div class="g-main"><span>G4</span><strong>Success only on an observed exit 0</strong><a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md">typed outcome tests</a></div><div class="g-mech"><div><p>A wrapper writes the exit code. Lost, unreachable and non-zero endings are typed, never hidden.</p></div></div></article>
-    <article class="guarantee"><div class="g-main"><span>G5</span><strong>Outputs are exact or absent</strong><a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md#how-g5-works">chunk and checksum tests</a></div><div class="g-mech"><div><p>Partial uploads and downloads stay under temporary names until sha256 matches.</p></div></div></article>
-    <article class="guarantee"><div class="g-main"><span>G6</span><strong>Progress when a usable offer and provider exist</strong><a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md">live smoke, retry tests</a></div><div class="g-mech"><div><p>Start deadlines, deny-and-retry behavior and resume move the run forward when supply exists.</p></div></div></article>
-    <article class="guarantee"><div class="g-main"><span>G7</span><strong>A repeated command never rents a second box</strong><a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md">idempotence test, simulation</a></div><div class="g-mech"><div><p>State is keyed by box name, and opening the same name returns the existing box.</p></div></div></article>
-    <article class="guarantee"><div class="g-main"><span>G8</span><strong>Down closes a box in every phase</strong><a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md">startup stop tests</a></div><div class="g-mech"><div><p>Down can close from the local record while startup is still waiting; the stopped starter rents nothing else.</p></div></div></article>
-    <article class="guarantee"><div class="g-main"><span>G9</span><strong>An image failure is reported as one</strong><a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md">boot verdict tests</a></div><div class="g-mech"><div><p>Boot failures are typed separately, never retried as provider faults and never counted against provider history.</p></div></div></article>
-    <article class="guarantee"><div class="g-main"><span>G10</span><strong>Every ended lease enters the ledger</strong><a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md">start and cost tests</a></div><div class="g-mech"><div><p>Starts that never became ready are still recorded with cost, so spend cannot disappear from local history.</p></div></div></article>
-  </div>
-</section>
-
-<section class="compare" id="compare" aria-labelledby="compare-title">
-  <div class="wrap section-head">
-    <h2 id="compare-title">Coming from Modal or RunPod?</h2>
-    <p>They are good at different things. Barge is deliberately narrow.</p>
-  </div>
-  <div class="wrap compare-grid">
-    <div>
-      <h3>Use Modal or RunPod when</h3>
-      <ul>
-        <li>You need instant cold starts or autoscaling.</li>
-        <li>You need a public inference endpoint.</li>
-        <li>You want an interactive dev box with SSH and Jupyter.</li>
-      </ul>
-    </div>
-    <div>
-      <h3>Use Barge when</h3>
-      <ul>
-        <li>You run training, sweeps, evals or batch jobs.</li>
-        <li>You want your coding agent to drive the work.</li>
-        <li>You want a hard cap and nothing left billing.</li>
-      </ul>
     </div>
   </div>
-  <div class="wrap mapping" data-tabs>
-    <div class="tab-list" role="tablist" aria-label="Modal or RunPod mapping">
-      <button type="button" role="tab" aria-selected="true" id="tab-map-modal" aria-controls="panel-map-modal">Modal mapping</button>
-      <button type="button" role="tab" aria-selected="false" id="tab-map-runpod" aria-controls="panel-map-runpod">RunPod mapping</button>
+  <div class="wrap">
+    <div class="oneliner reveal">
+      <div>
+        <p>Or the whole loop in one command. Also a <a href="/SKILL.md">Python API and MCP server</a>.</p>
+        <pre id="one-cli">barge run --gpu a100 --max-usd-hr 0.6 --hours 1 --put train.py --get out/:/tmp/out -- python train.py</pre>
+      </div>
+      <button class="copy-btn ghost" type="button" data-copy="one-cli" aria-label="Copy command"><span>Copy</span></button>
     </div>
-    <div class="tab-panel" role="tabpanel" id="panel-map-modal" aria-labelledby="tab-map-modal">
-      <div class="tablewrap">
+  </div>
+</section>
+
+<section class="block" id="prices" aria-labelledby="prices-title">
+  <div class="wrap">
+    <div class="head reveal">
+      <span class="eyebrow">Prices</span>
+      <h2 id="prices-title">Cheap, with a hard ceiling.</h2>
+      <p>Akash providers bid for your job. You decide the most you will pay.</p>
+    </div>
+    <div class="split">
+      <div class="reveal">
         <table>
-          <thead><tr><th>Modal</th><th>Barge</th></tr></thead>
+          <thead><tr><th>Per hour, 2026-12-08</th><th>Akash avg</th><th>RunPod</th><th>Modal</th></tr></thead>
           <tbody>
-            <tr><td><code>pip install modal</code>, <code>modal setup</code></td><td><code>pipx install runbarge</code>, <code>barge login</code></td></tr>
-            <tr><td><code>modal run app.py</code></td><td><code>barge run --gpu a100 --max-usd-hr 1.0 --hours 1 -- python app.py</code></td></tr>
-            <tr><td><code>gpu="A100"</code></td><td><code>--gpu a100</code>, a comma list, or <code>any</code></td></tr>
-            <tr><td><code>timeout=</code></td><td><code>--hours</code></td></tr>
-            <tr><td><code>modal.Volume</code></td><td><code>--persist 50Gi</code></td></tr>
-            <tr><td><code>modal app logs</code></td><td><code>barge logs NAME JOB</code></td></tr>
-            <tr><td>Dashboard billing</td><td><code>barge cost NAME</code></td></tr>
+            <tr><td>A100 40GB</td><td class="us">$0.57</td><td class="na">n/a</td><td>$2.19</td></tr>
+            <tr><td>A100 80GB</td><td class="us">$1.67</td><td>$1.19</td><td>$2.69</td></tr>
+            <tr><td>H100 80GB</td><td class="us">$2.73</td><td>$1.99</td><td>$4.29</td></tr>
+            <tr><td>RTX 4090</td><td class="us">$0.34</td><td>$0.34</td><td class="na">n/a</td></tr>
           </tbody>
         </table>
+        <p class="note">RunPod is Community Cloud, lowest listed. Akash prices move by the minute, so <code>barge quote</code> first. Sources: <a href="https://akash.network/pricing/gpus">Akash</a>, <a href="https://www.runpod.io/pricing">RunPod</a>, <a href="https://modal.com/pricing">Modal</a>.</p>
       </div>
-    </div>
-    <div class="tab-panel" role="tabpanel" id="panel-map-runpod" aria-labelledby="tab-map-runpod">
-      <div class="tablewrap">
-        <table>
-          <thead><tr><th>RunPod</th><th>Barge</th></tr></thead>
-          <tbody>
-            <tr><td>Deploy a pod</td><td><code>barge up NAME --gpu a100 --hours 1 --max-usd-hr 1.0</code></td></tr>
-            <tr><td>Pick a GPU type</td><td><code>--gpu a100,h100</code> takes an acceptable bid across them</td></tr>
-            <tr><td>Container disk or volume disk</td><td><code>--disk 60Gi</code> or <code>--persist 50Gi</code></td></tr>
-            <tr><td>Pod template or image</td><td><code>--image</code></td></tr>
-            <tr><td>Web terminal or SSH</td><td><code>barge sh NAME 'nvidia-smi'</code> for short commands</td></tr>
-            <tr><td>Run a script and keep it going</td><td><code>barge exec NAME train --resume 'python train.py'</code></td></tr>
-            <tr><td>Send or receive files</td><td><code>barge put</code> and <code>barge get</code>, checksummed</td></tr>
-            <tr><td>Pod logs</td><td><code>barge logs NAME JOB</code></td></tr>
-            <tr><td>Stop or terminate the pod</td><td><code>barge down NAME</code>, plus the hard <code>--hours</code> deadline</td></tr>
-            <tr><td>Billing page</td><td><code>barge cost NAME</code></td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <div class="wrap tablewrap compare-table">
-    <table>
-      <thead><tr><th></th><th>Barge</th><th>Modal or RunPod</th></tr></thead>
-      <tbody>
-        <tr><td>Best for</td><td>Training runs, experiments, batch jobs</td><td>Apps that serve users, and anything that must start instantly</td></tr>
-        <tr><td>How you use it</td><td>Ask your coding agent, or use the CLI and Python API</td><td>Their website or code library</td></tr>
-        <tr><td>Startup time</td><td>Minutes, because image pulls and provider startup are part of the box lifecycle</td><td>Usually built for faster starts</td></tr>
-        <tr><td>Who can see your data</td><td>The GPU owner</td><td>The company, or the GPU owner on RunPod Community Cloud</td></tr>
-      </tbody>
-    </table>
-  </div>
-</section>
-
-<section class="agents" id="agents" aria-labelledby="agents-title">
-  <div class="wrap section-head">
-    <h2 id="agents-title">For agents and for people who read config</h2>
-    <p>The agent-facing files stay stable. Copy the integration you need.</p>
-  </div>
-  <div class="wrap agent-grid">
-    <div class="agent-doc">
-      <h3>Agent files</h3>
-      <ul>
-        <li><a href="/setup.md">setup.md</a>, step-by-step setup</li>
-        <li><a href="/SKILL.md">SKILL.md</a>, the operating rules</li>
-        <li><a href="/llms.txt">llms.txt</a>, a compact index</li>
-      </ul>
-    </div>
-    <div class="snippet">
-      <button class="copy-btn" type="button" data-copy="mcp-config" aria-label="Copy MCP config"><span class="copy-label">Copy</span></button>
-      <h3>MCP config</h3>
-      <pre id="mcp-config"><code>{
-  "mcpServers": {
-    "barge": {
-      "command": "barge",
-      "args": ["mcp"],
-      "env": {"AKASH_API_KEY": "..."}
-    }
-  }
-}</code></pre>
-      <p>MCP tools: quote, up, put, get, sh, run_job, job_status, wait_job, cost, down, list_active.</p>
-    </div>
-    <div class="snippet">
-      <button class="copy-btn" type="button" data-copy="python-api" aria-label="Copy Python example"><span class="copy-label">Copy</span></button>
-      <h3>Python</h3>
-      <pre id="python-api"><code>import barge
-
-with barge.Box(gpu=["a100", "h100"], max_usd_hr=1.0, hours=3,
-                persist="50Gi") as box:
-    box.put("data.tgz")
-    job = box.run("train", "python train.py", resume=True)
-    job.wait(get=["out/"])</code></pre>
-      <p>Leaving the block always closes the box. <code>Box.open</code>, <code>Box.close</code> and <code>Box.attach(name)</code> are the non-context form.</p>
+      <dl class="flags reveal">
+        <div><dt>--max-usd-hr</dt><dd>Required. No bid above it is ever accepted.</dd></div>
+        <div><dt>--hours</dt><dd>A hard runtime limit. The box closes when it runs out.</dd></div>
+        <div><dt>--budget</dt><dd>Refuses to rent when the worst case, cap times hours, is over it.</dd></div>
+      </dl>
     </div>
   </div>
 </section>
 
-<section class="faq" id="faq" aria-labelledby="faq-title">
-  <div class="wrap section-head">
-    <h2 id="faq-title">Questions</h2>
+<section class="block" id="guarantees" aria-labelledby="guarantees-title">
+  <div class="wrap">
+    <div class="head reveal">
+      <span class="eyebrow">Guarantees</span>
+      <h2 id="guarantees-title">Built so a crash never leaves a bill.</h2>
+    </div>
+    <ul class="promises reveal">
+      <li><span>G1</span><strong>No orphan billing, even if the client dies mid-rent.</strong></li>
+      <li><span>G2</span><strong>Never touches a deployment it did not create.</strong></li>
+      <li><span>G3</span><strong>The price cap and budget always hold.</strong></li>
+      <li><span>G4</span><strong>Success only on an observed exit 0.</strong></li>
+      <li><span>G5</span><strong>Outputs are exact or absent, never partial.</strong></li>
+      <li><span>G7</span><strong>Running a command twice never rents a second box.</strong></li>
+    </ul>
+    <p class="proof reveal">Checked by 78 tests, a 2,000-seed simulator and a <a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md#tlc">TLC model</a> with no errors in 361 states. An A100 run was <a href="https://github.com/Archdiner/runbarge/blob/master/README.md#what-is-verified">verified on 2026-12-08</a> for $0.0209. <a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md">All ten guarantees</a>.</p>
   </div>
-  <div class="wrap faq-list">
-    <details><summary>What is Akash?</summary><p>A marketplace for computing power. Independent providers list machines and bid on deployments. Barge is not made by Akash and does not hold or price compute.</p></details>
-    <details><summary>Who can see my data?</summary><p>Whoever owns the GPU can read everything in the container and the SDL. Do not upload private data without agreement, and do not put passwords or secret keys in a job.</p></details>
-    <details><summary>What if a provider dies?</summary><p>Barge does not call the run successful. A job lost to a restart exits as 3, and a box that stops answering exits as 4 from <code>wait</code>. With persistence, checkpoints and <code>--resume</code>, the job can continue after a restart.</p></details>
-    <details><summary>Why is it cheaper?</summary><p>Akash providers set their own prices and bid for work. Sometimes that is much cheaper. Sometimes it is not, which is why the full table includes rows where RunPod is lower and why Barge tells you to run <code>barge quote</code>.</p></details>
-    <details><summary>When should I not use this?</summary><p>Use Modal or RunPod for instant cold starts, autoscaling, a public inference endpoint, or an interactive SSH and Jupyter box. Barge is for agent-driven batch work.</p></details>
-    <details><summary>Does it work without a coding agent?</summary><p>Yes. It is a normal CLI with a Python API. The agent setup exists because the agent can install, check, quote, run and clean up for you.</p></details>
+</section>
+
+<section class="block" id="faq" aria-labelledby="faq-title">
+  <div class="wrap">
+    <div class="head reveal"><h2 id="faq-title">Questions</h2></div>
+    <div class="faq reveal">
+      <details><summary>What is Akash?</summary><p>A marketplace where independent providers bid to run your container. Barge is not made by Akash and never holds or prices compute; credits are prepaid in the Akash Console.</p></details>
+      <details><summary>Who can see my data?</summary><p>The provider can read everything in the container. Do not upload private data without agreement, and never put secrets in a job. Your Akash key stays in the OS keychain and never enters the chat.</p></details>
+      <details><summary>What if a provider restarts or dies?</summary><p>Barge never calls that a success. <code>wait</code> exits 3 for a job lost to a restart and 4 for a box that stopped answering. With <code>--persist</code> and <code>--resume</code>, a checkpointing job carries on.</p></details>
+      <details><summary>When should I use Modal or RunPod instead?</summary><p>When you need instant cold starts, autoscaling, a public inference endpoint, or an SSH and Jupyter box. Barge is for batch work: training, sweeps and evals.</p></details>
+      <details><summary>Does it work without a coding agent?</summary><p>Yes. <code>pipx install runbarge</code>, then <code>barge login</code>. It is a normal CLI with a Python API and an MCP server.</p></details>
+    </div>
   </div>
 </section>
 </main>
 
 <footer class="footer">
   <div class="wrap footer-inner">
-    <span>Barge is MIT-licensed and not made by Akash.</span>
-    <span><a href="https://github.com/Archdiner/runbarge">GitHub</a> · <a href="https://pypi.org/project/runbarge/">PyPI</a> · MIT license</span>
+    <span>runbarge 0.1.7 · MIT · not made by Akash</span>
+    <nav aria-label="Footer">
+      <a href="/setup.md">setup.md</a>
+      <a href="/SKILL.md">SKILL.md</a>
+      <a href="/llms.txt">llms.txt</a>
+      <a href="https://pypi.org/project/runbarge/">PyPI</a>
+      <a href="https://github.com/Archdiner/runbarge">GitHub</a>
+    </nav>
   </div>
 </footer>
 <div class="sr-only" aria-live="polite" id="announcer"></div>

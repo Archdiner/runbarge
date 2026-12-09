@@ -10,16 +10,24 @@ Ship.prototype.resize=function(){
   var r=this.c.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2);
   this.W=Math.max(1,r.width);this.H=Math.max(1,r.height);
   this.c.width=Math.round(this.W*d);this.c.height=Math.round(this.H*d);this.x.setTransform(d,0,0,d,0,0);
-  var small=this.o.mode==='walk'?this.W<480:this.W<700;
-  this.fs=this.o.mode==='walk'?(small?9:12):(small?13:14);
-  this.x.font=this.fs+'px "JetBrains Mono",ui-monospace,monospace';
-  this.cw=this.x.measureText('M').width||this.fs*.6;this.chh=Math.round(this.fs*1.18);
-  this.cols=Math.ceil(this.W/this.cw)+1;this.rows=Math.ceil(this.H/this.chh)+1;
-  this.slots=this.cols<70?4:6;this.bw=this.cols<56?7:(this.o.mode==='hero'&&this.cols>150?10:9);this.extra=this.cols<70?5:9;
-  this.half=Math.floor(this.slots*(this.bw+1)/2);
-  if(this.o.mode==='hero'){this.cx=small?Math.floor(this.cols*.5):Math.floor(this.cols*.72);this.dr=small?Math.floor(this.rows*.82):Math.floor(this.rows*.63);}
-  else{this.cx=Math.floor(this.cols*.5)-1;this.dr=Math.floor(this.rows*.70);}
+  var walk=this.o.mode==='walk',small=this.W<(walk?900:1100);
+  // Pixels on the left that copy occupies; the ship shrinks until it clears them.
+  this.reserve=(!small&&this.o.reserve)?Math.max(0,this.o.reserve()):0;
+  var fs=small?(walk?(this.W<480?9:12):13):(walk?Math.max(10,Math.min(15,Math.floor(this.H/(40*1.18)))):14);
+  for(;;){this.layout(fs,walk,small);if(small||fs<=10||(this.cx-this.half-this.extra-1)*this.cw>=this.reserve)break;fs--;}
   this.grid=[];this.gcol=[];this.stars=null;this.painted=false;
+};
+Ship.prototype.layout=function(fs,walk,small){
+  this.fs=fs;this.x.font=fs+'px "JetBrains Mono",ui-monospace,monospace';
+  this.cw=this.x.measureText('M').width||fs*.6;this.chh=Math.round(fs*1.18);
+  this.cols=Math.ceil(this.W/this.cw)+1;this.rows=Math.ceil(this.H/this.chh)+1;
+  this.slots=this.cols<84?4:6;this.bw=this.cols<56?7:(!walk&&this.cols>150?10:9);this.extra=this.cols<84?5:9;
+  this.half=Math.floor(this.slots*(this.bw+1)/2);
+  var span=this.half+this.extra;
+  if(small)this.cx=Math.floor(this.cols*.5);
+  else this.cx=Math.min(Math.max(Math.floor(this.cols*(walk?.64:.72)),Math.ceil(this.reserve/this.cw)+span+2),this.cols-span-4);
+  if(walk)this.dr=Math.max(21,Math.floor(this.rows*(small?.38:.6)));
+  else this.dr=small?this.rows-Math.max(9,Math.floor(this.rows*.16)):Math.floor(this.rows*.64);
 };
 Ship.prototype.clear=function(){var R=this.rows,C=this.cols;this.grid=new Array(R);this.gcol=new Array(R);for(var r=0;r<R;r++){this.grid[r]=new Array(C).fill(' ');this.gcol[r]=new Uint8Array(C);}};
 Ship.prototype.sky=function(){if(this.stars)return this.stars;var out=[];for(var r=0;r<this.rows;r++)for(var c=0;c<this.cols;c++){var h=hash(r,c);if(h>.993)out.push([r,c,h>.998?'+':'.']);}this.stars=out;return out;};
@@ -33,7 +41,7 @@ Ship.prototype.box=function(y,x,kind,st,t){
   var w=this.bw,inner=w-2,i,ci,fill;
   if(kind==='foreign'){
     for(i=0;i<w;i++){this.put(y,x+i,i===0||i===w-1?'.':'-',MIST);this.put(y+2,x+i,i===0||i===w-1?"'":'-',MIST);}
-    this.put(y+1,x,':',MIST);this.put(y+1,x+w-1,':',MIST);this.text(y+1,x+1,'not ours'.slice(0,inner),MIST);return;}
+    this.put(y+1,x,':',MIST);this.put(y+1,x+w-1,':',MIST);this.text(y+1,x+1,'theirs'.slice(0,inner),MIST);return;}
   ci=kind==='active'?(st.activeGrey?DIM:OR):(kind==='alt'?FOGS:MIST);
   if(kind==='active'&&st.flicker){if(hash(Math.floor(t*30),x)>.5)return;ci=hash(Math.floor(t*20),y)>.5?OR:FOG;}
   for(i=0;i<w;i++)this.put(y,x+i,i===0||i===w-1?'.':'-',ci);
@@ -48,15 +56,15 @@ Ship.prototype.box=function(y,x,kind,st,t){
 Ship.prototype.draw=function(st,t){
   var x=this.x,R=this.rows,C=this.cols,r,c;
   var cx0=this.cx;this.cx=cx0+Math.round(st.sail||0);
-  var dr=this.dr,wl=dr+5,half=this.half,hw=half+this.extra;
+  var calm=this.o.mode==='walk',dr=this.dr,wl=dr+5,half=this.half,hw=half+this.extra;
   // Rows above the waterline are static in the hero; partial repaint keeps ambient frames under the 4 ms canvas budget.
   var partial=!!st.partial&&this.painted;
   if(partial){for(r=wl;r<R;r++){this.grid[r].fill(' ');this.gcol[r].fill(0);}}else this.clear();
   if(!partial)for(i=0;i<this.sky().length;i++){var star=this.sky()[i];if(star[0]<wl-1)this.put(star[0],star[1],star[2],DIM);}
   for(r=wl+1;r<R;r++){var dp=r-wl;for(c=0;c<C;c++){
     var v=Math.sin(c*.17+t*1.05+dp*.85)+Math.sin(c*.05-t*.6+dp*.3)*.8;
-    if(v<-1.1)continue;var k=Math.max(1,Math.min(9,Math.floor((v+2)/3.8*6+(dp<3?2:0))));
-    this.put(r,c,RAMP[k],dp<4?TH:(dp<11?TM:TL));}}
+    if(v<-1.1)continue;var k=Math.max(1,Math.min(calm?5:9,Math.floor((v+2)/3.8*6+(dp<3?(calm?1:2):0))));
+    this.put(r,c,RAMP[k],calm?(dp<3?TM:TL):(dp<4?TH:(dp<11?TM:TL)));}}
   if(st.wake){for(r=wl;r<wl+4;r++){var len=26+(r-wl)*8;for(c=this.cx+hw;c<Math.min(C,this.cx+hw+len);c++){if(hash(r,c+Math.floor(t*8))>.45)this.put(r,c,(r-wl)%2?'~':'-',(c-this.cx-hw)<len*.5?FOGS:TM);}}}
   var tk=st.ticker||'',off=Math.floor(t*7);
   if(tk){for(c=0;c<C;c++){this.put(wl,c,tk[(c+off)%tk.length],TH);}}
@@ -86,10 +94,10 @@ Ship.prototype.draw=function(st,t){
   if(!partial&&st.ceiling){var cr=this.tierY(2)-4,c0=this.cx-half-1,c1=this.cx+half+1,locked=st.ceiling==='locked';
     for(c=c0;c<=c1;c++)this.put(cr,c,locked?'=':((c%2)?'-':' '),locked?OR:MIST);
     this.text(cr-1,c0,'cap $'+(st.cap||1).toFixed(2)+'/h'+(locked?'  locked':''),locked?OR:MIST);}
-  if(!partial&&st.bids){for(i=0;i<st.bids.length;i++){var b=st.bids[i];var a=Math.min(1,Math.max(0,(st.bidP||1)*1.6-i*.12));if(a<=0)continue;
+  if(!partial&&st.bids){for(i=0;i<st.bids.length;i++){var b=st.bids[i];var a=Math.min(1,Math.max(0,(st.bidP||1)*1.6-i*.12))*(st.bidFade==null?1:st.bidFade);if(a<=0)continue;
     var by=this.tierY(2)-10+b.r+Math.round((1-a)*3),bx=this.cx+b.c;var over=b.v>(st.cap||1);
     this.text(by,bx,'$'+b.v.toFixed(2),over?DIM:(b.win?OR:FOG));}}
-  if(!partial&&st.crates){var n=st.crates.n,p=st.crates.p,back=st.crates.back,dx0=Math.max(2,this.cx-hw-10);
+  if(!partial&&st.crates){var n=st.crates.n,p=st.crates.p,back=st.crates.back,dx0=Math.min(C-20,this.cx+hw+4);
     for(i=0;i<n;i++){var q=Math.min(1,Math.max(0,p*1.7-i*.14));if(back)q=1-q;if(q<=0&&!back)continue;if(q>=1&&!back)continue;if(back&&q<=0){this.text(dr+1,dx0+i*4,'[#]',FOG);continue;}
       var px=dx0+(ax+2-dx0)*q,py=dr+1+(ay+1-dr-1)*q-Math.sin(q*Math.PI)*6;this.text(py,px,'[#]',FOG);}}
   if(!partial&&st.okText)this.text(ay-1,ax+this.bw+1,st.okText,OK);
