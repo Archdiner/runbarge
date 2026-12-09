@@ -771,3 +771,58 @@ class TestStoreDbAndOpenKillers:
         rep2 = repair(legacy_root, INSTALL)
         assert rep2["installation"] == INSTALL
         assert rep2["source"] == "explicit"
+
+    def test_redteam_and_boundary_mutation_killers(self, tmp_path: Path) -> None:
+        import sqlite3
+
+        from barge.kernel.decisions import WARM_PREMIUM, choose_offer, provider_score, why_chosen
+        from barge.store.db import _is_busy
+        from barge.store.open import _disambiguate_box_name, _lock_held
+
+        # checkpoint.from_dict type guards (lines 101, 111, 121)
+        bad_root: Any = "not-a-mapping"
+        with pytest.raises(InvalidInput):
+            CheckpointManifest.from_dict(bad_root)
+        base_doc: dict[str, Any] = {
+            "run_id": "inst:run",
+            "epoch": 0,
+            "step": 1,
+            "created_at": 100.0,
+            "files": ["not-a-mapping"],
+        }
+        with pytest.raises(InvalidInput):
+            CheckpointManifest.from_dict(base_doc)
+        bad_sha_doc = {
+            **base_doc,
+            "files": [{"rel_path": "w.bin", "size": 1, "sha256": 12345}],
+        }
+        with pytest.raises(InvalidInput):
+            CheckpointManifest.from_dict(bad_sha_doc)
+
+        # decisions boundaries (lines 98, 143, 151)
+        cheapest = 1.0
+        boundary_offer = Offer("p1", "a100", cheapest * WARM_PREMIUM + 1e-9, 100.0)
+        warm_hist = ProviderHistory(started=2, boot_s=15.0)
+        assert provider_score(boundary_offer, cheapest, warm_hist)[0] == 0
+
+        o_cheap = Offer("p_cheap", "a100", 1.0, 100.0)
+        o_pref = Offer("p_pref", "a100", 1.5, 150.0)
+        chosen_pref = choose_offer([o_cheap, o_pref], 2.0, set(), prefer="p_pref")
+        assert chosen_pref is not None and chosen_pref.provider == "p_pref"
+        assert why_chosen(o_cheap, [o_cheap, o_pref], {"p_cheap": warm_hist}) == ""
+
+        # store/db._is_busy (lines 50, 53)
+        assert _is_busy(sqlite3.DatabaseError("database is locked")) is False
+        assert _is_busy(sqlite3.OperationalError("database is locked")) is True
+        assert _is_busy(sqlite3.OperationalError("database is busy")) is True
+        assert _is_busy(sqlite3.OperationalError("no such table")) is False
+
+        # store/open._disambiguate_box_name max-len trim & _lock_held missing (lines 132, 280)
+        assert _lock_held(tmp_path / "missing.lock") is False
+        opened = open_store(tmp_path / "disambig")
+        with opened.store.write_tx() as tx:
+            long_name = box_name("a" * 63)
+            rid = run_id(opened.installation, run_token("1111222233334444"))
+            disamb = _disambiguate_box_name(tx, long_name, rid)
+            assert len(disamb) <= 63
+            assert disamb.endswith("-33334444")

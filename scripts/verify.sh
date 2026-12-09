@@ -104,14 +104,17 @@ elif [ -f "$ROOT/spec/tla2tools.jar" ]; then
     JAR="$ROOT/spec/tla2tools.jar"
 fi
 if command -v java >/dev/null 2>&1 && [ -n "$JAR" ]; then
+    SPEC_WORK="$WORK/spec"
+    mkdir -p "$SPEC_WORK"
+    cp "$ROOT/spec/"*.tla "$ROOT/spec/"*.cfg "$SPEC_WORK/"
     echo "Barge.tla must pass"
     (
-        cd "$ROOT/spec"
+        cd "$SPEC_WORK"
         java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -metadir "$WORK/tlc-barge" -config Barge.cfg Barge.tla
     )
     echo "BargeBroken.tla must fail"
     if (
-        cd "$ROOT/spec"
+        cd "$SPEC_WORK"
         java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -metadir "$WORK/tlc-barge-broken" -config BargeBroken.cfg BargeBroken.tla
     ); then
         echo "broken model passed, so the property is vacuous" >&2
@@ -119,12 +122,12 @@ if command -v java >/dev/null 2>&1 && [ -n "$JAR" ]; then
     fi
     echo "BargeG11.tla must pass"
     (
-        cd "$ROOT/spec"
+        cd "$SPEC_WORK"
         java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -metadir "$WORK/tlc-g11" -config BargeG11.cfg BargeG11.tla
     )
     echo "BargeG11Broken.tla must fail"
     if (
-        cd "$ROOT/spec"
+        cd "$SPEC_WORK"
         java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -metadir "$WORK/tlc-g11-broken" -config BargeG11Broken.cfg BargeG11Broken.tla
     ); then
         echo "broken G11 model passed, so the property is vacuous" >&2

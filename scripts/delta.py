@@ -178,37 +178,45 @@ def check_statechart_and_bfs() -> tuple[bool, dict[str, Any]]:
     tlc_ok = True
     if tlc_jar is not None and shutil.which("java"):
         tlc_ran = True
-        good = run(
-            [
-                "java",
-                "-XX:+UseParallelGC",
-                "-cp",
-                str(tlc_jar),
-                "tlc2.TLC",
-                "-metadir",
-                "/tmp/tlc-delta-good",
-                "-config",
-                "spec/Barge.cfg",
-                "spec/Barge.tla",
-            ],
-            timeout=120,
-        )
-        bad = run(
-            [
-                "java",
-                "-XX:+UseParallelGC",
-                "-cp",
-                str(tlc_jar),
-                "tlc2.TLC",
-                "-metadir",
-                "/tmp/tlc-delta-bad",
-                "-config",
-                "spec/BargeBroken.cfg",
-                "spec/BargeBroken.tla",
-            ],
-            timeout=120,
-        )
-        tlc_ok = good.returncode == 0 and bad.returncode != 0
+        with tempfile.TemporaryDirectory(prefix="barge-delta-tlc-") as tlc_tmp:
+            spec_dir = Path(tlc_tmp) / "spec"
+            spec_dir.mkdir()
+            for pat in ("*.tla", "*.cfg"):
+                for f in (REPO / "spec").glob(pat):
+                    shutil.copy2(f, spec_dir / f.name)
+            good = run(
+                [
+                    "java",
+                    "-XX:+UseParallelGC",
+                    "-cp",
+                    str(tlc_jar),
+                    "tlc2.TLC",
+                    "-metadir",
+                    f"{tlc_tmp}/meta-good",
+                    "-config",
+                    "Barge.cfg",
+                    "Barge.tla",
+                ],
+                cwd=spec_dir,
+                timeout=120,
+            )
+            bad = run(
+                [
+                    "java",
+                    "-XX:+UseParallelGC",
+                    "-cp",
+                    str(tlc_jar),
+                    "tlc2.TLC",
+                    "-metadir",
+                    f"{tlc_tmp}/meta-bad",
+                    "-config",
+                    "BargeBroken.cfg",
+                    "BargeBroken.tla",
+                ],
+                cwd=spec_dir,
+                timeout=120,
+            )
+            tlc_ok = good.returncode == 0 and bad.returncode != 0
     ok = drift.returncode == 0 and bfs.returncode == 0 and tlc_ok
     return ok, {
         "drift_clean": drift.returncode == 0,
