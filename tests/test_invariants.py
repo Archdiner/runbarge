@@ -122,6 +122,59 @@ class ProjectTest(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(ArgumentError):
             parser.parse_args(["status"])
 
+    def test_config_example_has_exact_key_parity_with_parser(self) -> None:
+        import ast
+        import re
+        from pathlib import Path
+
+        from barge.kernel.settings import CONFIG_FILE_KEYS, FILE_NUMBERS, parse_settings
+
+        example_path = ROOT / "config.example.toml"
+        raw = example_path.read_text(encoding="utf-8")
+        # Active entries must parse cleanly as valid TOML.
+        active = tomllib.loads(raw)
+        # Uncommenting example key lines must also parse cleanly and round-trip.
+        commented_kv = re.compile(r"^#\s*([a-z][a-z0-9_]*\s*=.*)$")
+        uncommented_lines = [
+            match.group(1) if (match := commented_kv.match(line)) else line
+            for line in raw.splitlines()
+        ]
+        all_example = tomllib.loads("\n".join(uncommented_lines))
+        parsed = parse_settings(all_example, {}, Path("/tmp/barge-test-state"))
+        self.assertEqual(parsed.state_dir, Path("~/.local/share/barge").expanduser())
+        self.assertEqual(parsed.budget_usd_per_day, 10.0)
+        self.assertEqual(parsed.poll_s, 10.0)
+        self.assertNotIn("chunk_bytes", all_example)
+        self.assertNotIn("download_chunk_bytes", all_example)
+        self.assertTrue(set(active).issubset(set(all_example)))
+        # Every key in config.example.toml must match the live config parser 1-to-1.
+        self.assertEqual(set(all_example), set(CONFIG_FILE_KEYS))
+
+        # Verify via AST that no undocumented key is read by settings.py or store/config.py.
+        parser_keys: set[str] = set(FILE_NUMBERS)
+        for rel in ("src/barge/kernel/settings.py", "src/barge/store/config.py"):
+            tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "get"
+                    and node.args
+                    and isinstance(node.args[0], ast.Constant)
+                    and isinstance(node.args[0].value, str)
+                ):
+                    key = node.args[0].value
+                    if (
+                        isinstance(node.func.value, ast.Name) and node.func.value.id == "file_data"
+                    ) or (
+                        isinstance(node.func.value, ast.Call)
+                        and isinstance(node.func.value.func, ast.Attribute)
+                        and node.func.value.func.attr == "load"
+                    ):
+                        parser_keys.add(key)
+        self.assertEqual(parser_keys, set(CONFIG_FILE_KEYS))
+        self.assertEqual(set(all_example), parser_keys)
+
 
 class ArchitectureTest(unittest.TestCase):
     def test_architectural_linter_passes(self) -> None:

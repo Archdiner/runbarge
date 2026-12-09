@@ -3,6 +3,9 @@
 # Read the key from the environment instead of storing it here.
 # api_key = "..."
 
+# Override where barge keeps store.db, locks, and installation.id.
+# state_dir = "~/.local/share/barge"
+
 # Refuse any run whose worst case (max_usd_hr x hours + committed today)
 # would exceed this.
 # budget_usd_per_day = 10.0
@@ -11,12 +14,9 @@
 start_timeout_min = 10
 gpu_start_timeout_min = 20
 
+# Offer collection and agent startup grace windows (seconds).
 bid_wait_s = 90
-
-# Request bodies are capped around 1 MB by the ingress.
-chunk_bytes = 1000000
-# Responses are not capped; this is small because requests drop around 60 s.
-download_chunk_bytes = 8000000
+agent_grace_s = 180
 
 # Measured from Akash blocks on 2026-12-09. barge refreshes it live unless
 # AKASH_BLOCK_SECONDS is set.
@@ -32,3 +32,8 @@ require_pilot = false
 
 # Close an orphan from a dead local process after this many seconds.
 orphan_grace_s = 600
+
+# Close verification and polling intervals (seconds).
+close_verify_s = 90
+poll_s = 10
+bid_poll_s = 8

@@ -55,6 +55,9 @@ ENV_NUMBERS: Mapping[str, str] = {
 }
 
 FILE_NUMBERS = tuple(ENV_NUMBERS.values())
+CONFIG_FILE_KEYS: frozenset[str] = frozenset(
+    (*FILE_NUMBERS, "api_key", "state_dir", "deny", "require_pilot")
+)
 
 
 def _number(raw: Any, name: str) -> float:
