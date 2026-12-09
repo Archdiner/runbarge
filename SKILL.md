@@ -90,11 +90,42 @@ project saw 18 restarts in 45 minutes, even with an idle container.
   nvidia models listed right now, then takes the cheapest, which may be an
   8 GB one.
 - Denied providers are never leased, even when they are the only bidders.
-- If the leased provider does not bring the box up within `--start-timeout`
-  minutes (default 10 CPU, 20 GPU), `up` closes it, denies it, and tries the
-  next one (`--retries`, default 2). The ingress says 404 or 503 both while the
-  image pulls and when a provider is broken, so a deadline is the only way to
-  tell them apart.
+- `up` prints each startup phase with elapsed time and spend: offers, leased
+  (provider, price, uact/block), downloading the image, container running,
+  ready. `barge status NAME` shows the same for a box another process is
+  starting.
+- Before renting, `up` reads the image size from its registry, prints the
+  expected download time and cost, and stretches the start timeout to fit
+  unless you pass `--start-timeout`.
+- If the provider does not bring the box up in time, `up` closes it, denies it
+  for this run, and tries the next one (`--retries`, default 2). Barge
+  remembers this across runs: a provider that failed this image goes last next
+  time, and one that started it before is preferred within 25% of the
+  cheapest price.
+- If the container runs but the barge agent never answers, the image is the
+  problem, not the provider. `up` stops after `agent_grace_s` (180 s) and does
+  not retry elsewhere. The image needs `sh` and `python3` or `python`; if it
+  has neither, `--setup` runs first and must install one.
+- `--setup` runs as a job after the agent starts. If it fails, `up` closes the
+  box and prints its output.
+- When there is no acceptable offer, the error names the reason (model sold
+  out, cap below the market, box too large for free supply, offers only from
+  providers already tried) and lists flags to try next. Use them instead of
+  probing by hand.
+
+## Stopping and checking money
+
+- `barge down NAME` works in every phase, including while the box is still
+  starting. The process running `up` stops at its next check and does not
+  rent another box.
+- `barge cost` with no name shows today, the last 7 days, money spent on
+  boxes that never got ready, open boxes, and Akash's own total for the
+  account. Akash's billed amount replaces barge's estimate once Akash reports
+  it.
+- `barge ls` checks each record against Akash. It frees a name whose
+  deployment Akash says is closed, and labels every deployment: this machine
+  (with the pid of a live `up`), a starter that died, another barge install,
+  or not barge. Never delete files under the state directory by hand.
 
 ## Experiment habits that work
 

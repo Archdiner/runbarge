@@ -17,6 +17,18 @@ from barge.config import Config
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class BackendContractTest(unittest.TestCase):
+    def test_every_backend_implements_the_whole_protocol(self):
+        from barge.backends.base import Backend
+        from barge.backends.fake import FakeBackend
+        from barge.sim.account import SimBackend
+
+        wanted = {n for n in vars(Backend) if not n.startswith("_") and n != "name"}
+        for impl in (AkashBackend, FakeBackend, SimBackend):
+            missing = {n for n in wanted if not callable(getattr(impl, n, None))}
+            self.assertEqual(set(), missing, impl.__name__)
+
+
 class ProjectTest(unittest.TestCase):
     def test_version_matches_the_package(self):
         data = tomllib.loads((ROOT / "pyproject.toml").read_text())

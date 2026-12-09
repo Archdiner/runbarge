@@ -19,7 +19,7 @@ jobs:
       - run: ruff check src tests scripts
       - run: ruff format --check src tests scripts
       - run: lint-imports
-      - run: mypy --strict src/barge/core/decisions.py src/barge/core/pricing.py src/barge/sim/account.py src/barge/backends/akash.py src/barge/box/client.py
+      - run: mypy --strict src/barge/core/decisions.py src/barge/core/pricing.py src/barge/core/diagnose.py src/barge/core/images.py src/barge/core/inventory.py src/barge/sim/account.py src/barge/backends/akash.py src/barge/box/client.py
       - run: python -m unittest discover -s tests -v
       - run: python scripts/simulate.py --seeds 2000
 

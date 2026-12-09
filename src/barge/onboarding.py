@@ -47,6 +47,12 @@ job must be safe to rerun. Use `wait --get --down` so the box closes as soon
 as outputs are safe. Run `ls` before saying nothing is running. Never close a
 deployment barge did not create.
 
+`barge down NAME` works while a box is still starting. `barge cost` with no
+name shows today's spend, including starts that never got ready. When there is
+no acceptable offer, the error lists the reason and the flags to try next. If
+the container runs but barge's agent never answers, the image is the problem
+(it needs `sh` and `python3` or `python`), so do not retry other providers.
+
 Serving: `barge exec NAME serve --resume "vllm serve ... --port 8081"`, then
 `barge job NAME serve`, `barge sh NAME 'curl -sf localhost:8081/health'`, run
 clients with `exec`, `barge kill NAME serve`, then `down`. A server never
