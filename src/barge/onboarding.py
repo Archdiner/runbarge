@@ -314,7 +314,23 @@ def demo(cfg: Config) -> dict[str, Any]:
 
 
 def update(quiet: bool = False) -> int:
-    command = [sys.executable, "-m", "pip", "install", "--upgrade", "runbarge"]
+    import importlib.util
+
+    has_pip = importlib.util.find_spec("pip") is not None
+    if has_pip:
+        command = [sys.executable, "-m", "pip", "install", "--upgrade", "runbarge"]
+    elif "pipx" in sys.prefix and shutil.which("pipx"):
+        command = ["pipx", "upgrade", "runbarge"]
+    elif "uv" in sys.prefix and shutil.which("uv"):
+        command = ["uv", "tool", "upgrade", "runbarge"]
+    else:
+        print(
+            "barge was installed without pip in this environment. Upgrade with one of:",
+            file=sys.stderr,
+        )
+        print("  pipx upgrade runbarge", file=sys.stderr)
+        print("  uv tool upgrade runbarge", file=sys.stderr)
+        return 1
     if quiet:
         return subprocess.run(command, capture_output=True).returncode
     print(" ".join(command))
