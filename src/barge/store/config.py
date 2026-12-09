@@ -15,8 +15,23 @@ SERVICE = "barge"
 USER = "akash"
 
 
+def config_path(env: Mapping[str, str] | None = None) -> Path:
+    """Return the config file path, honoring an explicit BARGE_CONFIG override."""
+    env = env if env is not None else os.environ
+    raw = env.get("BARGE_CONFIG")
+    return Path(raw).expanduser() if raw else CONFIG_PATH
+
+
+def default_state_dir(env: Mapping[str, str] | None = None) -> Path:
+    """Return the state directory without reading config.toml."""
+    env = env if env is not None else os.environ
+    raw = env.get("BARGE_STATE_DIR")
+    return Path(raw).expanduser() if raw else DEFAULT_STATE
+
+
 def load_settings(path: Path | None = None, env: Mapping[str, str] | None = None) -> Settings:
-    path = path or CONFIG_PATH
+    env = env if env is not None else os.environ
+    path = path or config_path(env)
     data: dict[str, Any] = {}
     if path.exists():
         try:
@@ -24,7 +39,9 @@ def load_settings(path: Path | None = None, env: Mapping[str, str] | None = None
                 data = tomllib.load(fh)
         except tomllib.TOMLDecodeError as exc:
             raise InvalidInput(f"{path} is not valid TOML: {exc}") from None
-    return parse_settings(data, env if env is not None else os.environ, DEFAULT_STATE)
+        except OSError as exc:
+            raise InvalidInput(f"cannot read config file {path}: {exc}") from None
+    return parse_settings(data, env, DEFAULT_STATE)
 
 
 def file_key(path: Path | None = None) -> str:
@@ -34,7 +51,7 @@ def file_key(path: Path | None = None) -> str:
     try:
         with path.open("rb") as fh:
             return str(tomllib.load(fh).get("api_key", ""))
-    except tomllib.TOMLDecodeError:
+    except (tomllib.TOMLDecodeError, OSError):
         return ""
 
 
@@ -72,7 +89,7 @@ def api_key(env: Mapping[str, str] | None = None) -> tuple[str, str]:
     found = keyring_key()
     if found:
         return found, "keyring"
-    found = file_key()
+    found = file_key(config_path(env))
     if found:
         return found, "config"
     return "", "missing"

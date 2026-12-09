@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 from pathlib import Path
 
 from barge import BoxSpec, run
@@ -26,7 +27,7 @@ def build_plan(args: argparse.Namespace) -> tuple[BoxSpec, list[str], str, list[
     puts = [f"{args.script}:{script_name}"]
     cmd = (
         "mkdir -p /w/eval_out && "
-        f"python3 {script_name} --out /w/eval_out/metrics.json && "
+        f"python3 {shlex.quote(script_name)} --out /w/eval_out/metrics.json && "
         "test -s /w/eval_out/metrics.json"
     )
     gets = [f"eval_out/metrics.json:{args.out_file}"]

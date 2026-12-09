@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 from pathlib import Path
 
 from barge import Box, BoxSpec
@@ -22,14 +23,14 @@ def build_plan(args: argparse.Namespace) -> tuple[BoxSpec, list[tuple[str, str, 
         budget_usd=args.budget,
     )
     spec = apply_preset(base, "pytorch")
-    script_name = Path(args.script).name
+    script_name = shlex.quote(Path(args.script).name)
     jobs: list[tuple[str, str, str]] = []
     for idx, lr in enumerate(args.lrs.split(","), start=1):
-        clean_lr = lr.strip()
+        clean_lr = shlex.quote(lr.strip())
         job_id = f"sweep-{idx}"
-        out_remote = f"sweep/{job_id}.json"
-        cmd = f"mkdir -p /w/sweep && python3 {script_name} --lr {clean_lr} --out /w/{out_remote}"
-        jobs.append((job_id, cmd, f"{out_remote}:{args.out_dir}/{job_id}.json"))
+        out_remote = shlex.quote(f"/w/sweep/{job_id}.json")
+        cmd = f"mkdir -p /w/sweep && python3 {script_name} --lr {clean_lr} --out {out_remote}"
+        jobs.append((job_id, cmd, f"sweep/{job_id}.json:{args.out_dir}/{job_id}.json"))
     return spec, jobs
 
 

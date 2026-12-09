@@ -56,6 +56,8 @@ Fetch = Callable[[int, int], bytes]
 
 
 def download(fetch: Fetch, size: int, want_sha: str, target: ContainedLocalPath, step: int) -> int:
+    if target.path.is_dir():
+        raise InvalidInput(f"{target.path} is a directory; pass a destination file path")
     target.path.parent.mkdir(parents=True, exist_ok=True)
     part = target.path.with_name(f".{target.path.name}{PART}.{secrets.token_hex(6)}")
     try:
@@ -85,8 +87,13 @@ def staged_dir(dest: Path, token: str) -> Iterator[Path]:
     if dest.is_symlink():
         raise InvalidInput(f"{dest} is a symlink; barge will not replace it")
     resolved = dest.resolve()
-    if resolved == Path("/") or resolved == Path.cwd().resolve():
-        raise InvalidInput(f"{dest} is the filesystem root or the current directory; pick a folder")
+    cwd = Path.cwd().resolve()
+    home = Path.home().resolve()
+    if resolved == Path("/") or resolved in (home, cwd) or resolved in cwd.parents:
+        raise InvalidInput(
+            f"{dest} is the filesystem root, home directory, or current directory/ancestor; "
+            "pick a dedicated output folder"
+        )
     stage = dest.with_name(f".{dest.name}.barge-get.{token}")
     old = dest.with_name(f".{dest.name}.barge-old.{token}")
     if stage.exists():

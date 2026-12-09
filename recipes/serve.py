@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import time
 from pathlib import Path
 
@@ -47,11 +48,12 @@ def build_plan(args: argparse.Namespace) -> dict[str, object]:
         budget_usd=args.budget,
     )
     spec = apply_preset(base, "vllm")
-    serve_cmd = f"vllm serve {args.model} --host 127.0.0.1 --port {SERVE_PORT}"
+    serve_cmd = f"vllm serve {shlex.quote(args.model)} --host 127.0.0.1 --port {SERVE_PORT}"
     health_cmd = f"curl -sf http://127.0.0.1:{SERVE_PORT}/health"
     client_script = Path(args.client_script).name
     client_cmd = (
-        f"python3 {client_script} --base http://127.0.0.1:{SERVE_PORT} --out /w/responses.jsonl"
+        f"python3 {shlex.quote(client_script)} "
+        f"--base http://127.0.0.1:{SERVE_PORT} --out /w/responses.jsonl"
     )
     return {
         "spec": spec,

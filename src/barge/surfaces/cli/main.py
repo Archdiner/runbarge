@@ -104,6 +104,59 @@ def update_notice(env: Any, env_vars: Mapping[str, str]) -> Any:
     return _update_notice(env, env_vars)
 
 
+def recovery_settings(env_vars: Mapping[str, str]) -> Any:
+    """Load settings for a repair verb, falling back when config.toml is unreadable."""
+    from ...kernel.settings import parse_settings
+    from ...store import config as store_config
+
+    try:
+        return store_config.load_settings(env=env_vars)
+    except InvalidInput:
+        return parse_settings({}, env_vars, store_config.default_state_dir(env_vars))
+
+
+def recover_without_env(
+    verb: str, values: Mapping[str, Any], env_vars: Mapping[str, str]
+) -> Outcome | None:
+    """Run verbs that can make progress without a loaded environment."""
+    if verb == "init":
+        from pathlib import Path
+
+        from ...kernel.spec import parse_list
+        from ...store import config as store_config
+        from ...workflows.write import init_cmd
+
+        raw_path = str(values.get("config_path") or values.get("path") or "").strip()
+        target = Path(raw_path).expanduser() if raw_path else store_config.config_path(env_vars)
+        budget = values.get("budget_per_day")
+        return init_cmd.init_config(
+            target,
+            budget_usd_per_day=float(budget) if budget is not None else 10.0,
+            require_pilot=bool(values.get("require_pilot")),
+            deny=parse_list(str(values.get("deny") or "")),
+            force=bool(values.get("force")),
+        )
+    if verb not in REPAIR_VERBS:
+        return None
+    if verb == "doctor" and not values.get("repair"):
+        return None
+    from ...workflows.write import account
+
+    if verb == "uninstall" and not values.get("yes"):
+        if values.get("purge"):
+            raise InvalidInput(
+                "pass --yes to confirm removing the API key and state directory"
+            ) from None
+        raise InvalidInput("this removes the keychain entry; rerun with --yes") from None
+    settings = recovery_settings(env_vars)
+    if verb == "uninstall":
+        return account.uninstall(settings.state_dir, bool(values.get("purge")))
+    raw = str(values.get("install_id") or "")
+    from ...kernel.ids import install_id
+
+    return account.repair(settings.state_dir, install_id(raw) if raw else None)
+
+
 def execute(verb: str, values: Mapping[str, Any], env_vars: Mapping[str, str]) -> Outcome:
     from ..handlers import HANDLERS, Context
 
@@ -111,22 +164,9 @@ def execute(verb: str, values: Mapping[str, Any], env_vars: Mapping[str, str]) -
     try:
         env, source = make_env(io.err, env_vars=env_vars)
     except Failure as exc:
-        if verb in REPAIR_VERBS and (values.get("repair") or values.get("purge")):
-            from ...kernel.settings import Settings
-            from ...store import config as store_config
-            from ...workflows.write import account
-
-            if verb == "uninstall" and values.get("purge") and not values.get("yes"):
-                raise InvalidInput(
-                    "pass --yes to confirm removing the API key and state directory"
-                ) from None
-            settings: Settings = store_config.load_settings(env=env_vars)
-            if verb == "uninstall":
-                return account.uninstall(settings.state_dir, bool(values.get("purge")))
-            raw = str(values.get("install_id") or "")
-            from ...kernel.ids import install_id
-
-            return account.repair(settings.state_dir, install_id(raw) if raw else None)
+        recovered = recover_without_env(verb, values, env_vars)
+        if recovered is not None:
+            return recovered
         return exc.outcome()
     if verb not in NOTICE_EXEMPT:
         notice = update_notice(env, env_vars)

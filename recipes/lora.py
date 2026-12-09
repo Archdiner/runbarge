@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 from pathlib import Path
 
 from barge import Box, BoxSpec
@@ -23,13 +24,14 @@ def build_plan(args: argparse.Namespace) -> tuple[BoxSpec, str, list[str]]:
         budget_usd=args.budget,
     )
     spec = apply_preset(base, "pytorch")
+    script_name = shlex.quote(Path(args.script).name)
     cmd = (
         "export BARGE_CKPT=/w/checkpoints/lora; "
         'mkdir -p "$BARGE_CKPT" /w/out; '
         'if [ -f "$BARGE_CKPT/latest.pt" ]; then '
         'echo "resuming from $BARGE_CKPT/latest.pt"; '
         "fi; "
-        f'python3 {Path(args.script).name} --ckpt "$BARGE_CKPT" --out /w/out/lora-adapter'
+        f'python3 {script_name} --ckpt "$BARGE_CKPT" --out /w/out/lora-adapter'
     )
     gets = [f"out/lora-adapter:{args.out_dir}"]
     return spec, cmd, gets

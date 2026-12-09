@@ -22,7 +22,7 @@ def validate_rel_path(raw: str, *, allow_reserved: bool = False) -> str:
     parts = raw.split("/")
     if any(part in ("", ".", "..") for part in parts):
         raise InvalidInput(f"checkpoint path {raw!r} may not contain '.', '..', or empty segments")
-    if not allow_reserved and raw in RESERVED_CHECKPOINT_NAMES:
+    if not allow_reserved and raw.casefold() in RESERVED_CHECKPOINT_NAMES:
         raise InvalidInput(
             "checkpoint payload may not use reserved name 'manifest.json' or 'latest.json'"
         )

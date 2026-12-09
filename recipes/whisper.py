@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 from pathlib import Path
 
 from barge import BoxSpec, run
@@ -24,16 +25,17 @@ def build_plan(args: argparse.Namespace) -> tuple[BoxSpec, list[str], str, list[
     )
     spec = apply_preset(base, "whisper")
     audio_name = Path(args.audio).name
+    remote_audio = f"/w/input/{audio_name}"
     puts = [f"{args.audio}:input/{audio_name}"]
-    cmd = (
-        "mkdir -p /w/transcripts && "
-        'python3 -c "import json, pathlib; '
-        "from faster_whisper import WhisperModel; "
-        f"m = WhisperModel('{args.model}', device='cuda'); "
-        f"segs, _ = m.transcribe('/w/input/{audio_name}'); "
-        "text = '\\n'.join(s.text.strip() for s in segs); "
-        "pathlib.Path('/w/transcripts/transcript.txt').write_text(text + '\\n')\""
+    code = (
+        "import pathlib\n"
+        "from faster_whisper import WhisperModel\n"
+        f"model = WhisperModel({json.dumps(args.model)}, device='cuda')\n"
+        f"segments, _ = model.transcribe({json.dumps(remote_audio)})\n"
+        "text = '\\n'.join(segment.text.strip() for segment in segments)\n"
+        "pathlib.Path('/w/transcripts/transcript.txt').write_text(text + '\\n')\n"
     )
+    cmd = "mkdir -p /w/transcripts && python3 -c " + shlex.quote(code)
     gets = [f"transcripts:{args.out_dir}"]
     return spec, puts, cmd, gets
 
