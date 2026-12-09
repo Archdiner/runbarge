@@ -12,6 +12,7 @@ class Offer:
     uact: float
     gseq: int = 1
     oseq: int = 1
+    ram_gi: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -19,6 +20,7 @@ class Offer:
             "gpu_model": self.gpu_model,
             "usd_hr": round(self.usd_hr, 4),
             "uact_per_block": self.uact,
+            "ram_gi": self.ram_gi,
         }
 
 

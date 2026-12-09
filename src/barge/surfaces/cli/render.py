@@ -133,11 +133,16 @@ def _cost(d: Mapping[str, Any]) -> Lines:
 
 
 def _quote(d: Mapping[str, Any]) -> Lines:
-    return [
-        f"  bid {b['provider']}  {b['gpu_model']:<14} ~${b['usd_hr']:.4f}/h"
-        + ("  denied" if b.get("denied") else "")
-        for b in d.get("bids") or []
-    ]
+    lines = []
+    for bid in d.get("bids") or []:
+        label = str(bid["gpu_model"])
+        if bid.get("ram_gi"):
+            label += f" {bid['ram_gi']}Gi"
+        lines.append(
+            f"  bid {bid['provider']}  {label:<14} ~${bid['usd_hr']:.4f}/h"
+            + ("  denied" if bid.get("denied") else "")
+        )
+    return lines
 
 
 def _wait(d: Mapping[str, Any]) -> Lines:

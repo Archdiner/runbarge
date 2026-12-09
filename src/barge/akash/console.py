@@ -116,28 +116,53 @@ def parse_deployment(raw: Any) -> DeploymentView:
     )
 
 
+def _gpu_attribute(key: str) -> tuple[str, int | None]:
+    parts = [part for part in str(key).split("/") if part]
+    model = ""
+    ram: int | None = None
+    for index, part in enumerate(parts[:-1]):
+        label = part.strip().lower()
+        value = parts[index + 1].strip()
+        if label == "model":
+            model = value.lower()
+        elif label == "ram":
+            raw = value.lower()
+            if raw.endswith("gi"):
+                raw = raw[:-2]
+            try:
+                ram = int(raw)
+            except ValueError:
+                ram = None
+    return model, ram
+
+
 def parse_bids(raw: Any, usd_hr: Callable[[float], float]) -> list[Bid]:
     out = []
     for item in _list(raw):
         bid = _dict(_dict(item).get("bid"))
         ident = _dict(bid.get("id"))
-        keys = [
-            str(_dict(attr).get("key") or "").split("/")[-1]
-            for offer in _list(bid.get("resources_offer"))
-            for attr in _list(
-                _dict(_dict(_dict(offer).get("resources")).get("gpu")).get("attributes")
-            )
-        ]
+        models: set[str] = set()
+        rams: set[int] = set()
+        for offer in _list(bid.get("resources_offer")):
+            attributes = _dict(_dict(_dict(offer).get("resources")).get("gpu")).get("attributes")
+            for attr in _list(attributes):
+                model, ram = _gpu_attribute(str(_dict(attr).get("key") or ""))
+                if model:
+                    models.add(model)
+                if ram is not None:
+                    rams.add(ram)
+        ram_gi = next(iter(rams)) if len(rams) == 1 else None
         uact = float(_dict(bid.get("price")).get("amount") or 0)
         out.append(
             Bid(
                 Offer(
                     provider=str(ident.get("provider") or ""),
-                    gpu_model=",".join(sorted({k for k in keys if k})) or "cpu",
+                    gpu_model=",".join(sorted(models)) or "cpu",
                     usd_hr=usd_hr(uact),
                     uact=uact,
                     gseq=int(ident.get("gseq") or 1),
                     oseq=int(ident.get("oseq") or 1),
+                    ram_gi=ram_gi,
                 ),
                 str(bid.get("state") or ""),
             )

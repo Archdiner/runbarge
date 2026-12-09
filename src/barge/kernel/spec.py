@@ -13,7 +13,7 @@ ANY_GPU = "any"
 
 _IMAGE = re.compile(r"[a-z0-9][a-z0-9._/:@+-]{0,254}")
 _SIZE = re.compile(r"[0-9]+(\.[0-9]+)?(Mi|Gi|Ti)")
-_MODEL = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
+_MODEL = re.compile(r"[a-z0-9][a-z0-9-]{0,40}(?::[0-9]+(?:gi|mi|ti)?)?")
 _PROVIDER = re.compile(r"akash1[0-9a-z]{38,58}|[A-Za-z0-9._-]{1,80}")
 
 

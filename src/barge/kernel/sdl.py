@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 
 from .ids import RunId
 from .spec import ANY_GPU, DEFAULT_GPU_MODELS, BoxSpec
@@ -9,6 +10,31 @@ from .tags import RUN_ID_ENV, placement_name
 
 AGENT_PORT = 8000
 VENV_DIRS = ("/opt/venv", "/venv", "/.venv", "/app/.venv", "/opt/conda")
+
+
+def split_gpu_model(model: str) -> tuple[str, str | None]:
+    name, _, raw = model.partition(":")
+    if not raw:
+        return name, None
+    match = re.fullmatch(r"([0-9]+)([a-z]*)", raw, re.IGNORECASE)
+    if match is None:
+        return name, None
+    unit = (match.group(2) or "gi").lower()
+    if unit not in ("gi", "mi", "ti"):
+        return name, None
+    suffix = {"gi": "Gi", "mi": "Mi", "ti": "Ti"}[unit]
+    return name, f"{int(match.group(1))}{suffix}"
+
+
+def _gpu_models(models: list[str]) -> str:
+    lines = []
+    for model in models:
+        name, ram = split_gpu_model(model)
+        entry = f"                - model: {name}"
+        if ram is not None:
+            entry += f"\n                  ram: {ram}"
+        lines.append(entry)
+    return "\n".join(lines)
 
 
 def boot_script(agent_source: bytes) -> str:
@@ -45,7 +71,7 @@ def render(
         models_list = list(spec.gpu_models)
         if not models_list or models_list == [ANY_GPU]:
             models_list = list(DEFAULT_GPU_MODELS)
-        models = "\n".join(f"                - model: {m}" for m in models_list)
+        models = _gpu_models(models_list)
         gpu = f"""
         gpu:
           units: {spec.gpus}

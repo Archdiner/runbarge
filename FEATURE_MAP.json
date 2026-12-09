@@ -1,0 +1,2023 @@
+{
+  "commands": [
+    {
+      "args": [],
+      "data_keys": [
+        "active",
+        "ours",
+        "unexpected",
+        "closed_but_active"
+      ],
+      "mcp_tool": "canary",
+      "mode": "read",
+      "outcomes": [
+        "ok",
+        "unexpected_spend",
+        "akash_rejected",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "canary"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "today_usd",
+        "week_usd"
+      ],
+      "mcp_tool": "cost",
+      "mode": "read",
+      "outcomes": [
+        "ok",
+        "partial_inventory",
+        "not_found",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "cost"
+    },
+    {
+      "args": [],
+      "data_keys": [
+        "trial_gpu",
+        "output",
+        "receipt"
+      ],
+      "mcp_tool": null,
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "no_offer",
+        "start_failed",
+        "cancelled",
+        "budget_exceeded",
+        "akash_rejected",
+        "close_unconfirmed",
+        "box_unreachable",
+        "invalid_input",
+        "corrupt_state",
+        "job_failed",
+        "job_lost",
+        "box_unreachable",
+        "download_failed",
+        "budget_exceeded",
+        "close_unconfirmed"
+      ],
+      "rents": true,
+      "verb": "demo"
+    },
+    {
+      "args": [
+        {
+          "default": false,
+          "flag": "--repair",
+          "kind": "bool",
+          "many": false,
+          "name": "repair",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--install-id",
+          "kind": "str",
+          "many": false,
+          "name": "install_id",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "version",
+        "key_valid",
+        "installation"
+      ],
+      "mcp_tool": "doctor",
+      "mode": "read",
+      "outcomes": [
+        "ok",
+        "akash_rejected",
+        "partial_inventory",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "doctor"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": true,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "closed",
+        "cost_usd"
+      ],
+      "mcp_tool": "down",
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "close_unconfirmed",
+        "not_found",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "down"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "job",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "command",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": false,
+          "flag": "--resume",
+          "kind": "bool",
+          "many": false,
+          "name": "resume",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "job",
+        "box",
+        "existing"
+      ],
+      "mcp_tool": "run_job",
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "not_found",
+        "box_unreachable",
+        "invalid_input",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "exec"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "path",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "entries",
+        "total",
+        "truncated"
+      ],
+      "mcp_tool": "files",
+      "mode": "read",
+      "outcomes": [
+        "ok",
+        "not_found",
+        "box_unreachable",
+        "invalid_input",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "files"
+    },
+    {
+      "args": [
+        {
+          "default": false,
+          "flag": "--yes",
+          "kind": "bool",
+          "many": false,
+          "name": "yes",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "closed",
+        "would_close",
+        "foreign"
+      ],
+      "mcp_tool": "gc",
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "close_unconfirmed",
+        "akash_rejected",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "gc"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "remote",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "local",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "path",
+        "bytes",
+        "files"
+      ],
+      "mcp_tool": "get",
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "download_failed",
+        "not_found",
+        "box_unreachable",
+        "invalid_input",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "get"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "job",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": 4000,
+          "flag": "--tail",
+          "kind": "int",
+          "many": false,
+          "name": "tail",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "state",
+        "exit",
+        "log"
+      ],
+      "mcp_tool": "job_status",
+      "mode": "read",
+      "outcomes": [
+        "ok",
+        "not_found",
+        "box_unreachable",
+        "invalid_input",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "job"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "jobs",
+        "unreachable_boxes",
+        "starting_boxes"
+      ],
+      "mcp_tool": "jobs",
+      "mode": "read",
+      "outcomes": [
+        "ok",
+        "partial_inventory",
+        "not_found",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "jobs"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "job",
+          "required": true,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "state",
+        "already"
+      ],
+      "mcp_tool": "kill",
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "not_found",
+        "box_unreachable",
+        "invalid_input",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "kill"
+    },
+    {
+      "args": [
+        {
+          "default": false,
+          "flag": "--providers",
+          "kind": "bool",
+          "many": false,
+          "name": "providers",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "rows"
+      ],
+      "mcp_tool": "ledger",
+      "mode": "read",
+      "outcomes": [
+        "ok",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "ledger"
+    },
+    {
+      "args": [],
+      "data_keys": [
+        "source",
+        "stored",
+        "valid"
+      ],
+      "mcp_tool": null,
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "akash_rejected",
+        "invalid_input"
+      ],
+      "rents": false,
+      "verb": "login"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "job",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": 4000,
+          "flag": "--tail",
+          "kind": "int",
+          "many": false,
+          "name": "tail",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "log"
+      ],
+      "mcp_tool": null,
+      "mode": "read",
+      "outcomes": [
+        "ok",
+        "not_found",
+        "box_unreachable",
+        "invalid_input",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "logs"
+    },
+    {
+      "args": [],
+      "data_keys": [
+        "boxes",
+        "ours_open",
+        "untracked_active_dseq"
+      ],
+      "mcp_tool": "list_active",
+      "mode": "read",
+      "outcomes": [
+        "ok",
+        "partial_inventory",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "ls"
+    },
+    {
+      "args": [],
+      "data_keys": [],
+      "mcp_tool": null,
+      "mode": "write",
+      "outcomes": [
+        "ok"
+      ],
+      "rents": false,
+      "verb": "mcp"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "local",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "remote",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "path",
+        "bytes"
+      ],
+      "mcp_tool": "put",
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "not_found",
+        "box_unreachable",
+        "invalid_input",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "put"
+    },
+    {
+      "args": [
+        {
+          "default": "a100,h100,rtx4090,l40s,a6000,rtx3090",
+          "flag": "--gpu",
+          "kind": "str",
+          "many": false,
+          "name": "gpu",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 1,
+          "flag": "--gpus",
+          "kind": "int",
+          "many": false,
+          "name": "gpus",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 8.0,
+          "flag": "--cpu",
+          "kind": "float",
+          "many": false,
+          "name": "cpu",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "48Gi",
+          "flag": "--mem",
+          "kind": "str",
+          "many": false,
+          "name": "mem",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "60Gi",
+          "flag": "--disk",
+          "kind": "str",
+          "many": false,
+          "name": "disk",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--persist",
+          "kind": "str",
+          "many": false,
+          "name": "persist",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--image",
+          "kind": "str",
+          "many": false,
+          "name": "image",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--setup",
+          "kind": "str",
+          "many": false,
+          "name": "setup",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 3.0,
+          "flag": "--hours",
+          "kind": "float",
+          "many": false,
+          "name": "hours",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 0,
+          "flag": "--max-uact",
+          "kind": "int",
+          "many": false,
+          "name": "max_uact",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--deny",
+          "kind": "str",
+          "many": false,
+          "name": "deny",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 2,
+          "flag": "--retries",
+          "kind": "int",
+          "many": false,
+          "name": "retries",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 0.0,
+          "flag": "--start-timeout",
+          "kind": "float",
+          "many": false,
+          "name": "start_timeout",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": "--budget",
+          "kind": "float",
+          "many": false,
+          "name": "budget",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": false,
+          "flag": "--require-pilot",
+          "kind": "bool",
+          "many": false,
+          "name": "require_pilot",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 1.0,
+          "flag": "--max-usd-hr",
+          "kind": "float",
+          "many": false,
+          "name": "max_usd_hr",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "bids"
+      ],
+      "mcp_tool": "quote",
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "no_offer",
+        "akash_rejected",
+        "close_unconfirmed",
+        "invalid_input"
+      ],
+      "rents": false,
+      "verb": "quote"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": true,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "cost_usd",
+        "attempts",
+        "closed_verified"
+      ],
+      "mcp_tool": "receipt",
+      "mode": "read",
+      "outcomes": [
+        "ok",
+        "not_found",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "receipt"
+    },
+    {
+      "args": [
+        {
+          "default": "",
+          "flag": "--name",
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": "--put",
+          "kind": "str",
+          "many": true,
+          "name": "put",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": "--get",
+          "kind": "str",
+          "many": true,
+          "name": "get",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 60.0,
+          "flag": "--every",
+          "kind": "float",
+          "many": false,
+          "name": "every",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 20.0,
+          "flag": "--unreachable-min",
+          "kind": "float",
+          "many": false,
+          "name": "unreachable_min",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": false,
+          "flag": "--resume",
+          "kind": "bool",
+          "many": false,
+          "name": "resume",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "a100,h100,rtx4090,l40s,a6000,rtx3090",
+          "flag": "--gpu",
+          "kind": "str",
+          "many": false,
+          "name": "gpu",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 1,
+          "flag": "--gpus",
+          "kind": "int",
+          "many": false,
+          "name": "gpus",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 8.0,
+          "flag": "--cpu",
+          "kind": "float",
+          "many": false,
+          "name": "cpu",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "48Gi",
+          "flag": "--mem",
+          "kind": "str",
+          "many": false,
+          "name": "mem",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "60Gi",
+          "flag": "--disk",
+          "kind": "str",
+          "many": false,
+          "name": "disk",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--persist",
+          "kind": "str",
+          "many": false,
+          "name": "persist",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--image",
+          "kind": "str",
+          "many": false,
+          "name": "image",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--setup",
+          "kind": "str",
+          "many": false,
+          "name": "setup",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 3.0,
+          "flag": "--hours",
+          "kind": "float",
+          "many": false,
+          "name": "hours",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 0,
+          "flag": "--max-uact",
+          "kind": "int",
+          "many": false,
+          "name": "max_uact",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--deny",
+          "kind": "str",
+          "many": false,
+          "name": "deny",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 2,
+          "flag": "--retries",
+          "kind": "int",
+          "many": false,
+          "name": "retries",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 0.0,
+          "flag": "--start-timeout",
+          "kind": "float",
+          "many": false,
+          "name": "start_timeout",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": "--budget",
+          "kind": "float",
+          "many": false,
+          "name": "budget",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": false,
+          "flag": "--require-pilot",
+          "kind": "bool",
+          "many": false,
+          "name": "require_pilot",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": "--max-usd-hr",
+          "kind": "float",
+          "many": false,
+          "name": "max_usd_hr",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "command",
+          "required": true,
+          "rest": true
+        }
+      ],
+      "data_keys": [
+        "job_phase",
+        "job_exit",
+        "receipt"
+      ],
+      "mcp_tool": null,
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "no_offer",
+        "start_failed",
+        "cancelled",
+        "budget_exceeded",
+        "akash_rejected",
+        "close_unconfirmed",
+        "box_unreachable",
+        "invalid_input",
+        "corrupt_state",
+        "job_failed",
+        "job_lost",
+        "box_unreachable",
+        "download_failed",
+        "budget_exceeded",
+        "close_unconfirmed"
+      ],
+      "rents": true,
+      "verb": "run"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "command",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": 50.0,
+          "flag": "--timeout",
+          "kind": "float",
+          "many": false,
+          "name": "timeout",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "code",
+        "out",
+        "err"
+      ],
+      "mcp_tool": "sh",
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "job_failed",
+        "not_found",
+        "box_unreachable",
+        "invalid_input",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "sh"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "action",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": ".",
+          "flag": "--path",
+          "kind": "str",
+          "many": false,
+          "name": "path",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": false,
+          "flag": "--force",
+          "kind": "bool",
+          "many": false,
+          "name": "force",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "skill",
+        "agents"
+      ],
+      "mcp_tool": null,
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "invalid_input"
+      ],
+      "rents": false,
+      "verb": "skill"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": true,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "state",
+        "dseq",
+        "url"
+      ],
+      "mcp_tool": "status",
+      "mode": "read",
+      "outcomes": [
+        "ok",
+        "not_found",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "status"
+    },
+    {
+      "args": [
+        {
+          "default": false,
+          "flag": "--yes",
+          "kind": "bool",
+          "many": false,
+          "name": "yes",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": false,
+          "flag": "--purge",
+          "kind": "bool",
+          "many": false,
+          "name": "purge",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "keyring_removed",
+        "state_removed"
+      ],
+      "mcp_tool": null,
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "invalid_input"
+      ],
+      "rents": false,
+      "verb": "uninstall"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": "a100,h100,rtx4090,l40s,a6000,rtx3090",
+          "flag": "--gpu",
+          "kind": "str",
+          "many": false,
+          "name": "gpu",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 1,
+          "flag": "--gpus",
+          "kind": "int",
+          "many": false,
+          "name": "gpus",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 8.0,
+          "flag": "--cpu",
+          "kind": "float",
+          "many": false,
+          "name": "cpu",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "48Gi",
+          "flag": "--mem",
+          "kind": "str",
+          "many": false,
+          "name": "mem",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "60Gi",
+          "flag": "--disk",
+          "kind": "str",
+          "many": false,
+          "name": "disk",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--persist",
+          "kind": "str",
+          "many": false,
+          "name": "persist",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--image",
+          "kind": "str",
+          "many": false,
+          "name": "image",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--setup",
+          "kind": "str",
+          "many": false,
+          "name": "setup",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 3.0,
+          "flag": "--hours",
+          "kind": "float",
+          "many": false,
+          "name": "hours",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 0,
+          "flag": "--max-uact",
+          "kind": "int",
+          "many": false,
+          "name": "max_uact",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--deny",
+          "kind": "str",
+          "many": false,
+          "name": "deny",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 2,
+          "flag": "--retries",
+          "kind": "int",
+          "many": false,
+          "name": "retries",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 0.0,
+          "flag": "--start-timeout",
+          "kind": "float",
+          "many": false,
+          "name": "start_timeout",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": "--budget",
+          "kind": "float",
+          "many": false,
+          "name": "budget",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": false,
+          "flag": "--require-pilot",
+          "kind": "bool",
+          "many": false,
+          "name": "require_pilot",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": "--max-usd-hr",
+          "kind": "float",
+          "many": false,
+          "name": "max_usd_hr",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": false,
+          "flag": "--dry-run",
+          "kind": "bool",
+          "many": false,
+          "name": "dry_run",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "id",
+        "dseq",
+        "provider",
+        "url",
+        "gpu",
+        "usd_hr",
+        "hours",
+        "run_id"
+      ],
+      "mcp_tool": "up",
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "no_offer",
+        "start_failed",
+        "cancelled",
+        "budget_exceeded",
+        "akash_rejected",
+        "close_unconfirmed",
+        "box_unreachable",
+        "invalid_input",
+        "corrupt_state"
+      ],
+      "rents": true,
+      "verb": "up"
+    },
+    {
+      "args": [
+        {
+          "default": false,
+          "flag": "--check",
+          "kind": "bool",
+          "many": false,
+          "name": "check",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "current",
+        "latest",
+        "update_available"
+      ],
+      "mcp_tool": null,
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "start_failed"
+      ],
+      "rents": false,
+      "verb": "update"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "job",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": "--get",
+          "kind": "str",
+          "many": true,
+          "name": "get",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 60.0,
+          "flag": "--every",
+          "kind": "float",
+          "many": false,
+          "name": "every",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 20.0,
+          "flag": "--unreachable-min",
+          "kind": "float",
+          "many": false,
+          "name": "unreachable_min",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": false,
+          "flag": "--down",
+          "kind": "bool",
+          "many": false,
+          "name": "down",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "job_phase",
+        "job_exit",
+        "outputs"
+      ],
+      "mcp_tool": "wait_job",
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "job_failed",
+        "job_lost",
+        "box_unreachable",
+        "download_failed",
+        "budget_exceeded",
+        "close_unconfirmed",
+        "not_found",
+        "box_unreachable",
+        "invalid_input",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "wait"
+    }
+  ],
+  "exit_codes": {
+    "akash_rejected": 13,
+    "box_unreachable": 4,
+    "budget_exceeded": 6,
+    "cancelled": 12,
+    "close_unconfirmed": 5,
+    "corrupt_state": 9,
+    "download_failed": 7,
+    "invalid_input": 2,
+    "job_failed": 1,
+    "job_lost": 3,
+    "no_offer": 10,
+    "not_found": 14,
+    "ok": 0,
+    "partial_inventory": 8,
+    "start_failed": 11,
+    "unexpected_spend": 15
+  },
+  "mcp_tools": [
+    {
+      "description": "check every active deployment on the account against local records",
+      "inputSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "canary",
+      "verb": "canary"
+    },
+    {
+      "description": "one box, or with no name: today, 7 days and open boxes",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "cost",
+      "verb": "cost"
+    },
+    {
+      "description": "check version, key, balance, network and state",
+      "inputSchema": {
+        "properties": {
+          "install_id": {
+            "default": "",
+            "description": "installation id to restore with --repair",
+            "type": "string"
+          },
+          "repair": {
+            "default": false,
+            "description": "rebuild damaged local state without guessing a new identity",
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "doctor",
+      "verb": "doctor"
+    },
+    {
+      "description": "close a box in any phase and wait for Akash to confirm",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "description": "box name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "down",
+      "verb": "down"
+    },
+    {
+      "description": "list files under /w on the box",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "description": "box name",
+            "type": "string"
+          },
+          "path": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "files",
+      "verb": "files"
+    },
+    {
+      "description": "find orphans and expired boxes; --yes closes them",
+      "inputSchema": {
+        "properties": {
+          "yes": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "gc",
+      "verb": "gc"
+    },
+    {
+      "description": "download a file or folder from /w; all or nothing",
+      "inputSchema": {
+        "properties": {
+          "local": {
+            "type": "string"
+          },
+          "name": {
+            "description": "box name",
+            "type": "string"
+          },
+          "remote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "remote"
+        ],
+        "type": "object"
+      },
+      "name": "get",
+      "verb": "get"
+    },
+    {
+      "description": "a job's state, exit code and log tail",
+      "inputSchema": {
+        "properties": {
+          "job": {
+            "description": "job name",
+            "type": "string"
+          },
+          "name": {
+            "description": "box name",
+            "type": "string"
+          },
+          "tail": {
+            "default": 4000,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "job"
+        ],
+        "type": "object"
+      },
+      "name": "job_status",
+      "verb": "job"
+    },
+    {
+      "description": "jobs on one box, or on every open box",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "jobs",
+      "verb": "jobs"
+    },
+    {
+      "description": "stop a job; a no-op once it has ended",
+      "inputSchema": {
+        "properties": {
+          "job": {
+            "description": "job name",
+            "type": "string"
+          },
+          "name": {
+            "description": "box name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "job"
+        ],
+        "type": "object"
+      },
+      "name": "kill",
+      "verb": "kill"
+    },
+    {
+      "description": "every ended lease with its cost",
+      "inputSchema": {
+        "properties": {
+          "providers": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "ledger",
+      "verb": "ledger"
+    },
+    {
+      "description": "open boxes and every active deployment on the account",
+      "inputSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "list_active",
+      "verb": "ls"
+    },
+    {
+      "description": "upload a local file to /w on the box",
+      "inputSchema": {
+        "properties": {
+          "local": {
+            "type": "string"
+          },
+          "name": {
+            "description": "box name",
+            "type": "string"
+          },
+          "remote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "local"
+        ],
+        "type": "object"
+      },
+      "name": "put",
+      "verb": "put"
+    },
+    {
+      "description": "show bids for this request, then close; costs nothing",
+      "inputSchema": {
+        "properties": {
+          "budget": {
+            "description": "hard total in USD for this box, all attempts included",
+            "type": "number"
+          },
+          "cpu": {
+            "default": 8.0,
+            "type": "number"
+          },
+          "deny": {
+            "default": "",
+            "description": "comma list of providers to skip",
+            "type": "string"
+          },
+          "disk": {
+            "default": "60Gi",
+            "type": "string"
+          },
+          "gpu": {
+            "default": "a100,h100,rtx4090,l40s,a6000,rtx3090",
+            "description": "comma list, or 'any' for every nvidia card listed now",
+            "type": "string"
+          },
+          "gpus": {
+            "default": 1,
+            "description": "0 for a CPU-only box",
+            "type": "integer"
+          },
+          "hours": {
+            "default": 3.0,
+            "description": "hard runtime limit",
+            "type": "number"
+          },
+          "image": {
+            "default": "",
+            "type": "string"
+          },
+          "max_uact": {
+            "default": 0,
+            "type": "integer"
+          },
+          "max_usd_hr": {
+            "default": 1.0,
+            "description": "highest price per hour to accept",
+            "type": "number"
+          },
+          "mem": {
+            "default": "48Gi",
+            "type": "string"
+          },
+          "persist": {
+            "default": "",
+            "description": "persistent /w size, e.g. 50Gi",
+            "type": "string"
+          },
+          "require_pilot": {
+            "default": false,
+            "type": "boolean"
+          },
+          "retries": {
+            "default": 2,
+            "type": "integer"
+          },
+          "setup": {
+            "default": "",
+            "type": "string"
+          },
+          "start_timeout": {
+            "default": 0.0,
+            "description": "minutes",
+            "type": "number"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "quote",
+      "verb": "quote"
+    },
+    {
+      "description": "cost of a box over all its attempts, failed ones included",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "description": "box name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "receipt",
+      "verb": "receipt"
+    },
+    {
+      "description": "start a background job on an existing box; never rents",
+      "inputSchema": {
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "job": {
+            "description": "job name",
+            "type": "string"
+          },
+          "name": {
+            "description": "box name",
+            "type": "string"
+          },
+          "resume": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "job",
+          "command"
+        ],
+        "type": "object"
+      },
+      "name": "run_job",
+      "verb": "exec"
+    },
+    {
+      "description": "run a short command, under about 50 s",
+      "inputSchema": {
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "name": {
+            "description": "box name",
+            "type": "string"
+          },
+          "timeout": {
+            "default": 50.0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "command"
+        ],
+        "type": "object"
+      },
+      "name": "sh",
+      "verb": "sh"
+    },
+    {
+      "description": "where a box is: phase, chain, agent, spend",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "description": "box name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "status",
+      "verb": "status"
+    },
+    {
+      "description": "rent a box and return once its agent answers /health",
+      "inputSchema": {
+        "properties": {
+          "budget": {
+            "description": "hard total in USD for this box, all attempts included",
+            "type": "number"
+          },
+          "cpu": {
+            "default": 8.0,
+            "type": "number"
+          },
+          "deny": {
+            "default": "",
+            "description": "comma list of providers to skip",
+            "type": "string"
+          },
+          "disk": {
+            "default": "60Gi",
+            "type": "string"
+          },
+          "dry_run": {
+            "default": false,
+            "description": "print the SDL and stop",
+            "type": "boolean"
+          },
+          "gpu": {
+            "default": "a100,h100,rtx4090,l40s,a6000,rtx3090",
+            "description": "comma list, or 'any' for every nvidia card listed now",
+            "type": "string"
+          },
+          "gpus": {
+            "default": 1,
+            "description": "0 for a CPU-only box",
+            "type": "integer"
+          },
+          "hours": {
+            "default": 3.0,
+            "description": "hard runtime limit",
+            "type": "number"
+          },
+          "image": {
+            "default": "",
+            "type": "string"
+          },
+          "max_uact": {
+            "default": 0,
+            "type": "integer"
+          },
+          "max_usd_hr": {
+            "description": "highest price per hour to accept",
+            "type": "number"
+          },
+          "mem": {
+            "default": "48Gi",
+            "type": "string"
+          },
+          "name": {
+            "description": "box name",
+            "type": "string"
+          },
+          "persist": {
+            "default": "",
+            "description": "persistent /w size, e.g. 50Gi",
+            "type": "string"
+          },
+          "require_pilot": {
+            "default": false,
+            "type": "boolean"
+          },
+          "retries": {
+            "default": 2,
+            "type": "integer"
+          },
+          "setup": {
+            "default": "",
+            "type": "string"
+          },
+          "start_timeout": {
+            "default": 0.0,
+            "description": "minutes",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "max_usd_hr"
+        ],
+        "type": "object"
+      },
+      "name": "up",
+      "verb": "up"
+    },
+    {
+      "description": "block until a job ends, then fetch outputs and optionally close",
+      "inputSchema": {
+        "properties": {
+          "down": {
+            "default": false,
+            "type": "boolean"
+          },
+          "every": {
+            "default": 60.0,
+            "description": "seconds between checks",
+            "type": "number"
+          },
+          "get": {
+            "description": "REMOTE[:LOCAL] to fetch after the job ends",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "job": {
+            "description": "job name",
+            "type": "string"
+          },
+          "name": {
+            "description": "box name",
+            "type": "string"
+          },
+          "unreachable_min": {
+            "default": 20.0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "job"
+        ],
+        "type": "object"
+      },
+      "name": "wait_job",
+      "verb": "wait"
+    }
+  ],
+  "version": "0.2.0"
+}
