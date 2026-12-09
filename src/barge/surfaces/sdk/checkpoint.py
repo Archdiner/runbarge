@@ -74,46 +74,19 @@ def _contained_dest(base: Path, rel_path: str) -> Path:
     return candidate
 
 
-def _copy_atomic_and_hash(src: Path, dest: Path) -> tuple[int, str]:
+def _stage_copy(src: Path, staged: Path) -> tuple[int, str]:
     if not src.is_file():
         raise InvalidInput(f"checkpoint source {src} is not a file")
-    src_resolved = src.resolve()
-    dest_resolved = dest.resolve()
-    if src_resolved == dest_resolved:
-        return dest.stat().st_size, _sha256_file(dest)
-
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_name(f".{dest.name}.tmp-{secrets.token_hex(6)}")
     digest = hashlib.sha256()
     size = 0
-    try:
-        with src.open("rb") as in_fh, tmp.open("wb") as out_fh:
-            for chunk in iter(lambda: in_fh.read(_CHUNK_BYTES), b""):
-                out_fh.write(chunk)
-                digest.update(chunk)
-                size += len(chunk)
-            out_fh.flush()
-            os.fsync(out_fh.fileno())
-        os.replace(tmp, dest)
-    finally:
-        if tmp.exists():
-            tmp.unlink()
+    with src.open("rb") as in_fh, staged.open("wb") as out_fh:
+        for chunk in iter(lambda: in_fh.read(_CHUNK_BYTES), b""):
+            out_fh.write(chunk)
+            digest.update(chunk)
+            size += len(chunk)
+        out_fh.flush()
+        os.fsync(out_fh.fileno())
     return size, digest.hexdigest()
-
-
-def _write_manifest_atomic(base: Path, manifest: CheckpointManifest) -> None:
-    target = base / "manifest.json"
-    tmp = base / f".manifest.json.tmp-{secrets.token_hex(6)}"
-    payload = json.dumps(manifest.to_dict(), sort_keys=True, indent=2).encode("utf-8")
-    try:
-        with tmp.open("wb") as fh:
-            fh.write(payload)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp, target)
-    finally:
-        if tmp.exists():
-            tmp.unlink()
 
 
 def checkpoint(
@@ -125,7 +98,12 @@ def checkpoint(
     run_id: str | None = None,
     extra: Mapping[str, Any] | None = None,
 ) -> CheckpointManifest:
-    """Stage checkpoint files into ckpt_dir and atomically commit manifest.json."""
+    """Stage checkpoint files into ckpt_dir and atomically commit manifest.json.
+
+    Nothing already on disk is touched until every new file is staged and the
+    new manifest is written, so a failure mid-copy or mid-manifest leaves the
+    previous checkpoint intact.
+    """
     if isinstance(step, bool) or not isinstance(step, int) or step < 0:
         raise InvalidInput(f"step must be a non-negative integer, got {step!r}")
     if isinstance(files, (str, bytes, Path)):
@@ -151,22 +129,80 @@ def checkpoint(
                 rel = src_path.name
             pairs.append((rel, src_path))
 
-    ckpt_files: list[CheckpointFile] = []
-    for rel, src_path in pairs:
-        dest = _contained_dest(base, rel)
-        size, sha256 = _copy_atomic_and_hash(src_path, dest)
-        ckpt_files.append(CheckpointFile(rel_path=rel, size=size, sha256=sha256))
+    token = secrets.token_hex(6)
+    manifest_path = base / "manifest.json"
+    tmp_manifest = base / f".manifest.json.tmp-{token}"
+    staged: dict[Path, Path] = {}
+    backups: dict[Path, Path] = {}
+    try:
+        ckpt_files: list[CheckpointFile] = []
+        for rel, src_path in pairs:
+            dest = _contained_dest(base, rel)
+            if src_path.resolve() == dest.resolve():
+                if not dest.is_file():
+                    raise InvalidInput(f"checkpoint source {dest} is not a file")
+                size = dest.stat().st_size
+                sha256 = _sha256_file(dest)
+            else:
+                if dest.is_dir():
+                    raise InvalidInput(f"checkpoint destination {dest} is a directory")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                stage = dest.with_name(f".{dest.name}.barge-stage-{token}")
+                size, sha256 = _stage_copy(src_path, stage)
+                staged[dest] = stage
+            ckpt_files.append(CheckpointFile(rel_path=rel, size=size, sha256=sha256))
 
-    manifest = CheckpointManifest(
-        run_id=resolved_run,
-        epoch=resolved_epoch,
-        step=step,
-        created_at=time.time(),
-        files=tuple(ckpt_files),
-        extra=dict(extra or {}),
-    )
-    _write_manifest_atomic(base, manifest)
-    return manifest
+        manifest = CheckpointManifest(
+            run_id=resolved_run,
+            epoch=resolved_epoch,
+            step=step,
+            created_at=time.time(),
+            files=tuple(ckpt_files),
+            extra=dict(extra or {}),
+        )
+        payload = json.dumps(manifest.to_dict(), sort_keys=True, indent=2).encode("utf-8")
+        with tmp_manifest.open("wb") as fh:
+            fh.write(payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+
+        placed: list[Path] = []
+        try:
+            for dest, stage in staged.items():
+                if os.path.lexists(dest):
+                    backup = dest.with_name(f".{dest.name}.barge-prev-{token}")
+                    os.replace(dest, backup)
+                    backups[dest] = backup
+                os.replace(stage, dest)
+                placed.append(dest)
+            os.replace(tmp_manifest, manifest_path)
+        except BaseException:
+            for dest in staged:
+                previous = backups.get(dest)
+                if previous is not None and os.path.lexists(previous):
+                    os.replace(previous, dest)
+                elif dest in placed and dest not in backups:
+                    try:
+                        dest.unlink()
+                    except OSError:
+                        pass
+            raise
+        for backup in backups.values():
+            try:
+                backup.unlink()
+            except OSError:
+                pass
+        return manifest
+    finally:
+        for stage in staged.values():
+            try:
+                stage.unlink()
+            except OSError:
+                pass
+        try:
+            tmp_manifest.unlink()
+        except OSError:
+            pass
 
 
 def latest_checkpoint(ckpt_dir: str | Path | None = None) -> CheckpointManifest | None:

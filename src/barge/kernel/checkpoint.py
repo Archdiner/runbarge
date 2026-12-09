@@ -10,8 +10,10 @@ from .outcome import InvalidInput
 
 _SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
 
+RESERVED_CHECKPOINT_NAMES = ("manifest.json", "latest.json")
 
-def validate_rel_path(raw: str) -> str:
+
+def validate_rel_path(raw: str, *, allow_reserved: bool = False) -> str:
     """Validate a safe POSIX relative path inside a checkpoint directory."""
     if not isinstance(raw, str) or not raw:
         raise InvalidInput("checkpoint relative path must be a non-empty string")
@@ -20,6 +22,10 @@ def validate_rel_path(raw: str) -> str:
     parts = raw.split("/")
     if any(part in ("", ".", "..") for part in parts):
         raise InvalidInput(f"checkpoint path {raw!r} may not contain '.', '..', or empty segments")
+    if not allow_reserved and raw in RESERVED_CHECKPOINT_NAMES:
+        raise InvalidInput(
+            "checkpoint payload may not use reserved name 'manifest.json' or 'latest.json'"
+        )
     return raw
 
 
@@ -157,7 +163,7 @@ class PresignedGrant:
     step: int
 
     def __post_init__(self) -> None:
-        validate_rel_path(self.rel_path)
+        validate_rel_path(self.rel_path, allow_reserved=True)
         if not isinstance(self.put_url, str) or not self.put_url.startswith(
             ("http://", "https://")
         ):
