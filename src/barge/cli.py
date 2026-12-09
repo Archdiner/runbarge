@@ -61,7 +61,8 @@ def _receipt(box: Box) -> None:
     if r.get("uact_per_block"):
         print(
             f"price     {r['uact_per_block']:g} uact/block, priced at "
-            f"{r['block_seconds']:g} s blocks; Akash's billed amount shows in `barge cost`"
+            f"{r['block_seconds']:g} s blocks; Akash's billed amount appears in "
+            "`barge cost` after a few minutes"
         )
     print(f"paid from {FUNDING.get(r.get('funding', 'unknown'), r.get('funding'))}")
     print(f"outputs   {len(r['outputs'])}")
@@ -297,7 +298,7 @@ def _explain(exc: BaseException) -> str:
     if isinstance(exc, BootFailed):
         return (
             f"{exc}. Barge did not retry on another provider, because the same image would "
-            "fail there too. Check the image with `--gpus 0` on a cheap CPU box first"
+            "fail there too"
         )
     if isinstance(exc, (SetupFailed, Cancelled)):
         return str(exc)
@@ -458,6 +459,30 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.cmd in ("down", "status", "cost") and args.name:
+            closed = _closed_record(cfg, args.name)
+            if closed is not None and args.cmd in ("down", "status"):
+                if args.cmd == "down":
+                    if args.json:
+                        _json_out({"box": args.name, "closed": True, "already": True})
+                    else:
+                        print(f"{args.name} is already closed")
+                    return 0
+                created = float(closed.get("created") or 0)
+                ended = float(closed.get("closed") or 0)
+                view = {
+                    "name": args.name,
+                    "dseq": closed.get("dseq"),
+                    "state": "closed",
+                    "url": closed.get("url") or "",
+                    "gpu": closed.get("gpu"),
+                    "usd_hr": float(closed.get("usd_hr") or 0),
+                    "age_h": round(max(0.0, ended - created) / 3600, 3),
+                    "spent_usd": float(closed.get("est_cost_usd") or 0),
+                    "restarts": int(closed.get("restarts") or 0),
+                    "note": closed.get("note") or "",
+                }
+                _json_out(view)
+                return 0
             starting = _starting_record(cfg, args.name)
             if starting is not None:
                 if args.cmd == "down":
@@ -666,6 +691,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"closed orphan {dseq}")
             for dseq in result["orphans"]:
                 print(f"would close orphan {dseq}")
+            for dseq in result["unknown"]:
+                print(f"barge deployment {dseq} has a redacted tag, owner unknown; not closing")
             for tag in result["foreign"]:
                 print(f"foreign {tag}")
             now = time.time()
@@ -679,7 +706,12 @@ def main(argv: list[str] | None = None) -> int:
             if not victims:
                 if args.json:
                     _json_out(
-                        {"closed": result["closed"], "foreign": result["foreign"], "victims": []}
+                        {
+                            "closed": result["closed"],
+                            "unknown": result["unknown"],
+                            "foreign": result["foreign"],
+                            "victims": [],
+                        }
                     )
                 else:
                     print("nothing past its deadline")
@@ -690,6 +722,7 @@ def main(argv: list[str] | None = None) -> int:
                     _json_out(
                         {
                             "closed": result["closed"],
+                            "unknown": result["unknown"],
                             "foreign": result["foreign"],
                             "would_close": plan,
                         }
@@ -709,7 +742,12 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"closed {data['name']} dseq={data.get('dseq')}")
             if args.json:
                 _json_out(
-                    {"closed": result["closed"], "foreign": result["foreign"], "closed_now": closed}
+                    {
+                        "closed": result["closed"],
+                        "unknown": result["unknown"],
+                        "foreign": result["foreign"],
+                        "closed_now": closed,
+                    }
                 )
             else:
                 _print_active(cfg)
@@ -793,7 +831,8 @@ def _print_spend(summary: dict[str, Any]) -> None:
     print(f"never ran  ${summary['never_ready_usd']:.4f}  (boxes that never got ready)")
     if summary["account_today_usd"] is not None:
         print(
-            f"Akash says the whole account spent ${summary['account_today_usd']:.2f} today, "
+            f"Akash says all installs plus Console activity spent "
+            f"${summary['account_today_usd']:.2f} today, "
             f"${summary['account_week_usd']:.2f} this week"
         )
     for box in summary["open"]:
@@ -808,6 +847,14 @@ def _print_spend(summary: dict[str, Any]) -> None:
             f"  {item['day']}  {item['box']!s:16s} {item['kind']:7s} "
             f"${paid:.4f} {tag}  {item['note']}"
         )
+
+
+def _closed_record(cfg: Config, name: str) -> dict[str, Any] | None:
+    state = State(cfg)
+    if not state.exists(name):
+        return None
+    data = state.load(name)
+    return data if data.get("closed") else None
 
 
 def _starting_record(cfg: Config, name: str) -> dict[str, Any] | None:
@@ -884,6 +931,7 @@ def _print_active(cfg: Config, json_out: bool = False) -> None:
         label = row.name or "-"
         money = f"${row.usd_hr:.3f}/h ${row.spent_usd:.4f} so far" if row.usd_hr else ""
         print(f"{label:16s} {row.dseq:16s} {row.phase:9s} {row.gpu:8s} {money:28s} {row.owner}")
+    print(f"\n{sum(1 for row in rows if row.name)} open on this machine")
 
 
 if __name__ == "__main__":

@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from .tags import UNKNOWN_TAG
+
 GONE = ("closed", "missing")
 
 
@@ -72,6 +74,8 @@ def inventory(
             continue
         if not tag:
             owner = "not barge"
+        elif tag == UNKNOWN_TAG:
+            owner = "barge, owner unknown"
         elif tag.startswith(f"{installation_id}:"):
             owner = "this barge install, no local record"
         else:
