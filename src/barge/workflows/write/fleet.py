@@ -95,16 +95,18 @@ def quote(env: WriteEnv, spec: BoxSpec, budget: ExecutionBudget) -> Outcome:
         s.say(f"quote deployment {which} created, collecting bids for {env.settings.bid_wait_s:g}s")
         offers = [b.offer for b in _bids(s, epoch, which)]
     finally:
-        attempt = s.fresh().attempts[epoch]
-        if not attempt.terminal and attempt.phase is not BoxPhase.INTENT:
-            result = close_verified(env, record.run, epoch, budget, BoxEvent.CLOSE_REQUESTED)
-            if not result.verified:
-                raise CloseUnconfirmed(result.detail, ["barge gc --yes"])
-        elif attempt.phase is BoxPhase.INTENT:
-            close_verified(env, record.run, epoch, budget, BoxEvent.CLOSE_REQUESTED)
-        finish_run(env, record.run, "quote")
-        if lease is not None:
-            lease.release()
+        try:
+            attempt = s.fresh().attempts[epoch]
+            if not attempt.terminal and attempt.phase is not BoxPhase.INTENT:
+                result = close_verified(env, record.run, epoch, budget, BoxEvent.CLOSE_REQUESTED)
+                if not result.verified:
+                    raise CloseUnconfirmed(result.detail, ["barge gc --yes"])
+            elif attempt.phase is BoxPhase.INTENT:
+                close_verified(env, record.run, epoch, budget, BoxEvent.CLOSE_REQUESTED)
+        finally:
+            finish_run(env, record.run, "quote")
+            if lease is not None:
+                lease.release()
     deny = set(spec.deny_providers) | set(env.settings.deny_providers)
     usable = [o for o in offers if o.provider not in deny and o.usd_hr <= spec.max_usd_hr + 1e-9]
     data: dict[str, Any] = {

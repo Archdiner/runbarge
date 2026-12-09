@@ -58,7 +58,7 @@ class RunCost:
 
 def attempt_billable_end(attempt: AttemptCost, now: float) -> float:
     if attempt.phase is BoxPhase.CLOSED and attempt.closed_at is not None:
-        return min(attempt.closed_at, attempt.runtime_deadline)
+        return attempt.closed_at
     if attempt.phase is BoxPhase.CLOSE_UNCONFIRMED:
         return attempt.runtime_deadline
     return min(now, attempt.runtime_deadline)

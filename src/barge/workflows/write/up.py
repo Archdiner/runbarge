@@ -13,6 +13,7 @@ from ...kernel.accounting import (
     Rates,
     budget_exhausted,
     runtime_hours_for_attempt,
+    runtime_limit_hours,
     worst_case_spend,
 )
 from ...kernel.budget import ExecutionBudget
@@ -320,7 +321,7 @@ def _attempt(
             )
         raise DeadlineExceeded(f"the {spec.hours:g}h limit is used up")
     with s.env.writer().write_tx() as tx:
-        epoch = tx.add_attempt(record.run, now, now + runtime * 3600)
+        epoch = tx.add_attempt(record.run, now, now + runtime_limit_hours(runtime) * 3600.0)
         current = tx.run(record.run)
         if current is not None and current.cancel is not None:
             apply_in(tx, record.run, epoch, BoxEvent.CANCEL, None, s.rates, now)
@@ -361,7 +362,6 @@ def _attempt(
             once(s.env.console().create_lease(which, chosen), s.budget)
         except (TransientError, DefinitiveError, DeadlineExceeded) as exc:
             s.say(f"lease call said: {exc} (checking whether it exists)")
-        s.stop_check(epoch)
         leased_at = s.env.clock.now()
         apply(
             s.env,
@@ -375,6 +375,7 @@ def _attempt(
                 leased_at=leased_at,
             ),
         )
+        s.stop_check(epoch)
         why = why_chosen(chosen, rank_offers(offers, spec.max_usd_hr, deny), history)
         s.say(
             f"leased {chosen.provider} {chosen.gpu_model} at ${chosen.usd_hr:.4f}/h "
@@ -402,6 +403,8 @@ def _attempt(
             BoxEvent.HEALTH_OK,
             AttemptUpdate(boot_id=boot_id, ready_at=s.env.clock.now()),
         ).attempt
+        if ready.phase is not BoxPhase.READY:
+            raise Cancelled("box was closed while becoming ready")
         if spec.setup:
             _wait_setup(s, epoch, url, token)
         return ready
@@ -412,6 +415,13 @@ def _attempt(
         s.fail_close(epoch, "image", str(exc))
         raise
     except (Cancelled, BudgetExceeded, DeadlineExceeded, NoOffer, SetupFailed, CloseUnconfirmed):
+        attempt_now = s.fresh().attempts[epoch]
+        if (
+            attempt_now.dseq is not None
+            and not attempt_now.terminal
+            and attempt_now.phase not in (BoxPhase.CLOSING, BoxPhase.CLOSE_UNCONFIRMED)
+        ):
+            close_verified(s.env, record.run, epoch, s.budget, BoxEvent.CANCEL)
         raise
     except BaseException as exc:
         attempt_now = s.fresh().attempts[epoch]
@@ -469,7 +479,7 @@ def _start(env: WriteEnv, record: RunRecord, budget: ExecutionBudget) -> RunReco
 
 def _new_run(env: WriteEnv, name: BoxName, spec: BoxSpec) -> RunRecord:
     now = env.clock.now()
-    record = RunRecord(
+    return RunRecord(
         run=run_id(env.installation, run_token(secrets.token_hex(8))),
         name=name,
         kind="box",
@@ -478,9 +488,6 @@ def _new_run(env: WriteEnv, name: BoxName, spec: BoxSpec) -> RunRecord:
         deadline=now + spec.hours * 3600,
         owner=this_owner(),
     )
-    with env.writer().write_tx() as tx:
-        tx.create_run(record)
-    return record
 
 
 def _ready_existing(env: WriteEnv, record: RunRecord) -> RunRecord:
@@ -543,13 +550,22 @@ def start_box(env: WriteEnv, name: BoxName, spec: BoxSpec, budget: ExecutionBudg
                     [f"barge down {name}", "barge gc --yes"],
                 )
             continue
-        try:
-            record = _new_run(env, name, spec)
-        except NameTaken:
-            continue
+        problem = daily_budget_problem(env, spec, False)
+        if problem is not None:
+            raise BudgetExceeded(problem)
+        record = _new_run(env, name, spec)
         lease = hold(env.root, record.run)
         if lease is None:
             raise InvalidInput(f"could not take the liveness lock for {record.run}")
+        try:
+            with env.writer().write_tx() as tx:
+                tx.create_run(record)
+        except NameTaken:
+            lease.release()
+            continue
+        except BaseException:
+            lease.release()
+            raise
         try:
             return _start(env, record, budget)
         finally:
@@ -576,7 +592,12 @@ def daily_budget_problem(env: WriteEnv, spec: BoxSpec, require_pilot: bool) -> s
             for r in rows
             if utc_day(float(r.get("closed") or r.get("created") or 0)) == today
         )
-        committed = sum(worst_case_spend(r.cost(), rates, math.inf) for r in live)
+        committed = sum(
+            max(worst_case_spend(r.cost(), rates, math.inf), r.spec.ceiling_usd)
+            if r.current is None or r.current.leased_at is None
+            else worst_case_spend(r.cost(), rates, math.inf)
+            for r in live
+        )
         worst = spec.ceiling_usd
         if spent + committed + worst > env.settings.budget_usd_per_day + 1e-9:
             return (

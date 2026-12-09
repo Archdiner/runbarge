@@ -125,6 +125,17 @@ def _legacy_run(installation: InstallId, raw: Any) -> RunId:
     return parsed
 
 
+def _disambiguate_box_name(tx: WriteTx, box: BoxName, rid: RunId) -> BoxName:
+    stem = str(box).rstrip(".-_") or "box"
+    for n in range(100):
+        suffix = f"-{rid[-8:]}" if n == 0 else f"-{rid[-8:]}-{n}"
+        trimmed = stem[: 63 - len(suffix)]
+        candidate = BoxName(f"{trimmed}{suffix}")
+        if tx.live_box(candidate) is None:
+            return candidate
+    return box
+
+
 def _legacy_spec(data: dict[str, Any]) -> BoxSpec:
     spec = data.get("spec")
     raw: dict[str, Any] = spec if isinstance(spec, dict) else {}
@@ -157,6 +168,8 @@ def _import_record(
         box = BoxName(name) if kind == "quote" else BoxName(str(data.get("name") or name))
     except InvalidInput:
         box = BoxName(f"legacy-{rid[-8:]}")
+    if kind == "box" and tx.live_box(box) is not None:
+        box = _disambiguate_box_name(tx, box, rid)
     tx.create_run(
         RunRecord(
             run=rid,
@@ -331,6 +344,8 @@ def repair(root: Path, explicit: InstallId | None) -> dict[str, Any]:
     store = WriteStore(root)
     with store.write_tx() as tx:
         _write_identity(tx, root, chosen)
+        if _has_legacy_state(root) or (root / LEGACY_ID).exists():
+            _import_legacy(tx, root, chosen)
         tx.set_meta("legacy_imported", "1")
     report["installation"] = chosen
     report["source"] = "explicit" if explicit else ("mirror" if mirror else "barge 0.1 file")
