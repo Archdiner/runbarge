@@ -559,6 +559,17 @@ deployment:
             raise
         return str((dep.get("deployment") or {}).get("state") or "unknown")
 
+    def funding(self) -> str | None:
+        try:
+            me = self.api("GET", "/user/me")
+            user = (me.get("data") or me).get("id")
+            wallets = self.api("GET", f"/wallets?userId={user}").get("data") or []
+        except (AkashError, AttributeError):
+            return None
+        if not wallets:
+            return None
+        return "trial" if wallets[0].get("isTrialing") else "balance"
+
     def balance(self) -> float | None:
         try:
             data = self.api("GET", "/balances")["data"]

@@ -38,6 +38,13 @@ def _json_out(obj: Any) -> None:
     print(json.dumps(obj, indent=1, sort_keys=True))
 
 
+FUNDING = {
+    "trial": "Akash trial credit (the account is in its trial)",
+    "balance": "your Akash balance",
+    "unknown": "unknown (Akash did not say)",
+}
+
+
 def _receipt(box: Box) -> None:
     r = box.receipt
     if not r:
@@ -46,13 +53,13 @@ def _receipt(box: Box) -> None:
     print(f"gpu       {r['gpu']}")
     print(f"provider  {r['provider']}")
     print(f"wall      {r['wall_s']}s")
-    print(f"cost      ${r['cost_usd']:.4f} at ${r['usd_hr']:.3f}/h")
-    funding = (
-        "trial GPU credit, your balance was not charged"
-        if r.get("funding") == "trial"
-        else "your balance"
-    )
-    print(f"funding   {funding}")
+    print(f"cost      ${r['cost_usd']:.4f} estimated at ${r['usd_hr']:.3f}/h")
+    if r.get("uact_per_block"):
+        print(
+            f"price     {r['uact_per_block']:g} uact/block, priced at "
+            f"{r['block_seconds']:g} s blocks; Akash's billed amount shows in `barge cost`"
+        )
+    print(f"paid from {FUNDING.get(r.get('funding', 'unknown'), r.get('funding'))}")
     print(f"outputs   {len(r['outputs'])}")
     for path in r["outputs"]:
         print(f"          {path}")
@@ -597,8 +604,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{kind}  {result['gpu']}  {result['provider']}")
                 print(f"exit    {result['exit']}")
                 print(f"cost    ${result['cost_usd']:.4f} list price")
-                funding = "trial GPU program" if result["trial_gpu"] else "your balance"
-                print(f"funding {funding}")
+                print(f"paid    {FUNDING.get(result['funding'], result['funding'])}")
                 print(f"output  {result['output'].strip()}")
             return 0 if result["exit"] == 0 else 4
 
