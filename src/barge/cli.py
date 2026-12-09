@@ -15,16 +15,20 @@ from .backends.akash import AkashBackend
 from .backends.base import DEFAULT_GPU_MODELS, BoxSpec
 from .config import Config, load_config
 from .core import ledger as ledger_mod
+from .core.inventory import inventory
 from .core.job import Box, Job
 from .core.state import State
 from .errors import (
     AkashError,
     BargeError,
+    BootFailed,
     BoxError,
     BudgetError,
+    Cancelled,
     CloseFailed,
     JobLost,
     NoBid,
+    SetupFailed,
     StartFailed,
     Unreachable,
 )
@@ -32,6 +36,17 @@ from .errors import (
 
 def _json_out(obj: Any) -> None:
     print(json.dumps(obj, indent=1, sort_keys=True))
+
+
+def job_command(argv: list[str]) -> str:
+    return argv[0] if len(argv) == 1 else shlex.join(argv)
+
+
+FUNDING = {
+    "trial": "Akash trial credit (the account is in its trial)",
+    "balance": "your Akash balance",
+    "unknown": "unknown (Akash did not say)",
+}
 
 
 def _receipt(box: Box) -> None:
@@ -42,13 +57,14 @@ def _receipt(box: Box) -> None:
     print(f"gpu       {r['gpu']}")
     print(f"provider  {r['provider']}")
     print(f"wall      {r['wall_s']}s")
-    print(f"cost      ${r['cost_usd']:.4f} at ${r['usd_hr']:.3f}/h")
-    funding = (
-        "trial GPU credit, your balance was not charged"
-        if r.get("funding") == "trial"
-        else "your balance"
-    )
-    print(f"funding   {funding}")
+    print(f"cost      ${r['cost_usd']:.4f} estimated at ${r['usd_hr']:.3f}/h")
+    if r.get("uact_per_block"):
+        print(
+            f"price     {r['uact_per_block']:g} uact/block, priced at "
+            f"{r['block_seconds']:g} s blocks; Akash's billed amount appears in "
+            "`barge cost` after a few minutes"
+        )
+    print(f"paid from {FUNDING.get(r.get('funding', 'unknown'), r.get('funding'))}")
     print(f"outputs   {len(r['outputs'])}")
     for path in r["outputs"]:
         print(f"          {path}")
@@ -231,7 +247,9 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--every", type=float, default=60.0)
     x.add_argument("--unreachable-min", type=float, default=20.0)
 
-    for name in ("cost", "status", "down"):
+    x = sub.add_parser("cost", help="one box, or with no name: today, 7 days, and open boxes")
+    x.add_argument("name", nargs="?")
+    for name in ("status", "down"):
         x = sub.add_parser(name)
         x.add_argument("name")
 
@@ -277,6 +295,13 @@ def _explain(exc: BaseException) -> str:
             "close was not confirmed. Run `barge ls`, then `barge gc --yes`; "
             "do not assume it closed"
         )
+    if isinstance(exc, BootFailed):
+        return (
+            f"{exc}. Barge did not retry on another provider, because the same image would "
+            "fail there too"
+        )
+    if isinstance(exc, (SetupFailed, Cancelled)):
+        return str(exc)
     if isinstance(exc, StartFailed):
         return f"{exc}. Run `barge quote` to see bids, or retry with a larger --start-timeout"
     if isinstance(exc, BudgetError):
@@ -310,6 +335,7 @@ def main(argv: list[str] | None = None) -> int:
     if getattr(args, "start_timeout", 0):
         cfg.start_timeout_min = args.start_timeout
         cfg.gpu_start_timeout_min = args.start_timeout
+        cfg.start_timeout_set = True
 
     if args.cmd and args.cmd not in ("update", "doctor", "mcp"):
         notice = onboarding.maybe_notify_update(cfg)
@@ -319,17 +345,20 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.cmd == "quote":
             spec = _spec(args)
-            offers = AkashBackend(cfg).quote(spec)
+            backend = AkashBackend(cfg)
+            offers = backend.quote(spec)
+            deny = set(spec.deny_providers)
+            usable = [o for o in offers if o.provider not in deny]
+            found = None if usable else backend.explain(spec, offers, deny)
             if args.json:
                 _json_out([o.to_dict() for o in offers])
             else:
                 for o in offers:
-                    tag = "  denied" if o.provider in spec.deny_providers else ""
+                    tag = "  denied" if o.provider in deny else ""
                     print(f"  bid {o.provider}  {o.gpu_model:<14} ~${o.usd_hr:.3f}/h{tag}")
-            if not offers:
-                print("no bids", file=sys.stderr)
-                return 4
-            return 0
+            if found is not None:
+                print(found.message(), file=sys.stderr)
+            return 0 if usable else 4
 
         if args.cmd == "up":
             spec = _spec(args)
@@ -381,7 +410,7 @@ def main(argv: list[str] | None = None) -> int:
                 for pair in args.put:
                     local, _, remote = pair.partition(":")
                     box.put(local, remote or None)
-                job = box.run("job", shlex.join(cmd), resume=args.resume)
+                job = box.run("job", job_command(cmd), resume=args.resume)
                 rc = job.wait(
                     get=args.get,
                     down=True,
@@ -420,6 +449,55 @@ def main(argv: list[str] | None = None) -> int:
                         state = f"exit {info.get('exit')}"
                     print(f"  {job_name:<16} {state}")
             return 0
+
+        if args.cmd == "cost" and not args.name:
+            summary = _spend(cfg)
+            if args.json:
+                _json_out(summary)
+            else:
+                _print_spend(summary)
+            return 0
+
+        if args.cmd in ("down", "status", "cost") and args.name:
+            closed = _closed_record(cfg, args.name)
+            if closed is not None and args.cmd in ("down", "status"):
+                if args.cmd == "down":
+                    if args.json:
+                        _json_out({"box": args.name, "closed": True, "already": True})
+                    else:
+                        print(f"{args.name} is already closed")
+                    return 0
+                created = float(closed.get("created") or 0)
+                ended = float(closed.get("closed") or 0)
+                view = {
+                    "name": args.name,
+                    "dseq": closed.get("dseq"),
+                    "state": "closed",
+                    "url": closed.get("url") or "",
+                    "gpu": closed.get("gpu"),
+                    "usd_hr": float(closed.get("usd_hr") or 0),
+                    "age_h": round(max(0.0, ended - created) / 3600, 3),
+                    "spent_usd": float(closed.get("est_cost_usd") or 0),
+                    "restarts": int(closed.get("restarts") or 0),
+                    "note": closed.get("note") or "",
+                }
+                _json_out(view)
+                return 0
+            starting = _starting_record(cfg, args.name)
+            if starting is not None:
+                if args.cmd == "down":
+                    result = Box.stop_starting(args.name, cfg=cfg)
+                    if args.json:
+                        _json_out(result)
+                    else:
+                        print(
+                            f"closed {args.name} while it was {result['phase']}; "
+                            f"billed about ${result['cost_usd']:.4f}"
+                        )
+                        _print_active(cfg)
+                    return 0
+                _json_out(_starting_view(starting))
+                return 0
 
         if args.cmd in (
             "put",
@@ -566,8 +644,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{kind}  {result['gpu']}  {result['provider']}")
                 print(f"exit    {result['exit']}")
                 print(f"cost    ${result['cost_usd']:.4f} list price")
-                funding = "trial GPU program" if result["trial_gpu"] else "your balance"
-                print(f"funding {funding}")
+                print(f"paid    {FUNDING.get(result['funding'], result['funding'])}")
                 print(f"output  {result['output'].strip()}")
             return 0 if result["exit"] == 0 else 4
 
@@ -614,6 +691,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"closed orphan {dseq}")
             for dseq in result["orphans"]:
                 print(f"would close orphan {dseq}")
+            for dseq in result["unknown"]:
+                print(f"barge deployment {dseq} has a redacted tag, owner unknown; not closing")
             for tag in result["foreign"]:
                 print(f"foreign {tag}")
             now = time.time()
@@ -627,7 +706,12 @@ def main(argv: list[str] | None = None) -> int:
             if not victims:
                 if args.json:
                     _json_out(
-                        {"closed": result["closed"], "foreign": result["foreign"], "victims": []}
+                        {
+                            "closed": result["closed"],
+                            "unknown": result["unknown"],
+                            "foreign": result["foreign"],
+                            "victims": [],
+                        }
                     )
                 else:
                     print("nothing past its deadline")
@@ -638,6 +722,7 @@ def main(argv: list[str] | None = None) -> int:
                     _json_out(
                         {
                             "closed": result["closed"],
+                            "unknown": result["unknown"],
                             "foreign": result["foreign"],
                             "would_close": plan,
                         }
@@ -657,7 +742,12 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"closed {data['name']} dseq={data.get('dseq')}")
             if args.json:
                 _json_out(
-                    {"closed": result["closed"], "foreign": result["foreign"], "closed_now": closed}
+                    {
+                        "closed": result["closed"],
+                        "unknown": result["unknown"],
+                        "foreign": result["foreign"],
+                        "closed_now": closed,
+                    }
                 )
             else:
                 _print_active(cfg)
@@ -702,7 +792,7 @@ def main(argv: list[str] | None = None) -> int:
 
             return serve(cfg)
 
-    except (NoBid, StartFailed, BudgetError, Unreachable) as exc:
+    except (NoBid, StartFailed, SetupFailed, Cancelled, BudgetError, Unreachable) as exc:
         print(f"barge: {_explain(exc)}", file=sys.stderr)
         return 4
     except JobLost as exc:
@@ -722,48 +812,126 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def _print_active(cfg: Config, json_out: bool = False) -> None:
-    tracked = State(cfg).all()
-    tracked_dseqs = {str(d.get("dseq")) for d in tracked if not d.get("closed")}
-    active = []
+def _spend(cfg: Config) -> dict[str, Any]:
+    actual: dict[str, float] = {}
+    days: dict[str, float] = {}
     try:
-        active = AkashBackend(cfg).list_active()
+        actual, days = AkashBackend(cfg).spend()
     except Exception as exc:
-        print(f"could not list deployments: {exc}", file=sys.stderr)
-    untracked = [h.dseq for h in active if h.dseq not in tracked_dseqs]
+        print(f"could not read Akash spend, showing estimates: {exc}", file=sys.stderr)
+    open_boxes = [d for d in State(cfg).all() if not d.get("closed")]
+    return ledger_mod.spend_summary(
+        ledger_mod.read(cfg.ledger_path), open_boxes, time.time(), actual, days
+    )
+
+
+def _print_spend(summary: dict[str, Any]) -> None:
+    print(f"today      ${summary['today_usd']:.4f}")
+    print(f"7 days     ${summary['week_usd']:.4f}")
+    print(f"never ran  ${summary['never_ready_usd']:.4f}  (boxes that never got ready)")
+    if summary["account_today_usd"] is not None:
+        print(
+            f"Akash says all installs plus Console activity spent "
+            f"${summary['account_today_usd']:.2f} today, "
+            f"${summary['account_week_usd']:.2f} this week"
+        )
+    for box in summary["open"]:
+        print(
+            f"open       {box['box']}  {box['phase']}  ${box['usd_hr']:.3f}/h  "
+            f"${box['so_far_usd']:.4f} so far"
+        )
+    for item in summary["items"][-15:]:
+        paid = item["actual_usd"] if item["actual_usd"] is not None else item["est_usd"]
+        tag = "billed" if item["actual_usd"] is not None else "est."
+        print(
+            f"  {item['day']}  {item['box']!s:16s} {item['kind']:7s} "
+            f"${paid:.4f} {tag}  {item['note']}"
+        )
+
+
+def _closed_record(cfg: Config, name: str) -> dict[str, Any] | None:
+    state = State(cfg)
+    if not state.exists(name):
+        return None
+    data = state.load(name)
+    return data if data.get("closed") else None
+
+
+def _starting_record(cfg: Config, name: str) -> dict[str, Any] | None:
+    state = State(cfg)
+    if not state.exists(name):
+        return None
+    data = state.load(name)
+    if data.get("closed") or data.get("url"):
+        return None
+    return data
+
+
+def _starting_view(data: dict[str, Any]) -> dict[str, Any]:
+    now = time.time()
+    leased = float(data.get("leased_at") or 0)
+    usd_hr = float(data.get("usd_hr") or 0)
+    return {
+        "name": data.get("name"),
+        "dseq": data.get("dseq"),
+        "state": data.get("phase", "creating"),
+        "provider": data.get("provider") or None,
+        "gpu": data.get("gpu") or None,
+        "usd_hr": usd_hr,
+        "starting_for_s": round(now - float(data.get("created") or now)),
+        "spent_usd": round(usd_hr * (now - leased) / 3600, 4) if leased else 0.0,
+        "pid": data.get("pid"),
+        "next": f"barge down {data.get('name')} stops it now",
+    }
+
+
+def _print_active(cfg: Config, json_out: bool = False) -> None:
+    state = State(cfg)
+    records = state.all()
+    open_records = [d for d in records if not d.get("closed")]
+    backend = AkashBackend(cfg)
+    chain: dict[str, str] = {}
+    tags: dict[str, str] = {}
+    try:
+        for data in open_records:
+            dseq = str(data.get("dseq") or "")
+            if dseq:
+                chain[dseq] = backend.deployment_state(dseq)
+        ours = {str(d.get("dseq")) for d in open_records}
+        for handle in backend.list_active():
+            if handle.dseq not in ours:
+                tags[handle.dseq] = backend.tag(handle.dseq)
+    except Exception as exc:
+        print(f"could not check Akash, showing local records only: {exc}", file=sys.stderr)
+    live = {
+        str(d.get("run_id"))
+        for d in open_records
+        if d.get("run_id") and state.lock_held(str(d.get("run_id")))
+    }
+    found = inventory(open_records, chain, tags, cfg.installation_id, live, time.time())
+    for name in found.close_locally:
+        state.close(name, closed=time.time(), note="closed on Akash")
+    rows = found.rows
     if json_out:
         _json_out(
             {
-                "tracked": [
-                    {
-                        "name": d.get("name"),
-                        "dseq": d.get("dseq"),
-                        "state": "closed"
-                        if d.get("closed")
-                        else ("starting" if not d.get("url") else "open"),
-                        "url": d.get("url"),
-                    }
-                    for d in tracked
-                ],
-                "untracked_active_dseq": untracked,
+                "boxes": [row.__dict__ for row in rows],
+                "fixed_stale_records": found.close_locally,
+                "ours_open": sum(1 for r in rows if r.name),
+                "untracked_active_dseq": [r.dseq for r in rows if not r.name],
             }
         )
         return
-    if not tracked and not active:
-        print("no boxes")
+    for name in found.close_locally:
+        print(f"{name}: Akash says it is closed; marked closed here, the name is free")
+    if not rows:
+        print("no open boxes")
         return
-    for d in tracked:
-        if d.get("closed"):
-            state = "closed"
-        elif not d.get("url"):
-            state = "starting"
-        else:
-            state = "open"
-        print(f"{d.get('name')!s:16s} dseq={d.get('dseq')!s:16s} {state:8s} {d.get('url') or ''}")
-    if untracked:
-        print("untracked active deployments (not touched by gc):")
-        for dseq in untracked:
-            print(f"  dseq={dseq}")
+    for row in rows:
+        label = row.name or "-"
+        money = f"${row.usd_hr:.3f}/h ${row.spent_usd:.4f} so far" if row.usd_hr else ""
+        print(f"{label:16s} {row.dseq:16s} {row.phase:9s} {row.gpu:8s} {money:28s} {row.owner}")
+    print(f"\n{sum(1 for row in rows if row.name)} open on this machine")
 
 
 if __name__ == "__main__":

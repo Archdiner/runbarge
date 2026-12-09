@@ -1,11 +1,21 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
 from dataclasses import dataclass
 
-from ..backends.base import BoxSpec, BoxStatus, Handle, Offer, OwnedDeployment
-from ..errors import CloseFailed, Crash
+from ..backends.base import (
+    AttemptFailed,
+    BoxSpec,
+    BoxStatus,
+    Handle,
+    Offer,
+    OnEvent,
+    OwnedDeployment,
+    Phase,
+    Progress,
+    ShouldStop,
+)
+from ..errors import Cancelled, CloseFailed, Crash, StartFailed
 
 
 @dataclass
@@ -26,6 +36,8 @@ class SimBackend:
         crash_after_create: int = 0,
         fail_close: int = 0,
         foreign: int = 0,
+        fail_starts: int = 0,
+        hang: bool = False,
     ):
         self.offers = offers or [
             Offer(provider="p1", gpu_model="cpu", usd_hr=0.1, raw={"gseq": 1, "oseq": 1})
@@ -34,6 +46,9 @@ class SimBackend:
         self.seq = 0
         self.crash_after_create = crash_after_create
         self.fail_close = fail_close
+        self.fail_starts = fail_starts
+        self.hang = hang
+        self.hanging = False
         for _ in range(foreign):
             self.seq += 1
             self.deployments[f"f{self.seq}"] = SimDeployment(
@@ -48,18 +63,59 @@ class SimBackend:
         self,
         spec: BoxSpec,
         offer: Offer | None = None,
-        on_deploy: Callable[[str], None] | None = None,
+        on_event: OnEvent | None = None,
+        should_stop: ShouldStop | None = None,
     ) -> Handle:
         spec.validate()
-        self.seq += 1
-        dseq = f"d{self.seq}"
         chosen = offer or self.offers[0]
-        self.deployments[dseq] = SimDeployment(dseq, spec.run_id, chosen.provider, chosen.usd_hr)
-        if on_deploy is not None:
-            on_deploy(dseq)
-        if self.crash_after_create:
-            self.crash_after_create -= 1
-            raise Crash("simulated kill after create")
+        attempts = max(1, int(spec.retries) + 1)
+        for _ in range(attempts):
+            self.seq += 1
+            dseq = f"d{self.seq}"
+            self.deployments[dseq] = SimDeployment(
+                dseq, spec.run_id, chosen.provider, chosen.usd_hr
+            )
+            emit = on_event or (lambda _event: None)
+            emit(Progress(Phase.BIDDING, dseq=dseq))
+            if self.crash_after_create:
+                self.crash_after_create -= 1
+                raise Crash("simulated kill after create")
+            leased_at = time.time()
+            emit(
+                Progress(
+                    Phase.LEASED,
+                    dseq=dseq,
+                    provider=chosen.provider,
+                    gpu=chosen.gpu_model,
+                    usd_hr=chosen.usd_hr,
+                    uact=float(chosen.raw.get("uact", 0)),
+                )
+            )
+            while self.hang:
+                self.hanging = True
+                if should_stop is not None and should_stop():
+                    self.deployments[dseq].state = "closed"
+                    raise Cancelled("stopped by barge down")
+                time.sleep(0.01)
+            if self.fail_starts:
+                self.fail_starts -= 1
+                self.deployments[dseq].state = "closed"
+                emit(
+                    AttemptFailed(
+                        dseq=dseq,
+                        provider=chosen.provider,
+                        gpu=chosen.gpu_model,
+                        usd_hr=chosen.usd_hr,
+                        uact=0.0,
+                        leased_at=leased_at,
+                        closed_at=time.time(),
+                        reason="simulated start failure",
+                    )
+                )
+                continue
+            break
+        else:
+            raise StartFailed(f"gave up after {attempts} attempts")
         return Handle(
             name=spec.name,
             backend=self.name,
@@ -94,6 +150,13 @@ class SimBackend:
             self.fail_close -= 1
             raise CloseFailed("simulated close failure")
         dep.state = "closed"
+
+    def funding(self) -> str | None:
+        return None
+
+    def deployment_state(self, dseq: str) -> str:
+        dep = self.deployments.get(dseq)
+        return dep.state if dep else "missing"
 
     def list_active(self) -> list[Handle]:
         return [

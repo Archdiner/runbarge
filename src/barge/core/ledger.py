@@ -42,6 +42,78 @@ def today_usd(path: Path) -> float:
     )
 
 
+def _day(ts: float) -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime(ts))
+
+
+def spend_summary(
+    rows: list[dict],
+    open_boxes: list[dict],
+    now: float,
+    actual: dict[str, float] | None = None,
+    account_days: dict[str, float] | None = None,
+) -> dict:
+    actual = actual or {}
+    account_days = account_days or {}
+    today = _day(now)
+    week_start = now - 7 * 86400
+    items = []
+    for row in rows:
+        closed = float(row.get("closed") or row.get("created") or 0)
+        if closed < week_start:
+            continue
+        dseq = str(row.get("dseq") or "")
+        est = float(row.get("est_cost_usd") or 0)
+        items.append(
+            {
+                "box": row.get("id"),
+                "kind": row.get("kind") or "box",
+                "dseq": dseq or None,
+                "provider": row.get("provider") or None,
+                "gpu": row.get("gpu"),
+                "day": _day(closed),
+                "est_usd": round(est, 4),
+                "actual_usd": actual.get(dseq) if dseq else None,
+                "note": row.get("note") or "",
+                "start_failed": bool(row.get("start_failed")),
+            }
+        )
+    live = []
+    for data in open_boxes:
+        start = float(data.get("leased_at") or data.get("created") or now)
+        usd_hr = float(data.get("usd_hr") or 0)
+        live.append(
+            {
+                "box": data.get("name"),
+                "phase": data.get("phase") or ("open" if data.get("url") else "creating"),
+                "usd_hr": usd_hr,
+                "so_far_usd": round(usd_hr * max(0.0, now - start) / 3600, 4),
+            }
+        )
+
+    def total(selected: list[dict]) -> float:
+        return round(
+            sum(i["actual_usd"] if i["actual_usd"] is not None else i["est_usd"] for i in selected),
+            4,
+        )
+
+    todays = [i for i in items if i["day"] == today]
+    live_usd = round(sum(b["so_far_usd"] for b in live), 4)
+    return {
+        "today_usd": round(total(todays) + live_usd, 4),
+        "week_usd": round(total(items) + live_usd, 4),
+        "never_ready_usd": total([i for i in items if i["start_failed"]]),
+        "account_today_usd": account_days.get(today),
+        "account_week_usd": round(sum(account_days.values()), 4) if account_days else None,
+        "open": live,
+        "items": items,
+        "note": (
+            "actual_usd is what Akash billed; est_usd is barge's estimate from the bid. "
+            "account_* is everything on the Akash account, including other tools"
+        ),
+    }
+
+
 def _median(values: list[float]) -> float:
     return round(statistics.median(values), 3) if values else 0.0
 

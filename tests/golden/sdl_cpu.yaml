@@ -3,10 +3,10 @@ services:
   box:
     image: pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
     command:
-      - bash
+      - sh
       - -c
     args:
-      - "mkdir -p /w && cd /w && echo QUdFTlQK | base64 -d > /w/box_server.py && exec python /w/box_server.py"
+      - "findpy() { command -v python3 || command -v python || for d in \"${VIRTUAL_ENV:-/nonexistent}\" /opt/venv /venv /.venv /app/.venv /opt/conda; do for n in python3 python; do [ -x \"$d/bin/$n\" ] && echo \"$d/bin/$n\" && return; done; done; }; R=${BOX_ROOT:-/w}; mkdir -p \"$R\" 2>/dev/null; [ -w \"$R\" ] || R=/tmp/w; mkdir -p \"$R\" && cd \"$R\" && echo QUdFTlQK | base64 -d > box_server.py; PY=`findpy`; if [ -z \"$PY\" ] && [ -n \"$BOX_SETUP\" ]; then sh -c \"$BOX_SETUP\"; BOX_SETUP_DONE=1; export BOX_SETUP_DONE; PY=`findpy`; fi; if [ -z \"$PY\" ]; then echo \"barge: no python3 or python in this image\" >&2; exec sleep 2147483647; fi; BOX_ROOT=\"$R\" exec \"$PY\" box_server.py"
     env:
       - BOX_TOKEN=tok
       - BOX_PORT=8000

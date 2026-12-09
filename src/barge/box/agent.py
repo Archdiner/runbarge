@@ -14,6 +14,8 @@ from urllib.parse import parse_qs, unquote, urlparse
 TOKEN = os.environ.get("BOX_TOKEN", "")
 ROOT = os.environ.get("BOX_ROOT", "/w")
 PORT = int(os.environ.get("BOX_PORT", "8000"))
+SETUP = "" if os.environ.get("BOX_SETUP_DONE") else os.environ.get("BOX_SETUP", "")
+SHELL = shutil.which("bash") or "/bin/sh"
 JOBS: dict[str, dict] = {}
 
 BOOT_ID = secrets.token_hex(6)
@@ -103,6 +105,7 @@ class Handler(BaseHTTPRequestHandler):
                         "boots": BOOTS,
                         "uptime": round(time.time() - BOOT_T),
                         "gpu": gpu(),
+                        "setup": job_info("setup", 0) if SETUP else None,
                     },
                 )
             if kind == "f":
@@ -261,12 +264,14 @@ def launch(name: str, meta: dict) -> int:
     directory = f"{ROOT}/jobs"
     os.makedirs(directory, exist_ok=True)
     json.dump(meta, open(f"{directory}/{name}.json", "w"))
+    login = "-lc" if SHELL.endswith("bash") else "-c"
     wrapped = (
-        f"bash -lc {shlex.quote(meta['cmd'])}; echo $? > {shlex.quote(f'{directory}/{name}.exit')}"
+        f"{SHELL} {login} {shlex.quote(meta['cmd'])}; "
+        f"echo $? > {shlex.quote(f'{directory}/{name}.exit')}"
     )
     log = open(f"{directory}/{name}.log", "ab")
     proc = subprocess.Popen(
-        ["bash", "-c", wrapped],
+        [SHELL, "-c", wrapped],
         cwd=ROOT,
         stdout=log,
         stderr=subprocess.STDOUT,
@@ -356,6 +361,11 @@ def main() -> int:
     os.makedirs(f"{ROOT}/jobs", exist_ok=True)
     write_boots()
     resume_jobs()
+    if SETUP:
+        exit_path = f"{ROOT}/jobs/setup.exit"
+        if os.path.exists(exit_path):
+            os.remove(exit_path)
+        launch("setup", {"cmd": SETUP, "resume": False, "start": time.time(), "boot": BOOTS})
     print(f"box server on :{PORT} root {ROOT}", flush=True)
     ThreadingHTTPServer(("", PORT), Handler).serve_forever()
     return 0

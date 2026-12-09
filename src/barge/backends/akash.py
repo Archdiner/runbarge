@@ -3,7 +3,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-import re
 import secrets
 import sys
 import time
@@ -15,23 +14,64 @@ from typing import Any, cast
 import requests
 
 from ..config import Config
-from ..core.decisions import choose_offer
+from ..core import images, ledger
+from ..core.decisions import choose_offer, provider_history, rank_offers, why_chosen
+from ..core.diagnose import Diagnosis, MarketModel, diagnose, market_from_prices
 from ..core.pricing import uact_for_usd_hr
 from ..core.pricing import usd_hr as to_usd_hr
-from ..errors import AkashError, CloseFailed, NoBid, StartFailed
+from ..core.tags import UNKNOWN_TAG, placement_name, tag_from_sdl
+from ..errors import AkashError, BootFailed, Cancelled, CloseFailed, NoBid, StartFailed
 from .base import (
     DEFAULT_GPU_MODELS,
     RUN_ID_ENV,
+    AttemptFailed,
     BoxSpec,
     BoxStatus,
     Handle,
     Offer,
+    OnEvent,
     OwnedDeployment,
+    Phase,
+    Progress,
+    ShouldStop,
 )
 
 API = "https://console-api.akash.network/v1"
 UA = {"User-Agent": "barge/0.1"}
 AGENT = Path(__file__).resolve().parents[1] / "box" / "agent.py"
+
+
+VENV_DIRS = ("/opt/venv", "/venv", "/.venv", "/app/.venv", "/opt/conda")
+
+
+def boot_script(agent_b64: str) -> str:
+    dirs = " ".join(VENV_DIRS)
+    return (
+        "findpy() { command -v python3 || command -v python || "
+        f'for d in "${{VIRTUAL_ENV:-/nonexistent}}" {dirs}; do for n in python3 python; do '
+        '[ -x "$d/bin/$n" ] && echo "$d/bin/$n" && return; done; done; }; '
+        'R=${BOX_ROOT:-/w}; mkdir -p "$R" 2>/dev/null; [ -w "$R" ] || R=/tmp/w; '
+        'mkdir -p "$R" && cd "$R" && '
+        f"echo {agent_b64} | base64 -d > box_server.py; "
+        "PY=`findpy`; "
+        'if [ -z "$PY" ] && [ -n "$BOX_SETUP" ]; then sh -c "$BOX_SETUP"; BOX_SETUP_DONE=1; '
+        "export BOX_SETUP_DONE; PY=`findpy`; fi; "
+        'if [ -z "$PY" ]; then echo "barge: no python3 or python in this image" >&2; '
+        "exec sleep 2147483647; fi; "
+        'BOX_ROOT="$R" exec "$PY" box_server.py'
+    )
+
+
+def boot_verdict(running_since: float | None, now: float, grace_s: float) -> str:
+    if running_since is None or now - running_since < grace_s:
+        return ""
+    return (
+        f"the container has been running for {round(now - running_since)}s with no answer "
+        "from the barge agent. That wait covers --setup, so the image is the problem, not "
+        "the provider. It needs python3 (or python) and sh. If python is missing, pass "
+        '--setup "apt-get update && apt-get install -y python3" (Debian or Ubuntu) or '
+        '--setup "apk add --no-cache python3" (Alpine)'
+    )
 
 
 class AkashBackend:
@@ -71,13 +111,8 @@ class AkashBackend:
         return cast(dict[str, Any], data)
 
     def sdl(self, spec: BoxSpec, token: str) -> str:
-        agent = base64.b64encode(AGENT.read_bytes()).decode()
-        setup = f"{spec.setup} ; " if spec.setup else ""
-        boot = (
-            "mkdir -p /w && cd /w && "
-            f"echo {agent} | base64 -d > /w/box_server.py && "
-            f"{setup}exec python /w/box_server.py"
-        )
+        boot = boot_script(base64.b64encode(AGENT.read_bytes()).decode())
+        setup_env = f"\n      - {json.dumps('BOX_SETUP=' + spec.setup)}" if spec.setup else ""
         gpu = ""
         if spec.gpus:
             models_list = spec.gpu_models
@@ -110,19 +145,20 @@ class AkashBackend:
             spec.max_usd_hr, self.cfg.block_seconds, self.cfg.usd_per_act
         )
         cpu = int(spec.cpu) if float(spec.cpu).is_integer() else spec.cpu
+        placement = placement_name(spec.run_id or "")
         return f"""version: "2.0"
 services:
   box:
     image: {spec.image}
     command:
-      - bash
+      - sh
       - -c
     args:
       - {json.dumps(boot)}
     env:
       - BOX_TOKEN={token}
       - BOX_PORT=8000
-      - {RUN_ID_ENV}={spec.run_id or "none"}
+      - {RUN_ID_ENV}={spec.run_id or "none"}{setup_env}
     expose:
       - port: 8000
         as: 80
@@ -138,14 +174,14 @@ profiles:
           size: {spec.mem}
         storage:{store}{gpu}
   placement:
-    dcloud:
+    {placement}:
       pricing:
         box:
           denom: uact
           amount: {ceiling}
 deployment:
   box:
-    dcloud:
+    {placement}:
       profile: box
       count: 1
 """
@@ -163,11 +199,19 @@ deployment:
             if x.strip()
         }
 
-    def bids(self, dseq: str, wait: float | None = None, want: int = 3) -> list[Offer]:
+    def bids(
+        self,
+        dseq: str,
+        wait: float | None = None,
+        want: int = 3,
+        tick: Callable[[], None] | None = None,
+    ) -> list[Offer]:
         wait = self.cfg.bid_wait_s if wait is None else wait
         t0 = time.time()
         raw: list[Any] = []
         while time.time() - t0 < wait:
+            if tick is not None:
+                tick()
             raw = self.api("GET", f"/bids?dseq={dseq}").get("data", [])
             if len(raw) >= want and time.time() - t0 > 20:
                 break
@@ -216,6 +260,15 @@ deployment:
         if not models:
             raise NoBid("no nvidia models are listed right now; pin one with --gpu")
         return replace(spec, gpu_models=models)
+
+    def market(self) -> dict[str, MarketModel] | None:
+        try:
+            return market_from_prices(self.api("GET", "/gpu-prices"))
+        except AkashError:
+            return None
+
+    def explain(self, spec: BoxSpec, offers: list[Offer], deny: set[str]) -> Diagnosis:
+        return diagnose(spec, offers, deny, self.market() if spec.gpus else None)
 
     def quote(self, spec: BoxSpec) -> list[Offer]:
         from ..core.state import State
@@ -266,16 +319,28 @@ deployment:
         self,
         spec: BoxSpec,
         offer: Offer | None = None,
-        on_deploy: Callable[[str], None] | None = None,
+        on_event: OnEvent | None = None,
+        should_stop: ShouldStop | None = None,
     ) -> Handle:
         spec = self._with_models(spec)
         spec.validate()
+        emit = on_event or (lambda _event: None)
         deny = self._deny(spec)
         timeout = self.cfg.timeout_min(spec.gpus)
+        info = images.inspect(spec.image)
+        if info is not None:
+            if not self.cfg.start_timeout_set:
+                timeout = images.start_timeout_min(timeout, info.size_bytes)
+            emit(
+                Progress(Phase.CREATING, note=images.preflight_note(info, spec.max_usd_hr, timeout))
+            )
         attempts = max(1, int(spec.retries) + 1)
         last_error = ""
+        history = provider_history(ledger.read(self.cfg.ledger_path), spec.image, time.time())
 
         for _ in range(attempts):
+            if should_stop is not None and should_stop():
+                raise Cancelled("stopped by `barge down`")
             token = secrets.token_hex(16)
             dep = self.api(
                 "POST",
@@ -289,26 +354,26 @@ deployment:
             )["data"]
             dseq = str(dep["dseq"])
             created = time.time()
-            print(f"deployment {dseq} created", file=sys.stderr, flush=True)
-            if on_deploy is not None:
-                on_deploy(dseq)
+
+            def tick(dseq: str = dseq) -> None:
+                if should_stop is not None and should_stop():
+                    raise Cancelled("stopped by `barge down`")
+
+            emit(Progress(Phase.BIDDING, dseq=dseq))
             chosen = None
+            leased_at = 0.0
             try:
-                all_offers = self.bids(dseq)
+                all_offers = self.bids(dseq, tick=tick)
                 chosen = choose_offer(
                     all_offers,
                     spec.max_usd_hr,
                     deny,
                     offer.provider if offer else None,
+                    history,
                 )
                 if chosen is None:
-                    cheapest = min((o.usd_hr for o in all_offers), default=None)
-                    hint = (
-                        f"cheapest bid here ~${cheapest:.2f}/h; raise --max-usd-hr"
-                        if cheapest is not None
-                        else "no bids arrived; try a smaller --mem/--disk, drop --persist, or retry"
-                    )
-                    raise NoBid(f"no acceptable bid at or under ${spec.max_usd_hr:.2f}/h. {hint}")
+                    found = self.explain(spec, all_offers, deny)
+                    raise NoBid(found.message(), found.next_steps)
 
                 try:
                     self.api(
@@ -331,15 +396,25 @@ deployment:
                         file=sys.stderr,
                         flush=True,
                     )
-
-                print(
-                    f"leased {chosen.provider} {chosen.gpu_model} at ${chosen.usd_hr:.2f}/h",
-                    file=sys.stderr,
-                    flush=True,
+                tick()
+                leased_at = time.time()
+                emit(
+                    Progress(
+                        Phase.LEASED,
+                        dseq=dseq,
+                        provider=chosen.provider,
+                        gpu=chosen.gpu_model,
+                        usd_hr=chosen.usd_hr,
+                        uact=float(chosen.raw.get("uact") or 0),
+                        note=why_chosen(
+                            chosen, rank_offers(all_offers, spec.max_usd_hr, deny), history
+                        ),
+                    )
                 )
                 uri = None
                 t0 = time.time()
                 while time.time() - t0 < 600:
+                    tick()
                     dep = self.api("GET", f"/deployments/{dseq}")["data"]
                     leases = dep.get("leases") or []
                     for lease in leases:
@@ -356,10 +431,9 @@ deployment:
                         if not uri.startswith("http")
                         else uri.replace("http://", "https://")
                     )
-                    print(f"ingress {url}", file=sys.stderr, flush=True)
-                    health = self._wait_health(url, token, timeout * 60, chosen.usd_hr)
+                    emit(Progress(Phase.BOOTING, dseq=dseq, note="waiting for the container"))
+                    health = self._wait_health(url, token, timeout * 60, dseq, emit, tick)
                     if health:
-                        print("container ready", file=sys.stderr, flush=True)
                         return Handle(
                             name=spec.name,
                             backend=self.name,
@@ -376,27 +450,63 @@ deployment:
                             run_id=spec.run_id,
                         )
 
-                last_error = f"provider {chosen.provider} did not bring the box up"
-                print(f"{last_error}, closing {dseq}", file=sys.stderr, flush=True)
+                last_error = (
+                    f"provider {chosen.provider} did not bring the box up in {timeout:g} min"
+                )
+            except Cancelled:
+                self._close_verified(dseq)
+                raise
+            except BootFailed as exc:
+                self._close_verified(dseq)
+                if chosen is not None:
+                    emit(self._failed(dseq, chosen, leased_at, str(exc), cause="image"))
+                raise
             except NoBid:
                 self._close_verified(dseq)
                 raise
-            except BaseException:
+            except BaseException as exc:
                 self._close_verified(dseq)
+                if chosen is not None and leased_at:
+                    emit(self._failed(dseq, chosen, leased_at, type(exc).__name__))
                 raise
 
             self._close_verified(dseq)
+            emit(self._failed(dseq, chosen, leased_at, last_error))
             deny.add(chosen.provider)
 
         raise StartFailed(f"gave up after {attempts} attempts: {last_error}")
 
+    @staticmethod
+    def _failed(
+        dseq: str, chosen: Offer, leased_at: float, reason: str, cause: str = "provider"
+    ) -> AttemptFailed:
+        return AttemptFailed(
+            dseq=dseq,
+            provider=chosen.provider,
+            gpu=chosen.gpu_model,
+            usd_hr=round(chosen.usd_hr, 4),
+            uact=float(chosen.raw.get("uact") or 0),
+            leased_at=leased_at,
+            closed_at=time.time(),
+            reason=reason,
+            cause=cause,
+        )
+
     def _wait_health(
-        self, url: str, token: str, timeout_s: float, usd_hr: float
+        self,
+        url: str,
+        token: str,
+        timeout_s: float,
+        dseq: str,
+        emit: OnEvent,
+        tick: Callable[[], None],
     ) -> dict[str, Any] | None:
         t0 = time.time()
         seen: str | int = 0
-        next_report = 0.0
+        next_check = 0.0
+        running_since: float | None = None
         while time.time() - t0 < timeout_s:
+            tick()
             try:
                 resp = requests.get(
                     url + "/health",
@@ -409,16 +519,67 @@ deployment:
             except requests.RequestException as exc:
                 seen = type(exc).__name__
             elapsed = time.time() - t0
-            if elapsed >= next_report:
-                spent = usd_hr * elapsed / 3600
-                print(
-                    f"  {round(elapsed)}s: ingress says {seen}, ~${spent:.4f} spent",
-                    file=sys.stderr,
-                    flush=True,
+            if elapsed >= next_check:
+                next_check = elapsed + 30
+                running = self._running_replicas(dseq) > 0
+                if running and running_since is None:
+                    running_since = time.time()
+                verdict = boot_verdict(running_since, time.time(), self.cfg.agent_grace_s)
+                if verdict:
+                    raise BootFailed(verdict)
+                note = (
+                    "container is running, waiting for the barge agent"
+                    if running_since
+                    else f"downloading the image or starting the container ({seen})"
                 )
-                next_report = elapsed + 15
+                emit(Progress(Phase.BOOTING, dseq=dseq, note=note))
             time.sleep(10)
         return None
+
+    def _running_replicas(self, dseq: str) -> int:
+        try:
+            dep = self.api("GET", f"/deployments/{dseq}")["data"]
+        except AkashError:
+            return 0
+        total = 0
+        for lease in dep.get("leases") or []:
+            for svc in ((lease.get("status") or {}).get("services") or {}).values():
+                total += int(svc.get("available_replicas") or 0)
+        return total
+
+    def spend(self, days: int = 7) -> tuple[dict[str, float], dict[str, float]]:
+        end = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 86400))
+        start = time.strftime("%Y-%m-%d", time.gmtime(time.time() - days * 86400))
+        data = self.api("GET", f"/deployment-spend?startDate={start}&endDate={end}")["data"]
+        by_dseq = {
+            str(d.get("dseq")): round(float(d.get("consumedUsd") or 0), 4)
+            for d in data.get("deployments") or []
+        }
+        by_day: dict[str, float] = {}
+        for day in data.get("days") or []:
+            key = str(day.get("date"))
+            by_day[key] = round(by_day.get(key, 0.0) + float(day.get("consumedUsd") or 0), 4)
+        return by_dseq, by_day
+
+    def deployment_state(self, dseq: str) -> str:
+        try:
+            dep = self.api("GET", f"/deployments/{dseq}")["data"]
+        except AkashError as exc:
+            if exc.status == 404:
+                return "missing"
+            raise
+        return str((dep.get("deployment") or {}).get("state") or "unknown")
+
+    def funding(self) -> str | None:
+        try:
+            me = self.api("GET", "/user/me")
+            user = (me.get("data") or me).get("id")
+            wallets = self.api("GET", f"/wallets?userId={user}").get("data") or []
+        except (AkashError, AttributeError):
+            return None
+        if not wallets:
+            return None
+        return "trial" if wallets[0].get("isTrialing") else "balance"
 
     def balance(self) -> float | None:
         try:
@@ -474,17 +635,22 @@ deployment:
         orphans: set[str],
         apply: bool = True,
     ) -> dict[str, list[str]]:
-        out: dict[str, list[str]] = {"closed": [], "orphans": [], "foreign": []}
+        out: dict[str, list[str]] = {
+            "closed": [],
+            "orphans": [],
+            "unknown": [],
+            "foreign": [],
+        }
         for handle in self.list_active():
             try:
-                dep = self.api("GET", f"/deployments/{handle.dseq}")["data"]
+                tag = self.tag(handle.dseq)
             except AkashError:
                 continue
-            sdl = (dep.get("consoleSettings") or {}).get("sdl") or ""
-            match = re.search(rf"{re.escape(RUN_ID_ENV)}=([^\s\"']+)", sdl)
-            if not match:
+            if not tag:
                 continue
-            tag = match.group(1)
+            if tag == UNKNOWN_TAG:
+                out["unknown"].append(handle.dseq)
+                continue
             if not tag.startswith(f"{installation_id}:"):
                 out["foreign"].append(f"{handle.dseq}:{tag}")
                 continue
@@ -499,6 +665,11 @@ deployment:
             self._close_verified(handle.dseq)
             out["closed"].append(handle.dseq)
         return out
+
+    def tag(self, dseq: str) -> str:
+        dep = self.api("GET", f"/deployments/{dseq}")["data"]
+        sdl = (dep.get("consoleSettings") or {}).get("sdl") or ""
+        return tag_from_sdl(sdl, RUN_ID_ENV)
 
     def list_active(self) -> list[Handle]:
         out = []

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from enum import StrEnum
 from typing import Any, Protocol
 
 RUN_ID_ENV = "BARGE_RUN_ID"
@@ -119,6 +120,43 @@ class BoxStatus:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
+class Phase(StrEnum):
+    CREATING = "creating"
+    BIDDING = "bidding"
+    LEASED = "leased"
+    BOOTING = "booting"
+    OPEN = "open"
+
+
+@dataclass(frozen=True)
+class Progress:
+    phase: Phase
+    dseq: str = ""
+    provider: str = ""
+    gpu: str = ""
+    usd_hr: float = 0.0
+    uact: float = 0.0
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class AttemptFailed:
+    dseq: str
+    provider: str
+    gpu: str
+    usd_hr: float
+    uact: float
+    leased_at: float
+    closed_at: float
+    reason: str
+    cause: str = "provider"
+
+
+Event = Progress | AttemptFailed
+OnEvent = Callable[[Event], None]
+ShouldStop = Callable[[], bool]
+
+
 class Backend(Protocol):
     name: str
 
@@ -128,12 +166,17 @@ class Backend(Protocol):
         self,
         spec: BoxSpec,
         offer: Offer | None = None,
-        on_deploy: Callable[[str], None] | None = None,
+        on_event: OnEvent | None = None,
+        should_stop: ShouldStop | None = None,
     ) -> Handle: ...
 
     def status(self, h: Handle) -> BoxStatus: ...
 
     def close(self, owned: OwnedDeployment) -> None: ...
+
+    def deployment_state(self, dseq: str) -> str: ...
+
+    def funding(self) -> str | None: ...
 
     def list_active(self) -> list[Handle]: ...
 

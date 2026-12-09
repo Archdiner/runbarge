@@ -7,10 +7,28 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..backends.base import DEFAULT_GPU_MODELS, BoxSpec, BoxStatus, Handle, OwnedDeployment
+from ..backends.base import (
+    DEFAULT_GPU_MODELS,
+    AttemptFailed,
+    BoxSpec,
+    BoxStatus,
+    Event,
+    Handle,
+    OwnedDeployment,
+    Phase,
+)
 from ..box.client import BoxClient
 from ..config import Config, load_config
-from ..errors import BargeError, CloseFailed, Crash, JobLost, Unreachable
+from ..errors import (
+    BargeError,
+    BoxError,
+    Cancelled,
+    CloseFailed,
+    Crash,
+    JobLost,
+    SetupFailed,
+    Unreachable,
+)
 from . import ledger as ledger_mod
 from .decisions import JobOutcome, OutcomeKind, job_outcome
 from .state import State
@@ -123,37 +141,34 @@ class Box:
         self._lock_fd = self.state.acquire_lock(run_id)
         if self._lock_fd is None:
             raise BargeError("another barge process holds this run")
-
-        def track(dseq: str) -> None:
-            self.state.save(
-                self.name,
-                {
-                    "name": self.name,
-                    "backend": getattr(self.backend, "name", "akash"),
-                    "dseq": dseq,
-                    "phase": "creating",
-                    "run_id": run_id,
-                    "provider": "",
-                    "url": "",
-                    "token": "",
-                    "usd_hr": 0.0,
-                    "created": self._t0,
-                    "hours": self.spec.hours,
-                    "gpu": "",
-                    "persist": self.spec.persist,
-                    "restarts": 0,
-                    "spec": self.spec.to_dict(),
-                },
-            )
+        self.state.save(
+            self.name,
+            {
+                "name": self.name,
+                "backend": getattr(self.backend, "name", "akash"),
+                "phase": Phase.CREATING.value,
+                "run_id": run_id,
+                "dseq": "",
+                "provider": "",
+                "url": "",
+                "token": "",
+                "usd_hr": 0.0,
+                "created": self._t0,
+                "hours": self.spec.hours,
+                "gpu": "",
+                "persist": self.spec.persist,
+                "restarts": 0,
+                "pid": os.getpid(),
+                "spec": self.spec.to_dict(),
+            },
+        )
 
         try:
             self.reconcile()
-            handle = self.backend.create(self.spec, on_deploy=track)
-        except Crash:
-            self.state.release_lock(self._lock_fd)
-            self._lock_fd = None
-            raise
-        except CloseFailed:
+            handle = self.backend.create(
+                self.spec, on_event=self._on_event, should_stop=self._stop_requested
+            )
+        except (Crash, CloseFailed, Cancelled):
             self.state.release_lock(self._lock_fd)
             self._lock_fd = None
             raise
@@ -162,22 +177,17 @@ class Box:
             self._lock_fd = None
             self._untrack(f"start failed: {type(exc).__name__}")
             self.state.close_intent(run_id, type(exc).__name__)
-            ledger_mod.append(
-                self.cfg.ledger_path,
-                {
-                    "id": self.name,
-                    "backend": getattr(self.backend, "name", "akash"),
-                    "provider": "",
-                    "gpu": (self.spec.gpu_models[0] if self.spec.gpus else None),
-                    "usd_hr": self.spec.max_usd_hr,
-                    "created": self._t0,
-                    "ready_after_s": 0,
-                    "restarts": 0,
-                    "start_failed": True,
-                    "closed": time.time(),
-                    "est_cost_usd": 0,
-                    "note": f"start failed: {type(exc).__name__}",
-                },
+            self._ledger(
+                kind="box",
+                dseq="",
+                provider="",
+                gpu=(self.spec.gpu_models[0] if self.spec.gpus else "cpu"),
+                usd_hr=0.0,
+                created=self._t0,
+                closed=time.time(),
+                cost=0.0,
+                start_failed=True,
+                note=f"start failed: {type(exc).__name__}",
             )
             raise
         handle.run_id = run_id
@@ -185,25 +195,242 @@ class Box:
         self.handle = handle
         self.client = BoxClient(handle.url, handle.token)
         self.state.update_intent(run_id, dseq=handle.dseq, phase="open")
+        record = self.state.load(self.name) if self.state.exists(self.name) else {}
         self.state.save(
             self.name,
-            {**handle.to_dict(), "phase": "open", "restarts": 0, "spec": self.spec.to_dict()},
+            {
+                **record,
+                **handle.to_dict(),
+                "phase": Phase.OPEN.value,
+                "restarts": 0,
+                "spec": self.spec.to_dict(),
+            },
         )
+        self._say(f"ready after {_clock(handle.ready_after_s)}")
+        if self.spec.setup:
+            self._wait_setup()
         self._opened = True
         return self
 
     def __enter__(self) -> Box:
         return self.open()
 
+    def _wait_setup(self, every: float = 5.0) -> None:
+        assert self.client is not None
+        last = 0.0
+        while True:
+            info = self.client.job("setup", tail=2000)
+            if info.get("unknown"):
+                return
+            if not info.get("running"):
+                code = info.get("exit")
+                if code == 0:
+                    self._say("setup finished")
+                    return
+                self.close(exit_code=int(code or 1), note="setup failed")
+                raise SetupFailed(
+                    f"--setup exited {code}; the box is closed. Last output:\n"
+                    f"{info.get('log', '').strip()[-1500:]}"
+                )
+            if time.time() - last > 30:
+                self._say(f"running setup ({info.get('elapsed', 0)}s)")
+                last = time.time()
+            time.sleep(every)
+
+    def _record(self) -> dict[str, Any]:
+        return self.state.load(self.name)
+
+    def _on_event(self, event: Event) -> None:
+        if isinstance(event, AttemptFailed):
+            cost = round(event.usd_hr * max(0.0, event.closed_at - event.leased_at) / 3600, 4)
+            self._ledger(
+                kind="attempt",
+                dseq=event.dseq,
+                provider=event.provider,
+                gpu=event.gpu,
+                usd_hr=event.usd_hr,
+                uact=event.uact,
+                created=event.leased_at,
+                closed=event.closed_at,
+                cost=cost,
+                start_failed=True,
+                note=event.reason,
+                cause=event.cause,
+            )
+            self._say(f"attempt failed and closed: {event.reason}. Billed about ${cost:.4f}")
+            return
+        if event.phase is Phase.CREATING:
+            self._say(event.note)
+            return
+        record = self._record()
+        record["phase"] = event.phase.value
+        record["dseq"] = event.dseq or record.get("dseq", "")
+        if event.phase is Phase.BIDDING:
+            for key in ("provider", "gpu", "leased_at"):
+                record.pop(key, None)
+            record["usd_hr"] = 0.0
+            self.state.save(self.name, record)
+            self._say(f"deployment {event.dseq} created, collecting offers")
+            return
+        if event.phase is Phase.LEASED:
+            record.update(
+                provider=event.provider,
+                gpu=event.gpu,
+                usd_hr=round(event.usd_hr, 4),
+                uact=event.uact,
+                leased_at=time.time(),
+            )
+            self.state.save(self.name, record)
+            why = f". {event.note}" if event.note else ""
+            self._say(
+                f"leased {event.provider} {event.gpu} at ${event.usd_hr:.2f}/h"
+                f" ({event.uact:g} uact/block){why}"
+            )
+            return
+        self.state.save(self.name, record)
+        leased = float(record.get("leased_at") or 0)
+        spent = float(record.get("usd_hr") or 0) * max(0.0, time.time() - leased) / 3600
+        self._say(f"{event.phase.value}: {event.note}, ${spent:.4f} so far")
+
+    def _say(self, text: str) -> None:
+        elapsed = time.time() - self._t0 if self._t0 else 0.0
+        print(f"[{_clock(elapsed)}] {self.name}: {text}", file=sys.stderr, flush=True)
+
+    def _stop_requested(self) -> bool:
+        if not self.state.exists(self.name):
+            return False
+        data = self.state.load(self.name)
+        return bool(data.get("cancel") or data.get("closed"))
+
+    def _ledger(
+        self,
+        *,
+        kind: str,
+        dseq: str,
+        provider: str,
+        gpu: str | None,
+        usd_hr: float,
+        created: float,
+        closed: float,
+        cost: float,
+        start_failed: bool,
+        note: str,
+        uact: float = 0.0,
+        ready_after_s: float = 0.0,
+        boot_s: float | None = None,
+        restarts: int = 0,
+        exit_code: int | None = None,
+        escrow: float | None = None,
+        cause: str | None = None,
+    ) -> None:
+        ledger_mod.append(
+            self.cfg.ledger_path,
+            {
+                "kind": kind,
+                "id": self.name,
+                "backend": getattr(self.backend, "name", "akash"),
+                "dseq": dseq,
+                "provider": provider,
+                "gpu": gpu,
+                "image": self.spec.image,
+                "usd_hr": usd_hr,
+                "uact": uact,
+                "created": created,
+                "ready_after_s": ready_after_s,
+                "boot_s": boot_s,
+                "restarts": restarts,
+                "start_failed": start_failed,
+                "closed": closed,
+                "est_cost_usd": cost,
+                "escrow_transferred_act": escrow,
+                "exit": exit_code,
+                "note": note,
+                "cause": cause,
+            },
+        )
+
+    @classmethod
+    def stop_starting(cls, name: str, *, cfg: Config | None = None, backend=None) -> dict[str, Any]:
+        cfg = cfg or load_config()
+        state = State(cfg)
+        data = state.load(name)
+        if data.get("closed"):
+            return {"box": name, "closed": True, "already": True, "cost_usd": 0.0}
+        data["cancel"] = time.time()
+        state.save(name, data)
+        spec = BoxSpec.from_dict(data.get("spec") or {})
+        box = cls(name=name, cfg=cfg, backend=backend, spec=spec)
+        dseq = str(data.get("dseq") or "")
+        run_id = str(data.get("run_id") or "")
+        if dseq:
+            box.backend.close(
+                OwnedDeployment(
+                    backend=str(data.get("backend") or box.backend.name),
+                    run_id=run_id,
+                    dseq=dseq,
+                    provider=str(data.get("provider") or ""),
+                )
+            )
+        closed = time.time()
+        leased = float(data.get("leased_at") or 0)
+        cost = (
+            round(float(data.get("usd_hr") or 0) * max(0.0, closed - leased) / 3600, 4)
+            if leased
+            else 0.0
+        )
+        state.close(name, closed=closed, note="closed while starting", est_cost_usd=cost)
+        if run_id:
+            state.close_intent(run_id, "down while starting")
+        if dseq:
+            box._ledger(
+                kind="box",
+                dseq=dseq,
+                provider=str(data.get("provider") or ""),
+                gpu=str(data.get("gpu") or ""),
+                usd_hr=float(data.get("usd_hr") or 0),
+                uact=float(data.get("uact") or 0),
+                created=leased or float(data.get("created") or closed),
+                closed=closed,
+                cost=cost,
+                start_failed=True,
+                note="closed while starting",
+            )
+        return {
+            "box": name,
+            "closed": True,
+            "dseq": dseq,
+            "phase": data.get("phase", "creating"),
+            "cost_usd": cost,
+        }
+
     @classmethod
     def attach(cls, name: str, *, cfg: Config | None = None, backend=None) -> Box:
         cfg = cfg or load_config()
         data = State(cfg).load(name)
-        if not data.get("url"):
-            raise BargeError(f"box {name} is still starting; run `barge ls` again")
         spec = BoxSpec.from_dict(data.get("spec") or {})
         spec.name = name
         box = cls(name=name, cfg=cfg, backend=backend, spec=spec)
+        if not data.get("url"):
+            if not data.get("closed"):
+                raise BargeError(f"box {name} is still starting; run `barge ls` again")
+            box.handle = Handle(
+                name=name,
+                backend=str(data.get("backend") or "akash"),
+                dseq=str(data.get("dseq") or ""),
+                provider=str(data.get("provider") or ""),
+                url="",
+                token="",
+                usd_hr=float(data.get("usd_hr") or 0),
+                created=float(data.get("created") or 0),
+                hours=float(data.get("hours") or 0),
+                gpu=str(data.get("gpu") or ""),
+                persist=data.get("persist"),
+                run_id=str(data.get("run_id") or ""),
+            )
+            box.restarts = int(data.get("restarts", 0))
+            box._opened = True
+            box._closed = True
+            return box
         box.handle = Handle.from_dict(data)
         assert box.handle is not None
         box.client = BoxClient(box.handle.url, box.handle.token)
@@ -243,24 +470,26 @@ class Box:
         elapsed_h = max(0.0, end - self.handle.created) / 3600
         est = round(self.handle.usd_hr * elapsed_h, 4)
         self.last_cost = est
-        ledger_mod.append(
-            self.cfg.ledger_path,
-            {
-                "id": self.name,
-                "backend": self.handle.backend,
-                "provider": self.handle.provider,
-                "gpu": self.handle.gpu,
-                "usd_hr": self.handle.usd_hr,
-                "created": self.handle.created,
-                "ready_after_s": self.handle.ready_after_s,
-                "restarts": self.restarts,
-                "start_failed": False,
-                "closed": closed,
-                "est_cost_usd": est,
-                "escrow_transferred_act": (status.escrow_transferred_act if status else None),
-                "exit": exit_code,
-                "note": note,
-            },
+        record = self.state.load(self.name) if self.state.exists(self.name) else {}
+        leased = float(record.get("leased_at") or 0)
+        ready_at = self.handle.created + self.handle.ready_after_s
+        self._ledger(
+            kind="box",
+            dseq=self.handle.dseq,
+            provider=self.handle.provider,
+            gpu=self.handle.gpu,
+            usd_hr=self.handle.usd_hr,
+            uact=float(record.get("uact") or 0),
+            created=self.handle.created,
+            ready_after_s=self.handle.ready_after_s,
+            boot_s=round(ready_at - leased, 1) if leased else None,
+            restarts=self.restarts,
+            closed=closed,
+            cost=est,
+            start_failed=False,
+            exit_code=exit_code,
+            escrow=(status.escrow_transferred_act if status else None),
+            note=note,
         )
         self.state.close(
             self.name,
@@ -277,6 +506,11 @@ class Box:
         except Exception:
             pass
         ours_open = sum(1 for data in self.state.all() if not data.get("closed"))
+        funding = None
+        try:
+            funding = self.backend.funding()
+        except Exception:
+            pass
         self.receipt = {
             "box": self.name,
             "gpu": self.handle.gpu,
@@ -285,7 +519,9 @@ class Box:
             "wall_s": round(closed - self.handle.created, 1),
             "cost_usd": est,
             "restarts": self.restarts,
-            "funding": "balance",
+            "uact_per_block": float(record.get("uact") or 0),
+            "block_seconds": self.cfg.block_seconds,
+            "funding": funding or "unknown",
             "outputs": list(self.outputs),
             "account_active": active,
             "ours_open": ours_open,
@@ -346,7 +582,14 @@ class Box:
 
     def get(self, remote: str, local: str | None = None) -> int:
         self._need()
-        info = self.client.stat(remote)
+        try:
+            info = self.client.stat(remote)
+        except BoxError as exc:
+            if exc.status != 404:
+                raise
+            raise BargeError(
+                f"{remote} is not on {self.name}; run `barge files {self.name}` to list files"
+            ) from None
         if info.get("isdir"):
             base = local or os.path.basename(remote.rstrip("/"))
             total = 0
@@ -411,6 +654,19 @@ class Box:
         return health
 
     def status(self) -> BoxStatus:
+        if self._closed:
+            data = self.state.load(self.name)
+            closed = float(data.get("closed") or time.time())
+            created = float(data.get("created") or closed)
+            return BoxStatus(
+                state="closed",
+                url=str(data.get("url") or ""),
+                usd_hr=float(data.get("usd_hr") or 0),
+                spent_usd=float(data.get("est_cost_usd") or 0),
+                age_h=round(max(0.0, closed - created) / 3600, 3),
+                restarts=self.restarts,
+                extra={"note": str(data.get("note") or "")},
+            )
         self._need()
         return self.backend.status(self.handle)
 
@@ -484,6 +740,11 @@ class Job:
                 break
             outcome = job_outcome(info)
             if outcome.kind is not OutcomeKind.RUNNING:
+                if outcome.kind is OutcomeKind.FAILED:
+                    print(
+                        f"job {self.name} failed with exit {outcome.code}",
+                        file=sys.stderr,
+                    )
                 print(info.get("log", ""), file=sys.stderr)
                 rc = outcome.code
                 break
@@ -531,6 +792,11 @@ def run(
         rc = job.wait(get=get, down=True)
         cost = float(box.last_cost)
     return Result(exit=rc, name=box.name, job=job.name, cost_usd=cost, outputs=get or [])
+
+
+def _clock(seconds: float) -> str:
+    seconds = max(0, int(seconds))
+    return f"{seconds // 60:02d}:{seconds % 60:02d}"
 
 
 def spec_models(gpu: str | list[str] | None) -> list[str]:
