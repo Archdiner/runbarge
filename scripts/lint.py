@@ -51,6 +51,13 @@ STDIO_ATTRS = frozenset({"stdout", "stderr", "stdin", "exit"})
 SUPPRESSION = re.compile(r"#\s*(?:noqa|type:\s*ignore|TODO|HACK)\b", re.IGNORECASE)
 BARGE_CMD = re.compile(r"`barge\s+([a-z0-9_-]+)(?:\s|`)")
 WRITE_SYMBOLS = frozenset({"WriteStore", "WriteTx", "WriteEnv", "write_tx"})
+AGENT_BANNED_CREDENTIALS = (
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_ACCESS_KEY_ID",
+    "R2_SECRET",
+    "S3_SECRET",
+    "boto3",
+)
 
 
 def module_name(path: Path) -> str:
@@ -150,6 +157,18 @@ def _valid_verbs() -> frozenset[str]:
     return verbs() | frozenset(GLOBAL_FLAGS)
 
 
+def check_agent_credentials(text: str, rel: Path | str = "src/barge/remote/agent.py") -> list[str]:
+    problems: list[str] = []
+    for idx, line in enumerate(text.splitlines(), 1):
+        for token in AGENT_BANNED_CREDENTIALS:
+            if token in line:
+                problems.append(
+                    f"{rel}:{idx}: forbidden off-box credential or SDK reference "
+                    f"{token!r} in box agent"
+                )
+    return problems
+
+
 def check(path: Path, valid_verbs: frozenset[str]) -> list[str]:
     text = path.read_text()
     tree = ast.parse(text, filename=str(path))
@@ -226,6 +245,9 @@ def check(path: Path, valid_verbs: frozenset[str]) -> list[str]:
             isinstance(node, ast.Attribute) and node.attr == "write_tx"
         ):
             problems.append(f"{rel}:{node.lineno}: read workflow calls write_tx")
+
+    if mod == "barge.remote.agent":
+        problems.extend(check_agent_credentials(text, rel))
 
     if mod != "barge.akash.transport" and any(t == "requests" for _, t, _ in imports):
         problems.append(f"{rel}: requests imported outside akash/transport.py")
