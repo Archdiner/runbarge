@@ -1,0 +1,1174 @@
+{
+  "source_commit": "bc45e19",
+  "entries": [
+    {
+      "source_file": "tests/test_akash_create.py",
+      "source_test": "test_ready_box_reports_phases_in_order",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_ready_box_reports_phases_in_order",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_akash_create.py",
+      "source_test": "test_container_running_without_agent_fails_once_and_blames_the_image",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_boot_failure_blames_image_and_does_not_retry",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_akash_create.py",
+      "source_test": "test_stop_request_closes_the_deployment_and_rents_nothing_else",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_down_on_a_starting_box_closes_it_and_stops_the_starter",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_bids.py",
+      "source_test": "test_parses_and_sorts",
+      "target_file": "tests/test_parity.py",
+      "target": "test_parses_and_sorts",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_bids.py",
+      "source_test": "test_cpu_bid_has_no_gpu_model",
+      "target_file": "tests/test_parity.py",
+      "target": "test_cpu_bid_has_no_gpu_model",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_bids.py",
+      "source_test": "test_deny_and_cap_filter",
+      "target_file": "tests/test_parity.py",
+      "target": "test_deny_and_cap_filter",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_boot.py",
+      "source_test": "test_image_with_only_python3_boots",
+      "target_file": "tests/test_boot.py",
+      "target": "test_image_with_only_python3_boots",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_boot.py",
+      "source_test": "test_python_only_in_a_venv_off_path_boots",
+      "target_file": "tests/test_boot.py",
+      "target": "test_python_only_in_a_venv_off_path_boots",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_boot.py",
+      "source_test": "test_common_venv_locations_are_probed",
+      "target_file": "tests/test_boot.py",
+      "target": "test_common_venv_locations_are_probed",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_boot.py",
+      "source_test": "test_image_without_python_stays_up_and_says_why",
+      "target_file": "tests/test_boot.py",
+      "target": "test_image_without_python_stays_up_and_says_why",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_boot.py",
+      "source_test": "test_setup_runs_first_when_python_is_missing",
+      "target_file": "tests/test_boot.py",
+      "target": "test_setup_runs_first_when_python_is_missing",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_boot.py",
+      "source_test": "test_no_verdict_while_the_container_is_not_running",
+      "target_file": "tests/test_boot.py",
+      "target": "test_no_verdict_while_the_container_is_not_running",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_boot.py",
+      "source_test": "test_no_verdict_inside_the_grace_period",
+      "target_file": "tests/test_boot.py",
+      "target": "test_no_verdict_inside_the_grace_period",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_boot.py",
+      "source_test": "test_verdict_blames_the_image_after_the_grace_period",
+      "target_file": "tests/test_boot.py",
+      "target": "test_verdict_blames_the_image_after_the_grace_period",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_boot.py",
+      "source_test": "test_failed_setup_closes_the_box_and_shows_its_output",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_successful_setup_shows_its_output_and_failed_setup_closes",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_boot.py",
+      "source_test": "test_good_setup_runs_before_open_returns",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_successful_setup_shows_its_output_and_failed_setup_closes",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_box.py",
+      "source_test": "test_context_run_wait_get_and_ledger",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_full_box_lifecycle_and_canary_clean",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_box.py",
+      "source_test": "test_job_exit_code_is_reported",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_one_shot_run_and_cleanup_on_failure",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_box.py",
+      "source_test": "test_unknown_job_is_lost",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_restart_without_resume_reports_job_lost",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_box.py",
+      "source_test": "test_directory_get",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_directory_get_is_atomic_and_refuses_truncation",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_box.py",
+      "source_test": "test_up_is_idempotent_for_an_open_name",
+      "target_file": "tests/test_parity.py",
+      "target": "test_g7_open_is_idempotent",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_cost.py",
+      "source_test": "test_never_ready_attempts_count_toward_today",
+      "target_file": "tests/test_parity.py",
+      "target": "test_never_ready_attempts_count_toward_today",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_cost.py",
+      "source_test": "test_akash_billed_amount_replaces_the_estimate",
+      "target_file": "tests/test_parity.py",
+      "target": "test_akash_billed_amount_replaces_the_estimate",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_cost.py",
+      "source_test": "test_open_boxes_add_what_they_have_spent_so_far",
+      "target_file": "tests/test_parity.py",
+      "target": "test_open_boxes_add_what_they_have_spent_so_far",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_cost.py",
+      "source_test": "test_account_totals_come_from_akash_days",
+      "target_file": "tests/test_parity.py",
+      "target": "test_account_totals_come_from_akash_days",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_cost.py",
+      "source_test": "test_rows_older_than_a_week_are_left_out",
+      "target_file": "tests/test_parity.py",
+      "target": "test_rows_older_than_a_week_are_left_out",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_cost.py",
+      "source_test": "test_week_includes_earlier_days_but_today_does_not",
+      "target_file": "tests/test_parity.py",
+      "target": "test_week_includes_earlier_days_but_today_does_not",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_diagnose.py",
+      "source_test": "test_every_case_names_a_reason",
+      "target_file": "tests/test_diagnose.py",
+      "target": "test_every_case_names_a_reason",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_diagnose.py",
+      "source_test": "test_sold_out_model_suggests_nothing_smaller",
+      "target_file": "tests/test_diagnose.py",
+      "target": "test_sold_out_model_suggests_nothing_smaller",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_diagnose.py",
+      "source_test": "test_alternatives_have_at_least_the_memory_asked_for",
+      "target_file": "tests/test_diagnose.py",
+      "target": "test_alternatives_have_at_least_the_memory_asked_for",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_diagnose.py",
+      "source_test": "test_cap_below_market_suggests_the_price_that_works",
+      "target_file": "tests/test_diagnose.py",
+      "target": "test_cap_below_market_suggests_the_price_that_works",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_diagnose.py",
+      "source_test": "test_free_supply_at_your_price_blames_the_box_size",
+      "target_file": "tests/test_diagnose.py",
+      "target": "test_free_supply_at_your_price_blames_the_box_size",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_diagnose.py",
+      "source_test": "test_offers_over_the_cap_say_the_price_to_use",
+      "target_file": "tests/test_diagnose.py",
+      "target": "test_offers_over_the_cap_say_the_price_to_use",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_diagnose.py",
+      "source_test": "test_offers_under_the_cap_from_denied_providers_say_so",
+      "target_file": "tests/test_diagnose.py",
+      "target": "test_offers_under_the_cap_from_denied_providers_say_so",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_diagnose.py",
+      "source_test": "test_market_payload_sums_variants_of_a_model",
+      "target_file": "tests/test_diagnose.py",
+      "target": "test_market_payload_sums_variants_of_a_model",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_diagnose.py",
+      "source_test": "test_big_card_alternatives_use_the_big_variant_price",
+      "target_file": "tests/test_diagnose.py",
+      "target": "test_big_card_alternatives_use_the_big_variant_price",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_diagnose.py",
+      "source_test": "test_market_payload_reads_memory",
+      "target_file": "tests/test_diagnose.py",
+      "target": "test_market_payload_reads_memory",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_fake_backend.py",
+      "source_test": "test_health",
+      "target_file": "tests/test_agent.py",
+      "target": "test_health",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_fake_backend.py",
+      "source_test": "test_bad_token_is_403",
+      "target_file": "tests/test_agent.py",
+      "target": "test_bad_token_is_403",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_fake_backend.py",
+      "source_test": "test_path_escape_is_blocked",
+      "target_file": "tests/test_agent.py",
+      "target": "test_path_escape_is_blocked",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_fake_backend.py",
+      "source_test": "test_put_get_sizes_and_checksums",
+      "target_file": "tests/test_agent.py",
+      "target": "test_put_get_sizes_and_checksums",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_fake_backend.py",
+      "source_test": "test_job_exit_code_and_log",
+      "target_file": "tests/test_agent.py",
+      "target": "test_job_exit_code_and_log",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_fake_backend.py",
+      "source_test": "test_kill",
+      "target_file": "tests/test_agent.py",
+      "target": "test_kill",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_fake_backend.py",
+      "source_test": "test_unknown_job",
+      "target_file": "tests/test_agent.py",
+      "target": "test_unknown_job",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_fake_backend.py",
+      "source_test": "test_restart_changes_boot_id_and_boots",
+      "target_file": "tests/test_agent.py",
+      "target": "test_restart_changes_boot_id_and_boots",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_fake_backend.py",
+      "source_test": "test_autorun_resumes_after_restart",
+      "target_file": "tests/test_agent.py",
+      "target": "test_autorun_resumes_after_restart",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_fake_backend.py",
+      "source_test": "test_sh_timeout_path",
+      "target_file": "tests/test_agent.py",
+      "target": "test_sh_timeout_path",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_starting_box_is_tracked_before_ready",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_intent_is_on_disk_before_create_is_called",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_g1_crash_after_create_leaves_no_orphan",
+      "target_file": "tests/test_parity.py",
+      "target": "test_g1_crash_after_create_leaves_no_orphan",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_g1_grace_holds_before_closing",
+      "target_file": "tests/test_parity.py",
+      "target": "test_g1_grace_holds_before_closing",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_g1_dry_run_does_not_close_orphan",
+      "target_file": "tests/test_parity.py",
+      "target": "test_g1_dry_run_does_not_close_orphan",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_g1_live_lock_blocks_cleanup",
+      "target_file": "tests/test_parity.py",
+      "target": "test_g1_live_lock_blocks_cleanup",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_g1_close_failure_does_not_claim_closed",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_close_stuck_returns_close_unconfirmed_and_canary_flags_it",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_g2_foreign_deployment_is_untouched",
+      "target_file": "tests/test_parity.py",
+      "target": "test_g2_foreign_deployment_is_untouched",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_g3_offer_choice_never_denied_or_over_cap",
+      "target_file": "tests/test_parity.py",
+      "target": "test_g3_offer_choice_never_denied_or_over_cap",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_g4_success_only_on_exit_zero",
+      "target_file": "tests/test_parity.py",
+      "target": "test_g4_success_only_on_exit_zero",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_outcome_codes",
+      "target_file": "tests/test_parity.py",
+      "target": "test_outcome_codes",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_g7_open_is_idempotent",
+      "target_file": "tests/test_parity.py",
+      "target": "test_g7_open_is_idempotent",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_g5_download_is_exact_or_absent",
+      "target_file": "tests/test_parity.py",
+      "target": "test_g5_download_is_exact_or_absent",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_g5_bad_commit_leaves_no_final_file",
+      "target_file": "tests/test_parity.py",
+      "target": "test_g5_bad_commit_leaves_no_final_file",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_g5_chunks_reordered_duplicated_and_retried",
+      "target_file": "tests/test_parity.py",
+      "target": "test_g5_chunks_reordered_duplicated_and_retried",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_g5_dropped_chunk_never_commits",
+      "target_file": "tests/test_parity.py",
+      "target": "test_g5_dropped_chunk_never_commits",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_two_hundred_seeds_hold_g1_g2_g7",
+      "target_file": "tests/test_parity.py",
+      "target": "test_fifty_seeds_hold_g1_g2_g7",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_guarantees.py",
+      "source_test": "test_quote_records_and_closes_an_intent",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_quote_shows_bids_and_closes_cleanly",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_images.py",
+      "source_test": "test_refs",
+      "target_file": "tests/test_images.py",
+      "target": "test_refs",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_images.py",
+      "source_test": "test_small_images_keep_the_default_timeout",
+      "target_file": "tests/test_images.py",
+      "target": "test_small_images_keep_the_default_timeout",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_images.py",
+      "source_test": "test_ten_gigabytes_get_room_to_download",
+      "target_file": "tests/test_images.py",
+      "target": "test_ten_gigabytes_get_room_to_download",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_images.py",
+      "source_test": "test_small_images_are_shown_in_megabytes",
+      "target_file": "tests/test_images.py",
+      "target": "test_small_images_are_shown_in_megabytes",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_images.py",
+      "source_test": "test_note_names_size_time_cost_and_non_root_user",
+      "target_file": "tests/test_images.py",
+      "target": "test_note_names_size_time_cost_and_non_root_user",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_images.py",
+      "source_test": "test_follows_the_token_challenge_and_picks_amd64",
+      "target_file": "tests/test_images.py",
+      "target": "test_follows_the_token_challenge_and_picks_amd64",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_images.py",
+      "source_test": "test_unreachable_registry_returns_none",
+      "target_file": "tests/test_images.py",
+      "target": "test_unreachable_registry_returns_none",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_incidents.py",
+      "source_test": "test_sdl_carries_the_tag_in_the_placement_name",
+      "target_file": "tests/test_kernel.py",
+      "target": "test_sdl_carries_the_tag_in_the_placement_name",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_incidents.py",
+      "source_test": "test_closed_starting_box_reports_closed",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_closed_starting_box_reports_closed",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_incidents.py",
+      "source_test": "test_get_names_the_missing_file",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_get_names_the_missing_file",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_incidents.py",
+      "source_test": "test_wait_says_which_job_failed_and_with_what",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_wait_says_which_job_failed_and_with_what",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_incidents.py",
+      "source_test": "test_unknown_tag_is_reported_not_closed",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_unknown_tag_is_reported_not_closed",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_incidents.py",
+      "source_test": "test_boot_verdict_names_a_setup_command",
+      "target_file": "tests/test_boot.py",
+      "target": "test_boot_verdict_names_a_setup_command",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_incidents.py",
+      "source_test": "test_dead_starter_is_named_by_status",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_dead_starter_is_named_by_status",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_incidents.py",
+      "source_test": "test_budget_error_names_the_fix",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_budget_error_names_the_fix",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_incidents.py",
+      "source_test": "test_successful_setup_shows_its_output",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_successful_setup_shows_its_output_and_failed_setup_closes",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_incidents.py",
+      "source_test": "test_runtime_limit_hours_is_an_integer",
+      "target_file": "tests/test_kernel.py",
+      "target": "test_runtime_limit_hours_is_an_integer",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_incidents.py",
+      "source_test": "test_clock_uses_minutes_and_seconds",
+      "target_file": "tests/test_kernel.py",
+      "target": "test_clock_uses_minutes_and_seconds",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_invariants.py",
+      "source_test": "test_every_fixed_incident_names_a_test_that_exists",
+      "target_file": "tests/test_invariants.py",
+      "target": "test_every_fixed_incident_names_a_test_that_exists",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_invariants.py",
+      "source_test": "test_base_kills_agents_at_exit",
+      "target_file": "tests/test_invariants.py",
+      "target": "test_fakes_kills_agents_and_jobs_at_exit",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_invariants.py",
+      "source_test": "test_one_argument_is_a_shell_line_and_several_are_argv",
+      "target_file": "tests/test_kernel.py",
+      "target": "test_one_argument_is_a_shell_line_and_several_are_argv",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_invariants.py",
+      "source_test": "test_every_backend_implements_the_whole_protocol",
+      "target_file": "tests/test_parity.py",
+      "target": "test_every_backend_implements_the_whole_protocol",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_invariants.py",
+      "source_test": "test_version_matches_the_package",
+      "target_file": "tests/test_invariants.py",
+      "target": "test_version_matches_the_package",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_invariants.py",
+      "source_test": "test_project_urls_point_at_the_real_repo",
+      "target_file": "tests/test_invariants.py",
+      "target": "test_project_urls_point_at_the_real_repo",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_invariants.py",
+      "source_test": "test_docs_never_use_the_box_agent_port",
+      "target_file": "tests/test_invariants.py",
+      "target": "test_docs_never_use_the_box_agent_port",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_invariants.py",
+      "source_test": "test_user_facing_text_has_no_em_dashes",
+      "target_file": "tests/test_invariants.py",
+      "target": "test_user_facing_text_has_no_em_dashes",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_invariants.py",
+      "source_test": "test_jobs_name_is_optional_but_other_verbs_require_it",
+      "target_file": "tests/test_invariants.py",
+      "target": "test_jobs_name_is_optional_but_other_verbs_require_it",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_invariants.py",
+      "source_test": "test_every_gpu_sdl_has_a_vendor_and_a_model",
+      "target_file": "tests/test_kernel.py",
+      "target": "test_every_gpu_sdl_has_a_vendor_and_a_model",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_inventory.py",
+      "source_test": "test_record_closed_on_akash_is_freed_not_shown",
+      "target_file": "tests/test_parity.py",
+      "target": "test_record_closed_on_akash_is_freed_not_shown",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_inventory.py",
+      "source_test": "test_missing_from_the_active_list_alone_never_closes_a_record",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_missing_is_not_closed",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_inventory.py",
+      "source_test": "test_starting_box_names_its_process_or_says_it_is_gone",
+      "target_file": "tests/test_parity.py",
+      "target": "test_starting_box_names_its_process_or_says_it_is_gone",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_inventory.py",
+      "source_test": "test_own_box_is_never_listed_as_someone_elses",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_own_box_is_never_listed_as_someone_elses",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_inventory.py",
+      "source_test": "test_other_deployments_are_labelled_by_their_tag",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_other_deployments_are_labelled_by_their_tag",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_inventory.py",
+      "source_test": "test_spend_so_far_uses_the_lease_time",
+      "target_file": "tests/test_parity.py",
+      "target": "test_spend_so_far_uses_the_lease_time",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_job_outcomes.py",
+      "source_test": "test_nonzero_exit_is_failed",
+      "target_file": "tests/test_agent.py",
+      "target": "test_nonzero_exit_is_failed",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_job_outcomes.py",
+      "source_test": "test_exit_zero_is_success",
+      "target_file": "tests/test_agent.py",
+      "target": "test_exit_zero_is_success",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_job_outcomes.py",
+      "source_test": "test_restart_without_state_is_lost",
+      "target_file": "tests/test_agent.py",
+      "target": "test_restart_without_state_is_lost",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_job_outcomes.py",
+      "source_test": "test_resume_after_restart_progresses",
+      "target_file": "tests/test_agent.py",
+      "target": "test_resume_after_restart_progresses",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_job_outcomes.py",
+      "source_test": "test_download_retries_503_without_partial_file",
+      "target_file": "tests/test_agent.py",
+      "target": "test_download_retries_503_without_partial_file",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_lifecycle.py",
+      "source_test": "test_missing_is_not_closed",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_missing_is_not_closed",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_lifecycle.py",
+      "source_test": "test_closed_while_locked_is_not_closed_locally",
+      "target_file": "tests/test_parity.py",
+      "target": "test_closed_while_locked_is_not_closed_locally",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_lifecycle.py",
+      "source_test": "test_closed_survives_a_late_writer",
+      "target_file": "tests/test_store.py",
+      "target": "test_closed_survives_a_late_writer",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_lifecycle.py",
+      "source_test": "test_concurrent_updates_never_raise",
+      "target_file": "tests/test_store.py",
+      "target": "test_concurrent_updates_never_raise",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_lifecycle.py",
+      "source_test": "test_only_the_down_flag_stops_a_starter",
+      "target_file": "tests/test_parity.py",
+      "target": "test_only_the_cancel_flag_stops_a_starter",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_lifecycle.py",
+      "source_test": "test_intent_is_on_disk_before_create_is_called",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_intent_is_on_disk_before_create_is_called",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_lifecycle.py",
+      "source_test": "test_same_name_rents_once",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_same_name_rents_once",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_live_contract.py",
+      "source_test": "test_the_command_reaches_the_container",
+      "target_file": "tests/test_live_contract.py",
+      "target": "test_live_cpu_roundtrip_leaves_zero_ours",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_onboarding.py",
+      "source_test": "test_guides_when_pip_is_missing",
+      "target_file": "tests/test_parity.py",
+      "target": "test_guides_when_pip_is_missing",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_onboarding.py",
+      "source_test": "test_uses_uv_tool_with_no_cache",
+      "target_file": "tests/test_parity.py",
+      "target": "test_uses_uv_tool_with_no_cache",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_onboarding.py",
+      "source_test": "test_already_latest_runs_nothing",
+      "target_file": "tests/test_parity.py",
+      "target": "test_already_latest_runs_nothing",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_onboarding.py",
+      "source_test": "test_pinned_install_is_not_reported_as_updated",
+      "target_file": "tests/test_parity.py",
+      "target": "test_pinned_install_is_not_reported_as_updated",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_onboarding.py",
+      "source_test": "test_check_installs_nothing",
+      "target_file": "tests/test_parity.py",
+      "target": "test_check_installs_nothing",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_onboarding.py",
+      "source_test": "test_cache_avoids_a_second_request",
+      "target_file": "tests/test_parity.py",
+      "target": "test_cache_avoids_a_second_request",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_onboarding.py",
+      "source_test": "test_env_disables_the_check",
+      "target_file": "tests/test_parity.py",
+      "target": "test_env_disables_the_check",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_onboarding.py",
+      "source_test": "test_notice_once_per_session_then_again_for_a_new_session",
+      "target_file": "tests/test_parity.py",
+      "target": "test_notice_once_per_session_then_again_for_a_new_session",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_onboarding.py",
+      "source_test": "test_no_notice_when_up_to_date_or_disabled",
+      "target_file": "tests/test_parity.py",
+      "target": "test_no_notice_when_up_to_date_or_disabled",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_onboarding.py",
+      "source_test": "test_explicit_session_id_is_honoured",
+      "target_file": "tests/test_parity.py",
+      "target": "test_explicit_session_id_is_honoured",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_onboarding.py",
+      "source_test": "test_network_is_ok_when_the_api_replies_401",
+      "target_file": "tests/test_parity.py",
+      "target": "test_network_is_ok_when_the_api_replies_401",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_onboarding.py",
+      "source_test": "test_network_is_down_when_offline",
+      "target_file": "tests/test_parity.py",
+      "target": "test_network_is_down_when_offline",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_onboarding.py",
+      "source_test": "test_missing_key_does_not_blame_the_network",
+      "target_file": "tests/test_parity.py",
+      "target": "test_missing_key_does_not_blame_the_network",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_onboarding.py",
+      "source_test": "test_update_notice_does_not_change_next_steps",
+      "target_file": "tests/test_parity.py",
+      "target": "test_update_notice_does_not_change_next_steps",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_onboarding.py",
+      "source_test": "test_opencode_layout_is_detected",
+      "target_file": "tests/test_parity.py",
+      "target": "test_opencode_layout_is_detected",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_paths.py",
+      "source_test": "test_relative_and_prefixed",
+      "target_file": "tests/test_agent.py",
+      "target": "test_relative_and_prefixed",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_paths.py",
+      "source_test": "test_escape_is_rejected",
+      "target_file": "tests/test_agent.py",
+      "target": "test_escape_is_rejected",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_pricing.py",
+      "source_test": "test_observed_bids",
+      "target_file": "tests/test_parity.py",
+      "target": "test_observed_bids",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_pricing.py",
+      "source_test": "test_ceiling_round_trip",
+      "target_file": "tests/test_parity.py",
+      "target": "test_ceiling_round_trip",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_pricing.py",
+      "source_test": "test_worst_case",
+      "target_file": "tests/test_parity.py",
+      "target": "test_worst_case",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_ranking.py",
+      "source_test": "test_cap_and_deny_hold_whatever_the_history_says",
+      "target_file": "tests/test_ranking.py",
+      "target": "test_cap_and_deny_hold_whatever_the_history_says",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_ranking.py",
+      "source_test": "test_provider_that_failed_this_image_goes_last",
+      "target_file": "tests/test_ranking.py",
+      "target": "test_provider_that_failed_this_image_goes_last",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_ranking.py",
+      "source_test": "test_failed_provider_is_still_used_when_it_is_the_only_one",
+      "target_file": "tests/test_ranking.py",
+      "target": "test_failed_provider_is_still_used_when_it_is_the_only_one",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_ranking.py",
+      "source_test": "test_warm_provider_wins_within_a_quarter_of_the_cheapest",
+      "target_file": "tests/test_ranking.py",
+      "target": "test_warm_provider_wins_within_a_quarter_of_the_cheapest",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_ranking.py",
+      "source_test": "test_warm_provider_loses_when_much_more_expensive",
+      "target_file": "tests/test_ranking.py",
+      "target": "test_warm_provider_loses_when_much_more_expensive",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_ranking.py",
+      "source_test": "test_no_history_means_cheapest_first",
+      "target_file": "tests/test_ranking.py",
+      "target": "test_no_history_means_cheapest_first",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_ranking.py",
+      "source_test": "test_image_failures_do_not_count_against_the_provider",
+      "target_file": "tests/test_ranking.py",
+      "target": "test_image_failures_do_not_count_against_the_provider",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_ranking.py",
+      "source_test": "test_provider_failure_marks_it",
+      "target_file": "tests/test_ranking.py",
+      "target": "test_provider_failure_marks_it",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_ranking.py",
+      "source_test": "test_a_later_success_clears_the_failure",
+      "target_file": "tests/test_ranking.py",
+      "target": "test_a_later_success_clears_the_failure",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_ranking.py",
+      "source_test": "test_other_images_and_old_rows_are_ignored",
+      "target_file": "tests/test_ranking.py",
+      "target": "test_other_images_and_old_rows_are_ignored",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_ranking.py",
+      "source_test": "test_cancelled_starts_do_not_count_against_the_provider",
+      "target_file": "tests/test_ranking.py",
+      "target": "test_cancelled_starts_do_not_count_against_the_provider",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_sdl.py",
+      "source_test": "test_cpu_snapshot",
+      "target_file": "tests/test_kernel.py",
+      "target": "test_cpu_snapshot",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_sdl.py",
+      "source_test": "test_gpu_snapshot",
+      "target_file": "tests/test_kernel.py",
+      "target": "test_gpu_snapshot",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_sdl.py",
+      "source_test": "test_boot_args_survive_kubernetes_expansion",
+      "target_file": "tests/test_kernel.py",
+      "target": "test_setup_survives_kubernetes_expansion",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_sdl.py",
+      "source_test": "test_no_gpu_block_for_cpu",
+      "target_file": "tests/test_kernel.py",
+      "target": "test_no_gpu_block_for_cpu",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_sdl.py",
+      "source_test": "test_unpinned_gpu_uses_the_default_model_list",
+      "target_file": "tests/test_parity.py",
+      "target": "test_unpinned_gpu_uses_the_default_model_list",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_sdl.py",
+      "source_test": "test_any_resolves_to_live_nvidia_models",
+      "target_file": "tests/test_parity.py",
+      "target": "test_any_resolves_to_live_nvidia_models",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_sdl.py",
+      "source_test": "test_price_ceiling_from_max_usd_hr",
+      "target_file": "tests/test_kernel.py",
+      "target": "test_price_ceiling_follows_the_measured_block_time",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_starting.py",
+      "source_test": "test_record_shows_phase_provider_and_price_while_starting",
+      "target_file": "tests/test_parity.py",
+      "target": "test_record_shows_phase_provider_and_price_while_starting",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_starting.py",
+      "source_test": "test_down_on_a_starting_box_closes_it_and_stops_the_starter",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_down_on_a_starting_box_closes_it_and_stops_the_starter",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_starting.py",
+      "source_test": "test_down_twice_is_harmless",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_closed_starting_box_reports_closed",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_starting.py",
+      "source_test": "test_name_is_reusable_after_a_cancelled_start",
+      "target_file": "tests/test_parity.py",
+      "target": "test_name_is_reusable_after_a_cancelled_start",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_starting.py",
+      "source_test": "test_failed_attempt_is_billed_to_the_ledger_with_its_provider",
+      "target_file": "tests/test_lifecycle.py",
+      "target": "test_provider_failover_denies_first_provider_and_records_both_attempts",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_starting.py",
+      "source_test": "test_receipt_shows_raw_price_and_who_paid",
+      "target_file": "tests/test_parity.py",
+      "target": "test_receipt_shows_raw_price_and_who_paid",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_starting.py",
+      "source_test": "test_unknown_funding_is_said_out_loud",
+      "target_file": "tests/test_parity.py",
+      "target": "test_unknown_funding_is_said_out_loud",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_state_ledger.py",
+      "source_test": "test_round_trip_and_mode",
+      "target_file": "tests/test_parity.py",
+      "target": "test_round_trip_and_mode",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_state_ledger.py",
+      "source_test": "test_bad_name",
+      "target_file": "tests/test_parity.py",
+      "target": "test_bad_name",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_state_ledger.py",
+      "source_test": "test_stats",
+      "target_file": "tests/test_parity.py",
+      "target": "test_stats",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_tags.py",
+      "source_test": "test_placement_name_carries_the_run_id",
+      "target_file": "tests/test_parity.py",
+      "target": "test_placement_name_carries_the_run_id",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_tags.py",
+      "source_test": "test_visible_env_wins",
+      "target_file": "tests/test_kernel.py",
+      "target": "test_visible_env_wins",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_tags.py",
+      "source_test": "test_redacted_env_falls_back_to_the_placement",
+      "target_file": "tests/test_kernel.py",
+      "target": "test_redacted_env_falls_back_to_the_placement",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_tags.py",
+      "source_test": "test_redacted_without_a_placement_is_unknown",
+      "target_file": "tests/test_kernel.py",
+      "target": "test_redacted_without_a_placement_is_unknown",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_tags.py",
+      "source_test": "test_redacted_quote_is_unknown",
+      "target_file": "tests/test_parity.py",
+      "target": "test_redacted_quote_is_unknown",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_tags.py",
+      "source_test": "test_no_tag_at_all",
+      "target_file": "tests/test_parity.py",
+      "target": "test_no_tag_at_all",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_version.py",
+      "source_test": "test_parse",
+      "target_file": "tests/test_version.py",
+      "target": "test_parse",
+      "status": "ported"
+    },
+    {
+      "source_file": "tests/test_version.py",
+      "source_test": "test_newer",
+      "target_file": "tests/test_version.py",
+      "target": "test_newer",
+      "status": "ported"
+    }
+  ]
+}
