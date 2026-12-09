@@ -57,6 +57,16 @@ Status: `enforced` means a test or CI gate fails if the behaviour regresses.
 | Directory get never writes outside its destination | partial | containment check pending |
 | `ls` never silently truncates | partial | still caps; needs an explicit error |
 
+## Readiness scorecard
+
+`scripts/readiness.py` measures any checkout. Release profile checks import,
+tests, and lint. Parity profile adds no suppressions, one package tree, and
+zero commits behind master.
+
+```bash
+python scripts/readiness.py /path/to/checkout --profile parity
+```
+
 ## Still open
 
 | Gap | Risk | Next |
