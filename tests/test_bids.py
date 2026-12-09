@@ -30,7 +30,7 @@ class BidTest(unittest.TestCase):
         with mock.patch("barge.backends.akash.time.sleep", lambda *_: None):
             offers = self.backend.bids("1", wait=0.01, want=1)
         self.assertEqual([o.provider for o in offers], ["a", "b"])
-        self.assertAlmostEqual(offers[0].usd_hr, 0.505, places=3)
+        self.assertAlmostEqual(offers[0].usd_hr, 0.650, places=3)
         self.assertEqual(offers[0].gpu_model, "a100")
         self.assertEqual(offers[0].raw["gseq"], 1)
 
@@ -54,7 +54,7 @@ class BidTest(unittest.TestCase):
     def test_deny_and_cap_filter(self):
         spec = BoxSpec(max_usd_hr=1.0, deny_providers=["bad"])
         self.assertEqual(self.backend._deny(spec), {"bad"})
-        self.assertAlmostEqual(self.backend._usd(2083), 1.0, places=3)
+        self.assertAlmostEqual(self.backend._usd(1619), 1.0, places=3)
 
 
 if __name__ == "__main__":

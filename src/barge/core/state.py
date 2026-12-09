@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -23,11 +24,16 @@ class State:
 
     def save(self, name: str, data: dict[str, Any]) -> None:
         path = self.path(name)
-        tmp = path.with_suffix(".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as fh:
-            json.dump(data, fh, indent=1, sort_keys=True)
-        os.replace(tmp, path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+        try:
+            with os.fdopen(fd, "w") as fh:
+                json.dump(data, fh, indent=1, sort_keys=True)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
 
     def load(self, name: str) -> dict[str, Any]:
         path = self.path(name)
@@ -51,11 +57,46 @@ class State:
                 continue
         return out
 
+    def name_lock_path(self, name: str) -> Path:
+        self.path(name)
+        return self.cfg.boxes_dir / f"{name}.lock"
+
+    def acquire_name_lock(self, name: str) -> int | None:
+        path = self.name_lock_path(name)
+        fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(fd)
+            return None
+        return fd
+
+    def update(self, box_name: str, clear: tuple[str, ...] = (), **patch: Any) -> dict[str, Any]:
+        name = box_name
+        patch.pop("name", None)
+        path = self.path(name)
+        fd = os.open(self.name_lock_path(name), os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            data = self.load(name) if path.exists() else {"name": name}
+            for key in clear:
+                data.pop(key, None)
+            old_closed = data.get("closed")
+            old_cancel = data.get("cancel")
+            data.update(patch)
+            if old_closed:
+                data["closed"] = min(old_closed, patch.get("closed") or old_closed)
+            if old_cancel and not patch.get("cancel"):
+                data["cancel"] = old_cancel
+            self.save(name, data)
+            return data
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
     def close(self, name: str, **patch: Any) -> None:
-        data = self.load(name)
-        data.update(patch)
-        data.setdefault("closed", time.time())
-        self.save(name, data)
+        patch.setdefault("closed", time.time())
+        self.update(name, **patch)
 
     def intent_path(self, run_id: str) -> Path:
         if not run_id or "/" in run_id or ".." in run_id:

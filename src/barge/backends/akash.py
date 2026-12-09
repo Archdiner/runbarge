@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import datetime
 import json
 import os
 import secrets
@@ -20,7 +21,15 @@ from ..core.diagnose import Diagnosis, MarketModel, diagnose, market_from_prices
 from ..core.pricing import uact_for_usd_hr
 from ..core.pricing import usd_hr as to_usd_hr
 from ..core.tags import UNKNOWN_TAG, placement_name, tag_from_sdl
-from ..errors import AkashError, BootFailed, Cancelled, CloseFailed, NoBid, StartFailed
+from ..errors import (
+    AkashError,
+    BootFailed,
+    BudgetError,
+    Cancelled,
+    CloseFailed,
+    NoBid,
+    StartFailed,
+)
 from .base import (
     DEFAULT_GPU_MODELS,
     RUN_ID_ENV,
@@ -85,15 +94,16 @@ class AkashBackend:
 
     def api(self, method: str, path: str, **kw: Any) -> dict[str, Any]:
         headers = {"x-api-key": self.key, "Content-Type": "application/json", **UA}
-        for attempt in range(4):
+        tries = 4 if method in ("GET", "HEAD", "DELETE") else 1
+        for attempt in range(tries):
             try:
                 resp = requests.request(method, API + path, headers=headers, timeout=120, **kw)
             except requests.RequestException as exc:
-                if attempt == 3:
+                if attempt == tries - 1:
                     raise AkashError(0, f"network: {exc}") from None
                 time.sleep(1.5 * (attempt + 1))
                 continue
-            if resp.status_code < 500 or attempt == 3:
+            if resp.status_code < 500 or attempt == tries - 1:
                 break
             time.sleep(3 * (attempt + 1))
         try:
@@ -186,6 +196,30 @@ deployment:
       count: 1
 """
 
+    def block_seconds(self) -> float:
+        if not os.environ.get("AKASH_BLOCK_SECONDS"):
+            cached = getattr(self, "_block_s", None)
+            if cached:
+                return cached
+            try:
+                rows = self.api("GET", "/blocks?limit=2")
+                if isinstance(rows, dict):
+                    rows = rows.get("data") or []
+                times = [
+                    datetime.datetime.fromisoformat(str(row["datetime"]).replace("Z", "+00:00"))
+                    for row in rows
+                    if row.get("datetime")
+                ]
+                if len(times) >= 2:
+                    gap = abs((times[1] - times[0]).total_seconds())
+                    if 3 <= gap <= 15:
+                        self._block_s = gap
+                        self.cfg.block_seconds = gap
+                        return gap
+            except Exception:
+                pass
+        return self.cfg.block_seconds
+
     def _usd(self, uact: float) -> float:
         return to_usd_hr(uact, self.cfg.block_seconds, self.cfg.usd_per_act)
 
@@ -275,8 +309,9 @@ deployment:
 
         spec = self._with_models(spec)
         spec.validate()
+        self.block_seconds()
         token = secrets.token_hex(16)
-        run_id = spec.run_id or ("quote-" + secrets.token_hex(4))
+        run_id = spec.run_id or f"{self.cfg.installation_id}:{secrets.token_hex(8)}"
         tagged = replace(spec, run_id=run_id)
         state = State(self.cfg)
         created = time.time()
@@ -337,18 +372,33 @@ deployment:
         attempts = max(1, int(spec.retries) + 1)
         last_error = ""
         history = provider_history(ledger.read(self.cfg.ledger_path), spec.image, time.time())
+        deadline = time.time() + spec.hours * 3600
+        spent_attempts = 0.0
 
         for _ in range(attempts):
             if should_stop is not None and should_stop():
                 raise Cancelled("stopped by `barge down`")
+            remaining_s = deadline - time.time()
+            if remaining_s < 5:
+                raise StartFailed(f"the {spec.hours:g}h runtime limit is used up")
+            attempt_hours = min(spec.hours, remaining_s / 3600)
+            if spec.budget_usd is not None:
+                worst_remaining = spec.max_usd_hr * remaining_s / 3600
+                if spent_attempts + worst_remaining > spec.budget_usd + 1e-9:
+                    raise BudgetError(
+                        f"--budget ${spec.budget_usd:.2f} would be exceeded: "
+                        f"${spent_attempts:.4f} spent, "
+                        f"${worst_remaining:.2f} worst case left"
+                    )
+            attempt_spec = replace(spec, hours=attempt_hours)
             token = secrets.token_hex(16)
             dep = self.api(
                 "POST",
                 "/deployments",
                 json={
                     "data": {
-                        "sdl": self.sdl(spec, token),
-                        "runtimeLimitHours": spec.hours,
+                        "sdl": self.sdl(attempt_spec, token),
+                        "runtimeLimitHours": attempt_hours,
                     }
                 },
             )["data"]
@@ -375,6 +425,7 @@ deployment:
                     found = self.explain(spec, all_offers, deny)
                     raise NoBid(found.message(), found.next_steps)
 
+                tick()
                 try:
                     self.api(
                         "POST",
@@ -412,8 +463,8 @@ deployment:
                     )
                 )
                 uri = None
-                t0 = time.time()
-                while time.time() - t0 < 600:
+                lease_deadline = leased_at + timeout * 60
+                while time.time() < lease_deadline:
                     tick()
                     dep = self.api("GET", f"/deployments/{dseq}")["data"]
                     leases = dep.get("leases") or []
@@ -432,8 +483,10 @@ deployment:
                         else uri.replace("http://", "https://")
                     )
                     emit(Progress(Phase.BOOTING, dseq=dseq, note="waiting for the container"))
-                    health = self._wait_health(url, token, timeout * 60, dseq, emit, tick)
+                    remaining_s = max(1.0, lease_deadline - time.time())
+                    health = self._wait_health(url, token, remaining_s, dseq, emit, tick)
                     if health:
+                        tick()
                         return Handle(
                             name=spec.name,
                             backend=self.name,
@@ -443,35 +496,43 @@ deployment:
                             token=token,
                             usd_hr=round(chosen.usd_hr, 4),
                             created=created,
-                            hours=spec.hours,
+                            hours=attempt_hours,
                             gpu=chosen.gpu_model,
                             persist=spec.persist,
                             boot_id=health.get("boot_id"),
                             run_id=spec.run_id,
                         )
 
+                elapsed = max(0.0, time.time() - leased_at)
                 last_error = (
-                    f"provider {chosen.provider} did not bring the box up in {timeout:g} min"
+                    f"provider {chosen.provider} did not bring the box up within "
+                    f"{round(elapsed)}s (limit {timeout:g} min)"
                 )
             except Cancelled:
+                if chosen is not None and leased_at:
+                    emit(self._failed(dseq, chosen, leased_at, "cancelled", cause="cancelled"))
+                    spent_attempts += chosen.usd_hr * max(0.0, time.time() - leased_at) / 3600
                 self._close_verified(dseq)
                 raise
             except BootFailed as exc:
-                self._close_verified(dseq)
                 if chosen is not None:
                     emit(self._failed(dseq, chosen, leased_at, str(exc), cause="image"))
+                    spent_attempts += chosen.usd_hr * max(0.0, time.time() - leased_at) / 3600
+                self._close_verified(dseq)
                 raise
             except NoBid:
                 self._close_verified(dseq)
                 raise
             except BaseException as exc:
-                self._close_verified(dseq)
                 if chosen is not None and leased_at:
                     emit(self._failed(dseq, chosen, leased_at, type(exc).__name__))
+                    spent_attempts += chosen.usd_hr * max(0.0, time.time() - leased_at) / 3600
+                self._close_verified(dseq)
                 raise
 
-            self._close_verified(dseq)
             emit(self._failed(dseq, chosen, leased_at, last_error))
+            spent_attempts += chosen.usd_hr * max(0.0, time.time() - leased_at) / 3600
+            self._close_verified(dseq)
             deny.add(chosen.provider)
 
         raise StartFailed(f"gave up after {attempts} attempts: {last_error}")
@@ -505,6 +566,7 @@ deployment:
         seen: str | int = 0
         next_check = 0.0
         running_since: float | None = None
+        ever_running = False
         while time.time() - t0 < timeout_s:
             tick()
             try:
@@ -522,6 +584,8 @@ deployment:
             if elapsed >= next_check:
                 next_check = elapsed + 30
                 running = self._running_replicas(dseq) > 0
+                if running:
+                    ever_running = True
                 if running and running_since is None:
                     running_since = time.time()
                 verdict = boot_verdict(running_since, time.time(), self.cfg.agent_grace_s)
@@ -534,6 +598,12 @@ deployment:
                 )
                 emit(Progress(Phase.BOOTING, dseq=dseq, note=note))
             time.sleep(10)
+        if not ever_running:
+            raise BootFailed(
+                "the container never started on this provider, so barge does not retry "
+                "the same image elsewhere. Check that the image has sh and python3 or "
+                "python, or pass --setup"
+            )
         return None
 
     def _running_replicas(self, dseq: str) -> int:
@@ -617,16 +687,29 @@ deployment:
             if exc.status != 404:
                 raise CloseFailed(f"delete {dseq} failed: {exc}") from None
         deadline = time.time() + timeout_s
+        last = "no reply"
+        missing = 0
         while time.time() < deadline:
             try:
                 dep = self.api("GET", f"/deployments/{dseq}")["data"]
                 if (dep.get("deployment") or {}).get("state") == "closed":
                     return
+                last = str((dep.get("deployment") or {}).get("state") or "unknown")
+                missing = 0
             except AkashError as exc:
-                if exc.status == 404:
+                last = f"HTTP {exc.status}"
+                missing = missing + 1 if exc.status == 404 else 0
+                if missing >= 3:
+                    print(
+                        f"deployment {dseq} vanished (three 404s); treating it as gone",
+                        file=sys.stderr,
+                        flush=True,
+                    )
                     return
             time.sleep(2)
-        raise CloseFailed(f"deployment {dseq} did not confirm closed")
+        raise CloseFailed(
+            f"deployment {dseq} did not confirm closed (last {last}); it may still bill"
+        )
 
     def reconcile(
         self,

@@ -72,6 +72,7 @@ class Box:
         self.outputs: list[str] = []
         self.receipt: dict[str, Any] = {}
         self._lock_fd: int | None = None
+        self._name_fd: int | None = None
 
         if spec is None:
             models = spec_models(gpu)
@@ -113,15 +114,28 @@ class Box:
             if not data.get("closed"):
                 if not data.get("url"):
                     raise BargeError(
-                        f"box {self.name} was left mid-start; `barge gc` cleans it up "
-                        "after the grace period"
+                        f"box {self.name} was left mid-start; `barge down {self.name}` "
+                        "closes it now"
                     )
                 self.handle = Handle.from_dict(data)
-                self.client = BoxClient(self.handle.url, self.handle.token)
-                self.restarts = int(data.get("restarts", 0))
-                self._opened = True
-                return self
+                try:
+                    live = self.backend.status(self.handle).state
+                except Exception:
+                    live = "gone"
+                if live in ("closed", "missing", "gone"):
+                    self.state.close(
+                        self.name, closed=time.time(), note="deployment ended on Akash"
+                    )
+                    self.handle = None
+                else:
+                    self.client = BoxClient(self.handle.url, self.handle.token)
+                    self.restarts = int(data.get("restarts", 0))
+                    self._opened = True
+                    return self
 
+        self._name_fd = self.state.acquire_name_lock(self.name)
+        if self._name_fd is None:
+            raise BargeError(f"another barge process is opening {self.name}; run `barge ls`")
         self._t0 = time.time()
         run_id = f"{self.cfg.installation_id}:{secrets.token_hex(8)}"
         self.spec.run_id = run_id
@@ -162,6 +176,7 @@ class Box:
                 "spec": self.spec.to_dict(),
             },
         )
+        self._release_name()
 
         try:
             self.reconcile()
@@ -273,7 +288,7 @@ class Box:
             for key in ("provider", "gpu", "leased_at"):
                 record.pop(key, None)
             record["usd_hr"] = 0.0
-            self.state.save(self.name, record)
+            self.state.update(self.name, clear=("provider", "gpu", "leased_at"), **record)
             self._say(f"deployment {event.dseq} created, collecting offers")
             return
         if event.phase is Phase.LEASED:
@@ -284,14 +299,14 @@ class Box:
                 uact=event.uact,
                 leased_at=time.time(),
             )
-            self.state.save(self.name, record)
+            self.state.update(self.name, **record)
             why = f". {event.note}" if event.note else ""
             self._say(
                 f"leased {event.provider} {event.gpu} at ${event.usd_hr:.2f}/h"
                 f" ({event.uact:g} uact/block){why}"
             )
             return
-        self.state.save(self.name, record)
+        self.state.update(self.name, **record)
         leased = float(record.get("leased_at") or 0)
         spent = float(record.get("usd_hr") or 0) * max(0.0, time.time() - leased) / 3600
         self._say(f"{event.phase.value}: {event.note}, ${spent:.4f} so far")
@@ -303,6 +318,7 @@ class Box:
     def _stop_requested(self) -> bool:
         if not self.state.exists(self.name):
             return False
+        return bool(self.state.load(self.name).get("cancel"))
         data = self.state.load(self.name)
         return bool(data.get("cancel") or data.get("closed"))
 
@@ -360,8 +376,7 @@ class Box:
         data = state.load(name)
         if data.get("closed"):
             return {"box": name, "closed": True, "already": True, "cost_usd": 0.0}
-        data["cancel"] = time.time()
-        state.save(name, data)
+        state.update(name, cancel=time.time())
         spec = BoxSpec.from_dict(data.get("spec") or {})
         box = cls(name=name, cfg=cfg, backend=backend, spec=spec)
         dseq = str(data.get("dseq") or "")
@@ -445,7 +460,20 @@ class Box:
     def __exit__(self, exc_type, exc, tb) -> None:
         self.close(exit_code=1 if exc_type else 0)
 
+    def _release_name(self) -> None:
+        if self._name_fd is not None:
+            try:
+                import fcntl
+
+                fcntl.flock(self._name_fd, fcntl.LOCK_UN)
+            finally:
+                import os
+
+                os.close(self._name_fd)
+                self._name_fd = None
+
     def close(self, exit_code: int | None = None, note: str = "") -> None:
+        self._release_name()
         if self._closed or not self.handle:
             self.state.release_lock(self._lock_fd)
             self._lock_fd = None
@@ -642,9 +670,7 @@ class Box:
         old = data.get("boot_id")
         if old and health.get("boot_id") != old:
             self.restarts += 1
-            data["restarts"] = self.restarts
-            data["boot_id"] = health["boot_id"]
-            self.state.save(self.name, data)
+            self.state.update(self.name, restarts=self.restarts, boot_id=health["boot_id"])
             kept = (
                 "persistent volume kept /w"
                 if self.handle.persist

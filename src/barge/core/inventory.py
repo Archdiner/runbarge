@@ -5,7 +5,7 @@ from typing import Any
 
 from .tags import UNKNOWN_TAG
 
-GONE = ("closed", "missing")
+GONE = ("closed",)
 
 
 @dataclass(frozen=True)
@@ -45,6 +45,23 @@ def inventory(
         run_id = str(data.get("run_id") or "")
         live = run_id in live_runs
         if dseq and chain_state.get(dseq) in GONE:
+            if run_id and run_id in live_runs:
+                phase = str(data.get("phase") or "creating")
+                owner = f"this machine, pid {data.get('pid')}"
+                rows.append(
+                    Row(
+                        name=name,
+                        dseq=dseq,
+                        phase=phase,
+                        owner=owner,
+                        gpu=str(data.get("gpu") or ""),
+                        usd_hr=float(data.get("usd_hr") or 0),
+                        spent_usd=0.0,
+                        age_s=round(now - float(data.get("created") or now)),
+                    )
+                )
+                ours.add(dseq)
+                continue
             close.append(name)
             continue
         ours.add(dseq)

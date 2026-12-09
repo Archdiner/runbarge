@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -17,6 +18,7 @@ PORT = int(os.environ.get("BOX_PORT", "8000"))
 SETUP = "" if os.environ.get("BOX_SETUP_DONE") else os.environ.get("BOX_SETUP", "")
 SHELL = shutil.which("bash") or "/bin/sh"
 JOBS: dict[str, dict] = {}
+BOX_ID = os.environ.get("BARGE_RUN_ID", "")
 
 BOOT_ID = secrets.token_hex(6)
 BOOT_T = time.time()
@@ -51,6 +53,54 @@ def sha256(path: str) -> str:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def root_path() -> str:
+    return os.path.realpath(ROOT)
+
+
+def job_dir() -> str:
+    return f"{ROOT}/jobs"
+
+
+def lock_job(name: str):
+    os.makedirs(job_dir(), exist_ok=True)
+    handle = open(f"{job_dir()}/{name}.lock", "w")
+    fcntl.flock(handle, fcntl.LOCK_EX)
+    return handle
+
+
+def read_meta(name: str) -> dict | None:
+    try:
+        return json.load(open(f"{job_dir()}/{name}.json"))
+    except Exception:
+        return None
+
+
+def write_meta(name: str, meta: dict) -> None:
+    os.makedirs(job_dir(), exist_ok=True)
+    tmp = f"{job_dir()}/{name}.json.tmp"
+    with open(tmp, "w") as fh:
+        json.dump(meta, fh)
+    os.replace(tmp, f"{job_dir()}/{name}.json")
+
+
+def pid_alive(pid: int | str | None) -> bool:
+    if not pid:
+        return False
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except Exception:
+        return False
+
+
+def write_exit(name: str, code: int) -> None:
+    os.makedirs(job_dir(), exist_ok=True)
+    tmp = f"{job_dir()}/{name}.exit.tmp"
+    with open(tmp, "w") as fh:
+        fh.write(str(code))
+    os.replace(tmp, f"{job_dir()}/{name}.exit")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -144,6 +194,8 @@ class Handler(BaseHTTPRequestHandler):
                         break
                 return self.reply(200, out)
             if kind == "job":
+                if not rest or "/" in rest or rest.startswith("."):
+                    return self.reply(400, {"error": "bad job name"})
                 return self.reply(200, job_info(rest, int(q.get("tail", 4000))))
             if kind == "jobs":
                 names = sorted(
@@ -165,6 +217,8 @@ class Handler(BaseHTTPRequestHandler):
             if kind != "f":
                 return self.reply(404, {"error": "unknown"})
             path = safe(rest)
+            if path == root_path():
+                return self.reply(400, {"error": "path is the box root"})
             part = path + ".barge-part"
             os.makedirs(os.path.dirname(part), exist_ok=True)
             fd = os.open(part, os.O_WRONLY | os.O_CREAT, 0o644)
@@ -186,8 +240,12 @@ class Handler(BaseHTTPRequestHandler):
             req = json.loads(self.body() or b"{}")
             if kind == "commit":
                 path = safe(req["path"])
+                if path == root_path():
+                    return self.reply(400, {"error": "path is the box root"})
                 part = path + ".barge-part"
                 want = str(req.get("sha") or "")
+                if not want:
+                    return self.reply(400, {"error": "sha required"})
                 if not os.path.exists(part):
                     if os.path.exists(path) and want == sha256(path):
                         return self.reply(200, {"ok": True, "size": os.path.getsize(path)})
@@ -202,28 +260,45 @@ class Handler(BaseHTTPRequestHandler):
                 name = req["name"]
                 if "/" in name or name.startswith("."):
                     return self.reply(400, {"error": "bad job name"})
-                if name in JOBS and JOBS[name]["proc"].poll() is None:
-                    return self.reply(409, {"error": "job running"})
-                meta = {
-                    "cmd": req["cmd"],
-                    "resume": bool(req.get("resume")),
-                    "start": time.time(),
-                    "boot": BOOTS,
-                    "restarts": 0,
-                }
-                exit_path = f"{ROOT}/jobs/{name}.exit"
-                if os.path.exists(exit_path):
-                    os.remove(exit_path)
-                pid = launch(name, meta)
-                return self.reply(200, {"ok": True, "pid": pid})
-            if kind == "kill":
-                job = JOBS.get(rest)
-                if not job:
-                    return self.reply(404, {"error": "no job"})
-                with open(f"{ROOT}/jobs/{rest}.exit", "w") as fh:
-                    fh.write("-15")
+                digest = hashlib.sha256(str(req["cmd"]).encode()).hexdigest()
+                lock = lock_job(name)
                 try:
-                    os.killpg(job["proc"].pid, 15)
+                    existing = read_meta(name)
+                    if existing is not None:
+                        if existing.get("cmd_digest") == digest:
+                            return self.reply(
+                                200,
+                                {
+                                    "ok": True,
+                                    "pid": existing.get("pid"),
+                                    "existing": True,
+                                },
+                            )
+                        return self.reply(409, {"error": "job exists with another command"})
+                    meta = {
+                        "cmd": req["cmd"],
+                        "cmd_digest": digest,
+                        "resume": bool(req.get("resume")),
+                        "start": time.time(),
+                        "boot": BOOTS,
+                        "restarts": 0,
+                        "box_id": BOX_ID,
+                    }
+                    pid = launch(name, meta)
+                    return self.reply(200, {"ok": True, "pid": pid})
+                finally:
+                    lock.close()
+            if kind == "kill":
+                if read_exit(rest) is not None:
+                    return self.reply(200, {"ok": True, "already": True})
+                job = JOBS.get(rest)
+                meta = read_meta(rest)
+                pid = job["proc"].pid if job else (meta or {}).get("pid")
+                if not pid:
+                    return self.reply(404, {"error": "no job"})
+                write_exit(rest, -15)
+                try:
+                    os.killpg(int(pid), 15)
                 except ProcessLookupError:
                     pass
                 return self.reply(200, {"ok": True})
@@ -245,6 +320,8 @@ class Handler(BaseHTTPRequestHandler):
                 )
             if kind == "rm":
                 path = safe(rest)
+                if path == root_path():
+                    return self.reply(400, {"error": "path is the box root"})
                 if os.path.isdir(path):
                     shutil.rmtree(path)
                 else:
@@ -261,13 +338,15 @@ class Handler(BaseHTTPRequestHandler):
 
 def launch(name: str, meta: dict) -> int:
 
-    directory = f"{ROOT}/jobs"
+    directory = job_dir()
     os.makedirs(directory, exist_ok=True)
-    json.dump(meta, open(f"{directory}/{name}.json", "w"))
+    write_meta(name, meta)
     login = "-lc" if SHELL.endswith("bash") else "-c"
+    exit_path = f"{directory}/{name}.exit"
+    tmp_exit = exit_path + ".tmp"
     wrapped = (
         f"{SHELL} {login} {shlex.quote(meta['cmd'])}; "
-        f"echo $? > {shlex.quote(f'{directory}/{name}.exit')}"
+        f"echo $? > {shlex.quote(tmp_exit)} && mv {shlex.quote(tmp_exit)} {shlex.quote(exit_path)}"
     )
     log = open(f"{directory}/{name}.log", "ab")
     proc = subprocess.Popen(
@@ -278,6 +357,9 @@ def launch(name: str, meta: dict) -> int:
         start_new_session=True,
     )
     log.close()
+    meta["pid"] = proc.pid
+    meta["box_id"] = BOX_ID
+    write_meta(name, meta)
     JOBS[name] = {"proc": proc, "meta": meta}
     return proc.pid
 
@@ -300,8 +382,10 @@ def job_info(name: str, tail: int) -> dict:
     if meta is None:
         out.update(running=False, exit=None, unknown=True)
     else:
-        running = bool(job) and job["proc"].poll() is None
         code = read_exit(name)
+        running = bool(job) and job["proc"].poll() is None
+        if not running and not job and code is None and pid_alive(meta.get("pid")):
+            running = True
         if not running and code is None and job:
             code = job["proc"].poll()
         out.update(
@@ -312,7 +396,7 @@ def job_info(name: str, tail: int) -> dict:
             resume=meta.get("resume"),
             restarts=meta.get("restarts", 0),
         )
-        if not job and code is None:
+        if not running and code is None and not pid_alive(meta.get("pid")):
             out["lost"] = True
     if tail and os.path.exists(log_path):
         with open(log_path, "rb") as fh:
@@ -343,11 +427,16 @@ def resume_jobs() -> None:
         if not filename.endswith(".json"):
             continue
         name = filename[:-5]
-        try:
-            meta = json.load(open(f"{ROOT}/jobs/{filename}"))
-        except Exception:
+        meta = read_meta(name)
+        if meta is None:
             continue
-        if meta.get("resume") and read_exit(name) is None:
+        if meta.get("box_id") and BOX_ID and meta.get("box_id") != BOX_ID:
+            continue
+        if read_exit(name) is not None:
+            continue
+        if pid_alive(meta.get("pid")):
+            continue
+        if meta.get("resume"):
             meta["restarts"] = meta.get("restarts", 0) + 1
             with open(f"{ROOT}/jobs/{name}.log", "ab") as log:
                 log.write(f"\n=== box restarted (boot {BOOTS}), resuming job ===\n".encode())
@@ -361,10 +450,7 @@ def main() -> int:
     os.makedirs(f"{ROOT}/jobs", exist_ok=True)
     write_boots()
     resume_jobs()
-    if SETUP:
-        exit_path = f"{ROOT}/jobs/setup.exit"
-        if os.path.exists(exit_path):
-            os.remove(exit_path)
+    if SETUP and read_exit("setup") is None:
         launch("setup", {"cmd": SETUP, "resume": False, "start": time.time(), "boot": BOOTS})
     print(f"box server on :{PORT} root {ROOT}", flush=True)
     ThreadingHTTPServer(("", PORT), Handler).serve_forever()

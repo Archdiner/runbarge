@@ -81,7 +81,7 @@ class SDLTest(unittest.TestCase):
 
     def test_price_ceiling_from_max_usd_hr(self):
         sdl = self.backend.sdl(BoxSpec(max_usd_hr=1.0), "tok")
-        self.assertIn("amount: 2083", sdl)
+        self.assertIn("amount: 1619", sdl)
 
 
 if __name__ == "__main__":

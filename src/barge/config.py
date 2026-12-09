@@ -22,7 +22,7 @@ class Config:
     start_timeout_set: bool = False
     chunk_bytes: int = 1_000_000
     download_chunk_bytes: int = 8_000_000
-    block_seconds: float = 7.5
+    block_seconds: float = 5.83
     usd_per_act: float = 1.0
     deny_providers: list[str] = field(default_factory=list)
     require_pilot: bool = False
@@ -121,7 +121,7 @@ def load_config(path: Path | None = None) -> Config:
         download_chunk_bytes=int(
             _num("BARGE_DOWNLOAD_CHUNK_BYTES", data.get("download_chunk_bytes", 8_000_000))
         ),
-        block_seconds=_num("AKASH_BLOCK_SECONDS", data.get("block_seconds", 7.5)),
+        block_seconds=_num("AKASH_BLOCK_SECONDS", data.get("block_seconds", 5.83)),
         usd_per_act=_num("AKASH_USD_PER_ACT", data.get("usd_per_act", 1.0)),
         deny_providers=[x.strip() for x in str(data.get("deny", "")).split(",") if x.strip()],
         require_pilot=bool(data.get("require_pilot", False)),

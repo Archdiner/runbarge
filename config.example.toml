@@ -18,8 +18,9 @@ chunk_bytes = 1000000
 # Responses are not capped; this is small because requests drop around 60 s.
 download_chunk_bytes = 8000000
 
-# Calibrated from escrow on 2026-12-08. Override if the chain changes.
-block_seconds = 7.5
+# Measured from Akash blocks on 2026-12-09. barge refreshes it live unless
+# AKASH_BLOCK_SECONDS is set.
+block_seconds = 5.83
 usd_per_act = 1.0
 
 # Providers that never served an ingress or restarted containers mid-run.
