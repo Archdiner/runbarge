@@ -234,7 +234,9 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--every", type=float, default=60.0)
     x.add_argument("--unreachable-min", type=float, default=20.0)
 
-    for name in ("cost", "status", "down"):
+    x = sub.add_parser("cost", help="one box, or with no name: today, 7 days, and open boxes")
+    x.add_argument("name", nargs="?")
+    for name in ("status", "down"):
         x = sub.add_parser(name)
         x.add_argument("name")
 
@@ -421,6 +423,14 @@ def main(argv: list[str] | None = None) -> int:
                     else:
                         state = f"exit {info.get('exit')}"
                     print(f"  {job_name:<16} {state}")
+            return 0
+
+        if args.cmd == "cost" and not args.name:
+            summary = _spend(cfg)
+            if args.json:
+                _json_out(summary)
+            else:
+                _print_spend(summary)
             return 0
 
         if args.cmd in ("down", "status", "cost") and args.name:
@@ -736,6 +746,42 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         return 130
     return 0
+
+
+def _spend(cfg: Config) -> dict[str, Any]:
+    actual: dict[str, float] = {}
+    days: dict[str, float] = {}
+    try:
+        actual, days = AkashBackend(cfg).spend()
+    except Exception as exc:
+        print(f"could not read Akash spend, showing estimates: {exc}", file=sys.stderr)
+    open_boxes = [d for d in State(cfg).all() if not d.get("closed")]
+    return ledger_mod.spend_summary(
+        ledger_mod.read(cfg.ledger_path), open_boxes, time.time(), actual, days
+    )
+
+
+def _print_spend(summary: dict[str, Any]) -> None:
+    print(f"today      ${summary['today_usd']:.4f}")
+    print(f"7 days     ${summary['week_usd']:.4f}")
+    print(f"never ran  ${summary['never_ready_usd']:.4f}  (boxes that never got ready)")
+    if summary["account_today_usd"] is not None:
+        print(
+            f"Akash says the whole account spent ${summary['account_today_usd']:.2f} today, "
+            f"${summary['account_week_usd']:.2f} this week"
+        )
+    for box in summary["open"]:
+        print(
+            f"open       {box['box']}  {box['phase']}  ${box['usd_hr']:.3f}/h  "
+            f"${box['so_far_usd']:.4f} so far"
+        )
+    for item in summary["items"][-15:]:
+        paid = item["actual_usd"] if item["actual_usd"] is not None else item["est_usd"]
+        tag = "billed" if item["actual_usd"] is not None else "est."
+        print(
+            f"  {item['day']}  {item['box']!s:16s} {item['kind']:7s} "
+            f"${paid:.4f} {tag}  {item['note']}"
+        )
 
 
 def _starting_record(cfg: Config, name: str) -> dict[str, Any] | None:
