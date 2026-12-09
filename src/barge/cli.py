@@ -217,7 +217,7 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--tail", type=int, default=4000)
 
     x = sub.add_parser("jobs")
-    x.add_argument("name")
+    x.add_argument("name", nargs="?")
 
     x = sub.add_parser("kill")
     x.add_argument("name")
@@ -385,6 +385,33 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     _receipt(box)
             return rc
+
+        if args.cmd == "jobs" and not args.name:
+            out: dict[str, Any] = {}
+            for data in State(cfg).all():
+                if data.get("closed") or not data.get("url"):
+                    continue
+                try:
+                    out[str(data.get("name"))] = Box.attach(str(data.get("name")), cfg=cfg).jobs()
+                except (BargeError, KeyError):
+                    continue
+            if args.json:
+                _json_out(out)
+                return 0
+            if not out:
+                print("no open boxes")
+                return 0
+            for box_name, jobs in out.items():
+                print(box_name)
+                for job_name, info in jobs.items():
+                    if info.get("running"):
+                        state = "running"
+                    elif info.get("lost") or info.get("unknown"):
+                        state = "lost"
+                    else:
+                        state = f"exit {info.get('exit')}"
+                    print(f"  {job_name:<16} {state}")
+            return 0
 
         if args.cmd in (
             "put",

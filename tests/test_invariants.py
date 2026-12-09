@@ -1,0 +1,75 @@
+import contextlib
+import io
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+
+from base import SRC  # noqa: F401
+
+from barge import __version__, onboarding
+from barge.backends import akash as akash_mod
+from barge.backends.akash import AkashBackend
+from barge.backends.base import DEFAULT_GPU_MODELS, BoxSpec
+from barge.cli import build_parser
+from barge.config import Config
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ProjectTest(unittest.TestCase):
+    def test_version_matches_the_package(self):
+        data = tomllib.loads((ROOT / "pyproject.toml").read_text())
+        self.assertEqual(data["project"]["version"], __version__)
+
+    def test_project_urls_point_at_the_real_repo(self):
+        data = tomllib.loads((ROOT / "pyproject.toml").read_text())
+        urls = data["project"]["urls"]
+        for name, url in urls.items():
+            self.assertNotIn("Archdiner/barge", url, name)
+        self.assertIn("Archdiner/runbarge", urls["Homepage"])
+        self.assertIn("Archdiner/runbarge", urls["Repository"])
+
+    def test_docs_never_use_the_box_agent_port(self):
+        agent = (ROOT / "src" / "barge" / "box" / "agent.py").read_text()
+        self.assertIn('BOX_PORT", "8000"', agent)
+        docs = {
+            "README.md": (ROOT / "README.md").read_text(),
+            "SKILL.md": (ROOT / "SKILL.md").read_text(),
+            "installed skill": onboarding.SKILL,
+        }
+        for name, text in docs.items():
+            self.assertNotIn("localhost:8000", text, name)
+            self.assertNotIn("--port 8000", text, name)
+
+    def test_jobs_name_is_optional_but_other_verbs_require_it(self):
+        parser = build_parser()
+        self.assertIsNone(parser.parse_args(["jobs"]).name)
+        self.assertEqual(parser.parse_args(["jobs", "exp1"]).name, "exp1")
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            parser.parse_args(["status"])
+
+
+class SDLInvariantTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.agent = Path(self.tmp.name) / "agent.py"
+        self.agent.write_text("AGENT\n")
+        self.old = akash_mod.AGENT
+        akash_mod.AGENT = self.agent
+        self.backend = AkashBackend(Config(api_key="x"), api_key="x")
+
+    def tearDown(self):
+        akash_mod.AGENT = self.old
+        self.tmp.cleanup()
+
+    def test_every_gpu_sdl_has_a_vendor_and_a_model(self):
+        for models in (["any"], [], DEFAULT_GPU_MODELS, ["a100"]):
+            sdl = self.backend.sdl(BoxSpec(gpu_models=models), "tok")
+            self.assertIn("nvidia:", sdl, models)
+            self.assertIn("- model:", sdl, models)
+            self.assertNotIn("nvidia: []", sdl, models)
+
+
+if __name__ == "__main__":
+    unittest.main()

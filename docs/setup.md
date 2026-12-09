@@ -21,7 +21,7 @@ If that URL does not resolve yet, use `docs/setup.md` from the checkout.
    uv tool install runbarge
    ```
 
-   If `runbarge` is not on PyPI yet, install from the checkout instead:
+   From a checkout, for development:
 
    ```bash
    pip install -e .
@@ -29,7 +29,7 @@ If that URL does not resolve yet, use `docs/setup.md` from the checkout.
 
    That editable install lives in the active Python environment. If the
    human switches conda environments, `barge` disappears until they switch
-   back. Prefer pipx or uv tool once the package is published.
+   back. Use pipx or uv tool for normal use.
 
 2. Check the machine.
 
