@@ -17,6 +17,7 @@ import requests
 from ..config import Config
 from ..core import ledger
 from ..core.decisions import choose_offer, provider_history, rank_offers, why_chosen
+from ..core.diagnose import Diagnosis, MarketModel, diagnose, market_from_prices
 from ..core.pricing import uact_for_usd_hr
 from ..core.pricing import usd_hr as to_usd_hr
 from ..errors import AkashError, BootFailed, Cancelled, CloseFailed, NoBid, StartFailed
@@ -250,6 +251,15 @@ deployment:
             raise NoBid("no nvidia models are listed right now; pin one with --gpu")
         return replace(spec, gpu_models=models)
 
+    def market(self) -> dict[str, MarketModel] | None:
+        try:
+            return market_from_prices(self.api("GET", "/gpu-prices"))
+        except AkashError:
+            return None
+
+    def explain(self, spec: BoxSpec, offers: list[Offer], deny: set[str]) -> Diagnosis:
+        return diagnose(spec, offers, deny, self.market() if spec.gpus else None)
+
     def quote(self, spec: BoxSpec) -> list[Offer]:
         from ..core.state import State
 
@@ -345,13 +355,8 @@ deployment:
                     history,
                 )
                 if chosen is None:
-                    cheapest = min((o.usd_hr for o in all_offers), default=None)
-                    hint = (
-                        f"cheapest bid here ~${cheapest:.2f}/h; raise --max-usd-hr"
-                        if cheapest is not None
-                        else "no bids arrived; try a smaller --mem/--disk, drop --persist, or retry"
-                    )
-                    raise NoBid(f"no acceptable bid at or under ${spec.max_usd_hr:.2f}/h. {hint}")
+                    found = self.explain(spec, all_offers, deny)
+                    raise NoBid(found.message(), found.next_steps)
 
                 try:
                     self.api(

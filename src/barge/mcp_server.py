@@ -199,7 +199,13 @@ def _check_budget(cfg: Config, spec: BoxSpec) -> None:
 
 def call_tool(name: str, args: dict, cfg: Config):
     if name == "quote":
-        return [o.to_dict() for o in AkashBackend(cfg).quote(_spec(args))]
+        spec = _spec(args)
+        backend = AkashBackend(cfg)
+        offers = backend.quote(spec)
+        if offers:
+            return [o.to_dict() for o in offers]
+        found = backend.explain(spec, offers, set(spec.deny_providers))
+        return {"offers": [], "reasons": found.reasons, "next": found.next_steps}
 
     if name == "up":
         spec = _spec(args)

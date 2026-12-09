@@ -323,17 +323,20 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.cmd == "quote":
             spec = _spec(args)
-            offers = AkashBackend(cfg).quote(spec)
+            backend = AkashBackend(cfg)
+            offers = backend.quote(spec)
+            deny = set(spec.deny_providers)
+            usable = [o for o in offers if o.provider not in deny]
+            found = None if usable else backend.explain(spec, offers, deny)
             if args.json:
                 _json_out([o.to_dict() for o in offers])
             else:
                 for o in offers:
-                    tag = "  denied" if o.provider in spec.deny_providers else ""
+                    tag = "  denied" if o.provider in deny else ""
                     print(f"  bid {o.provider}  {o.gpu_model:<14} ~${o.usd_hr:.3f}/h{tag}")
-            if not offers:
-                print("no bids", file=sys.stderr)
-                return 4
-            return 0
+            if found is not None:
+                print(found.message(), file=sys.stderr)
+            return 0 if usable else 4
 
         if args.cmd == "up":
             spec = _spec(args)
