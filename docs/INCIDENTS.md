@@ -24,9 +24,9 @@ Status: `fixed` (test and replay), `fixed, no replay` (test only), `open`.
 | 12 | 2026-12 | `barge run -- "a && b"` ran the whole string as one program | fixed |
 | 13 | 2026-12 | no-offer advice suggested a smaller, cheaper GPU than asked for | fixed, no replay |
 | 14 | 2026-12 | image whose only python is in a venv off PATH could not boot | fixed |
-| 15 | 2026-12-09 | own box shown as "another barge install"; tags unreadable | open |
-| 16 | 2026-12-09 | `status` on a box closed while starting says "still starting" | open |
-| 17 | 2026-12-09 | fresh-agent friction list, not yet fixed | open |
+| 15 | 2026-12-09 | own box shown as "another barge install"; tags unreadable | fixed, no replay |
+| 16 | 2026-12-09 | `status` on a box closed while starting says "still starting" | fixed |
+| 17 | 2026-12-09 | fresh-agent friction list; six items fixed, rest open | open |
 | 18 | 2026-12-09 | live booting box stopped with "stopped by `barge down`" nobody ran | open |
 
 ## 1. Own box listed as foreign
@@ -169,10 +169,14 @@ Status: `fixed` (test and replay), `fixed, no replay` (test only), `open`.
   2026-12-09 was redacted. Orphan cleanup in `reconcile()` matches on this
   tag, so a deployment whose record was never written is never recognised
   and would bill until its escrow runs out.
-- Fix plan: carry the run id outside `env`. The placement name (today the
-  fixed `dcloud`) and the args survive storage. Treat `ac-secret://` as
-  "barge, owner unreadable", never as another install, and label a dseq from
-  a locally closed record as "this machine, closing".
+- Fix: the run id now also lives in the SDL placement name,
+  `dcloud-<installation>-<run>`, which the Console does not redact. `tag()`
+  reads the visible env value first, then the placement name. A redacted value
+  with no placement tag becomes `barge:unknown`, reported by `gc` and labelled
+  "barge, owner unknown" by `ls`; it is never closed automatically.
+- Check: `test_sdl_carries_the_tag_in_the_placement_name`,
+  `test_unknown_tag_is_reported_not_closed`, `test_redacted_env_falls_back_to_the_placement`.
+- Gap: no live replay yet. Deployments made before this fix stay unknown.
 
 ## 16. Closed while starting reads as still starting
 
@@ -180,28 +184,40 @@ Status: `fixed` (test and replay), `fixed, no replay` (test only), `open`.
   run `barge ls` again" after `down` closed it.
 - Root cause: `Box.attach` checks only for a URL; a box closed while starting
   never had one.
-- Fix plan: closed record without URL gives a closed view for `status`,
-  `cost`, `down` and "closed; start a new one with barge up" elsewhere.
+- Fix: `Box.attach` builds a closed view when the record is closed and has no
+  URL. `status` answers from the record, and a second `down` says "already
+  closed" instead of printing a receipt.
+- Check: `test_closed_starting_box_reports_closed`.
 
 ## 17. Fresh-agent findings (2026-12-09 sandbox run)
 
 Five agents with no context used only `barge` and SKILL.md. All finished
 with zero of their boxes open; both deployments checked were closed on chain.
 
-- `up` logged "leased" after `down` closed the deployment (chain closed, no
-  leak). Check `should_stop` right before and after `POST /leases`.
-- Image failure message gives no exact command. Add the apt and apk
-  `--setup` lines; drop "check with --gpus 0" when already on CPU.
-- SKILL.md says `--setup` runs after the agent and also first. Say when.
-- Setup that runs before the agent has no visible output.
-- `[0m03s]` progress prefix reads as an ANSI escape. Use `[00:03]`.
-- Plain `ls` has no "ours open" count.
-- "Akash says the whole account spent" is read as this install's spend.
-- Receipt says billed amount is in `cost`; it lags several minutes.
-- `status` of a starter whose process died does not say so.
-- `get` of a missing file prints `box HTTP 404: {"error": "missing"}`.
-- `wait` on a job that exits nonzero prints nothing.
-- A second `down` reprints a full receipt instead of "already closed".
+- [x] `up` logged "leased" after `down`. A stop check now runs after
+  `POST /leases`, before the progress line, so a cancelled start never claims
+  a lease. Check: `test_down_on_a_starting_box_closes_it_and_stops_the_starter`.
+- [x] Image failure gives no exact fix. The boot verdict now names the apt and
+  apk `--setup` lines and says the wait covers setup. The old "check with
+  `--gpus 0`" advice is gone. Check:
+  `test_boot_verdict_names_a_setup_command`.
+- [x] `[0m03s]` read as an ANSI escape. Progress is `[00:03]`.
+  Check: `test_clock_uses_minutes_and_seconds`.
+- [x] Plain `ls` had no count. It now ends with "N open on this machine".
+- [x] "Akash says the whole account spent" now says "all installs plus Console
+  activity".
+- [x] Receipt said the billed amount is in `cost`; it now says it appears
+  after a few minutes.
+- [x] `get` of a missing file printed raw JSON. It now names the file and
+  points at `barge files NAME`. Check: `test_get_names_the_missing_file`.
+- [x] `wait` on a nonzero exit printed nothing. It now says
+  "job NAME failed with exit N". Check:
+  `test_wait_says_which_job_failed_and_with_what`.
+- [x] A second `down` reprinted a receipt. It now says "already closed".
+  Check: `test_closed_starting_box_reports_closed`.
+- [ ] SKILL.md says `--setup` runs after the agent and also first.
+- [ ] Setup that runs before the agent has no visible output.
+- [ ] `status` of a starter whose process died does not say so (K1).
 - GPU memory is invisible before renting: `--gpu a100` leased a 40 GB card,
   and the diagnosis said "64 free with 80Gi" with no flag that reaches them.
 - `--gpu a100:80Gi` and other unknown model strings go into the SDL unchecked.
