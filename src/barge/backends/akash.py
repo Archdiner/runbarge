@@ -15,7 +15,8 @@ from typing import Any, cast
 import requests
 
 from ..config import Config
-from ..core.decisions import choose_offer
+from ..core import ledger
+from ..core.decisions import choose_offer, provider_history, rank_offers, why_chosen
 from ..core.pricing import uact_for_usd_hr
 from ..core.pricing import usd_hr as to_usd_hr
 from ..errors import AkashError, BootFailed, Cancelled, CloseFailed, NoBid, StartFailed
@@ -308,6 +309,7 @@ deployment:
         timeout = self.cfg.timeout_min(spec.gpus)
         attempts = max(1, int(spec.retries) + 1)
         last_error = ""
+        history = provider_history(ledger.read(self.cfg.ledger_path), spec.image, time.time())
 
         for _ in range(attempts):
             if should_stop is not None and should_stop():
@@ -340,6 +342,7 @@ deployment:
                     spec.max_usd_hr,
                     deny,
                     offer.provider if offer else None,
+                    history,
                 )
                 if chosen is None:
                     cheapest = min((o.usd_hr for o in all_offers), default=None)
@@ -380,6 +383,9 @@ deployment:
                         gpu=chosen.gpu_model,
                         usd_hr=chosen.usd_hr,
                         uact=float(chosen.raw.get("uact") or 0),
+                        note=why_chosen(
+                            chosen, rank_offers(all_offers, spec.max_usd_hr, deny), history
+                        ),
                     )
                 )
                 uri = None

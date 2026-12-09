@@ -254,6 +254,7 @@ class Box:
                 cost=cost,
                 start_failed=True,
                 note=event.reason,
+                cause=event.cause,
             )
             self._say(f"attempt failed and closed: {event.reason}. Billed about ${cost:.4f}")
             return
@@ -276,9 +277,10 @@ class Box:
                 leased_at=time.time(),
             )
             self.state.save(self.name, record)
+            why = f". {event.note}" if event.note else ""
             self._say(
                 f"leased {event.provider} {event.gpu} at ${event.usd_hr:.2f}/h"
-                f" ({event.uact:g} uact/block)"
+                f" ({event.uact:g} uact/block){why}"
             )
             return
         self.state.save(self.name, record)
@@ -315,6 +317,7 @@ class Box:
         restarts: int = 0,
         exit_code: int | None = None,
         escrow: float | None = None,
+        cause: str | None = None,
     ) -> None:
         ledger_mod.append(
             self.cfg.ledger_path,
@@ -338,6 +341,7 @@ class Box:
                 "escrow_transferred_act": escrow,
                 "exit": exit_code,
                 "note": note,
+                "cause": cause,
             },
         )
 
