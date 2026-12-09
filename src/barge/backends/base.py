@@ -50,7 +50,9 @@ class BoxSpec:
         if self.budget_usd is not None and self.budget_usd < self.worst_case_usd:
             raise ValueError(
                 f"budget ${self.budget_usd:.2f} is below the worst case "
-                f"${self.worst_case_usd:.2f} (max_usd_hr x hours)"
+                f"${self.worst_case_usd:.2f} (max_usd_hr x hours). Raise "
+                f"--budget to at least ${self.worst_case_usd:.2f}, or lower "
+                "--hours or --max-usd-hr"
             )
 
     @property

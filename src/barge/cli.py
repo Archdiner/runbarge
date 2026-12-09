@@ -570,7 +570,18 @@ def main(argv: list[str] | None = None) -> int:
                         _receipt(box)
                 return rc
             elif args.cmd == "cost":
-                _json_out(box.cost())
+                cost = box.cost()
+                if args.json:
+                    _json_out(cost)
+                else:
+                    print(f"box       {box.name}")
+                    print(f"dseq      {cost['dseq']}")
+                    print(f"state     {cost['state']}")
+                    print(f"gpu       {cost['gpu'] or 'cpu'}")
+                    print(f"price     ${cost['usd_hr']:.3f}/h")
+                    print(f"spent     ${cost['est_spent_usd']:.4f} so far")
+                    print(f"limit     {cost['hours_limit']:g}h")
+                    print(f"restarts  {cost['restarts']}")
             elif args.cmd == "status":
                 st = box.status()
                 _json_out(
@@ -881,7 +892,12 @@ def _starting_view(data: dict[str, Any]) -> dict[str, Any]:
         "starting_for_s": round(now - float(data.get("created") or now)),
         "spent_usd": round(usd_hr * (now - leased) / 3600, 4) if leased else 0.0,
         "pid": data.get("pid"),
-        "next": f"barge down {data.get('name')} stops it now",
+        "process_alive": State.pid_alive(data.get("pid"), str(data.get("proc_start") or "")),
+        "next": (
+            f"barge down {data.get('name')} stops it now"
+            if State.pid_alive(data.get("pid"), str(data.get("proc_start") or ""))
+            else f"the starter is gone; barge down {data.get('name')} closes it and frees the name"
+        ),
     }
 
 
@@ -927,6 +943,7 @@ def _print_active(cfg: Config, json_out: bool = False) -> None:
     if not rows:
         print("no open boxes")
         return
+    print(f"{'box':16s} {'dseq':16s} {'state':9s} {'gpu':8s} {'price and spend':28s} owner")
     for row in rows:
         label = row.name or "-"
         money = f"${row.usd_hr:.3f}/h ${row.spent_usd:.4f} so far" if row.usd_hr else ""

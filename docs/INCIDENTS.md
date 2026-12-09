@@ -217,9 +217,18 @@ with zero of their boxes open; both deployments checked were closed on chain.
   `test_wait_says_which_job_failed_and_with_what`.
 - [x] A second `down` reprinted a receipt. It now says "already closed".
   Check: `test_closed_starting_box_reports_closed`.
-- [ ] SKILL.md says `--setup` runs after the agent and also first.
-- [ ] Setup that runs before the agent has no visible output.
-- [ ] `status` of a starter whose process died does not say so (K1).
+- [x] SKILL.md says `--setup` runs after the agent and also first. It now
+  states both modes plainly.
+- [x] Setup that runs before the agent had no visible output. A successful
+  setup now prints its last ten lines. Check:
+  `test_successful_setup_shows_its_output`.
+- [x] `status` of a starter whose process died did not say so. It now carries
+  `process_alive` and the next step names the dead starter. Check:
+  `test_dead_starter_is_named_by_status`.
+- [x] `cost NAME` printed JSON without `--json`. It now prints a small table,
+  and `ls` has a header row.
+- [x] A budget below the worst case gave no fix. The error now names the exact
+  higher budget. Check: `test_budget_error_names_the_fix`.
 - GPU memory is invisible before renting: `--gpu a100` leased a 40 GB card,
   and the diagnosis said "64 free with 80Gi" with no flag that reaches them.
 - `--gpu a100:80Gi` and other unknown model strings go into the SDL unchecked.

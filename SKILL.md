@@ -109,9 +109,12 @@ project saw 18 restarts in 45 minutes, even with an idle container.
   problem, not the provider. `up` stops after `agent_grace_s` (180 s) and does
   not retry elsewhere. The image needs `sh` and `python3` or `python`, on PATH
   or in a venv (`$VIRTUAL_ENV`, `/opt/venv`, `/venv`, `/.venv`, `/app/.venv`,
-  `/opt/conda`). If it has none, `--setup` runs first and must install one.
-- `--setup` runs as a job after the agent starts. If it fails, `up` closes the
-  box and prints its output.
+  `/opt/conda`).
+- `--setup` has two modes. With a python image, the agent starts and `--setup`
+  runs as a job; the box opens only when setup exits 0. With no python
+  anywhere, setup runs before the agent and must install python. A failed
+  setup closes the box and prints its last output. A successful setup prints
+  its last ten lines.
 - When there is no acceptable offer, the error names the reason (model sold
   out, cap below the market, box too large for free supply, offers only from
   providers already tried) and lists flags to try next. Use them instead of

@@ -225,7 +225,11 @@ class Box:
             if not info.get("running"):
                 code = info.get("exit")
                 if code == 0:
+                    log = str(info.get("log") or "").strip()
                     self._say("setup finished")
+                    if log:
+                        tail = "\n".join(log.splitlines()[-10:])
+                        self._say(f"setup output, last 10 lines:\n{tail}")
                     return
                 self.close(exit_code=int(code or 1), note="setup failed")
                 raise SetupFailed(

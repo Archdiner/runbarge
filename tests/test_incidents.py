@@ -11,6 +11,7 @@ from base import SRC  # noqa: F401
 from barge.backends import akash as akash_mod
 from barge.backends.akash import AkashBackend, boot_verdict
 from barge.backends.base import BoxSpec, Handle
+from barge.cli import _starting_view
 from barge.config import Config
 from barge.core.job import Box, Job, _clock
 from barge.core.state import State
@@ -133,6 +134,40 @@ class IncidentTest(unittest.TestCase):
         self.assertIn("apt-get", text)
         self.assertIn("apk add", text)
         self.assertIn("covers --setup", text)
+
+    def test_dead_starter_is_named_by_status(self):
+        view = _starting_view(
+            {
+                "name": "dead",
+                "dseq": "1",
+                "pid": 999999,
+                "proc_start": "never",
+                "created": time.time() - 30,
+                "phase": "creating",
+            }
+        )
+        self.assertFalse(view["process_alive"])
+        self.assertIn("starter is gone", view["next"])
+
+    def test_budget_error_names_the_fix(self):
+        with self.assertRaises(ValueError) as caught:
+            BoxSpec(hours=2, max_usd_hr=0.5, budget_usd=0.5).validate()
+        text = str(caught.exception)
+        self.assertIn("Raise --budget to at least $1.00", text)
+        self.assertIn("lower --hours or --max-usd-hr", text)
+
+    def test_successful_setup_shows_its_output(self):
+        class Client:
+            def job(self, name, tail=0):
+                return {"running": False, "exit": 0, "log": "line one\nline two"}
+
+        box = Box(name="x", cfg=self.cfg, backend=SimBackend(), gpus=0, hours=1)
+        box.client = Client()
+        err = io.StringIO()
+        with redirect_stderr(err):
+            box._wait_setup(every=0)
+        self.assertIn("setup finished", err.getvalue())
+        self.assertIn("line two", err.getvalue())
 
     def test_clock_uses_minutes_and_seconds(self):
         self.assertEqual(_clock(3), "00:03")

@@ -120,6 +120,20 @@ class State:
         return False
 
     @staticmethod
+    def pid_alive(pid: int | None, start: str = "") -> bool:
+        if not pid:
+            return False
+        try:
+            os.kill(int(pid), 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            pass
+        if start:
+            return State.proc_start(int(pid)) == start
+        return True
+
+    @staticmethod
     def proc_start(pid: int) -> str:
         try:
             return subprocess.check_output(
