@@ -122,6 +122,7 @@ class VersionCheckTest(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(onboarding.urllib.request, "urlopen", fake),
+            mock.patch.dict(onboarding.os.environ, {"BARGE_NO_UPDATE_CHECK": ""}),
         ):
             self.assertEqual(onboarding.latest_version(cfg_at(tmp)), "9.9.9")
             self.assertEqual(onboarding.latest_version(cfg_at(tmp)), "9.9.9")
