@@ -150,6 +150,27 @@ def _wait(d: Mapping[str, Any]) -> Lines:
     return lines + _receipt(d.get("receipt") or {})
 
 
+def _run(d: Mapping[str, Any]) -> Lines:
+    if "job" not in d:
+        code = d.get("job_exit")
+        phase = d.get("job_phase")
+        if phase is None:
+            phase = "failed" if code else "unknown"
+
+        def count(key: str) -> str:
+            value = d.get(key)
+            return "-" if value is None else str(value)
+
+        line = (
+            f"durable run {d.get('box')} {phase} "
+            f"exit {code if code is not None else 'unknown'} "
+            f"epochs={count('epochs')} failovers={count('failovers')} "
+            f"ckpts={count('checkpoints_synced')}"
+        )
+        return [line, *_receipt(d.get("receipt") or {})]
+    return _wait(d)
+
+
 def _ledger(d: Mapping[str, Any]) -> Lines:
     if "providers" in d:
         lines = [
@@ -216,7 +237,7 @@ RENDERERS: Mapping[str, Callable[[Mapping[str, Any]], Lines]] = {
     "cost": _cost,
     "quote": _quote,
     "wait": _wait,
-    "run": _wait,
+    "run": _run,
     "down": _receipt,
     "receipt": _receipt,
     "ledger": _ledger,

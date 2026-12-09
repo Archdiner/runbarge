@@ -8,9 +8,30 @@ import time
 from pathlib import Path
 
 from barge import Box, BoxSpec
+from barge.kernel.outcome import JobFailed
 from barge.kernel.presets import apply_preset, resolve_preset
 
 SERVE_PORT = 8081
+HEALTH_ATTEMPTS = 60
+HEALTH_PAUSE_S = 5.0
+
+
+def wait_for_health(box: Box, health_cmd: str) -> bool:
+    """Poll the health endpoint until it answers 0.
+
+    `Box.sh` raises `JobFailed` while vLLM is still booting, so a failing
+    probe is a normal retry, not an error.
+    """
+    for _ in range(HEALTH_ATTEMPTS):
+        try:
+            probe = box.sh(health_cmd, timeout=10.0)
+        except JobFailed:
+            time.sleep(HEALTH_PAUSE_S)
+            continue
+        if probe.get("code") == 0:
+            return True
+        time.sleep(HEALTH_PAUSE_S)
+    return False
 
 
 def build_plan(args: argparse.Namespace) -> dict[str, object]:
@@ -83,11 +104,7 @@ def main() -> int:
     try:
         box.put(args.client_script, str(plan["client_script"]))
         server = box.run("serve", str(plan["serve_cmd"]), resume=True)
-        for _ in range(60):
-            probe = box.sh(str(plan["health_cmd"]), timeout=10.0)
-            if probe.get("exit") == 0:
-                break
-            time.sleep(5.0)
+        wait_for_health(box, str(plan["health_cmd"]))
         client = box.run("client", str(plan["client_cmd"]))
         gets = plan["gets"]
         assert isinstance(gets, list)

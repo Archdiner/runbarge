@@ -162,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
             if mapped is None:
                 raise
             outcome = mapped
-    if verb == "mcp":
+    if verb == "mcp" and outcome.ok:
         return 0
     return deliver(verb, outcome, as_json)
 

@@ -132,7 +132,7 @@ def h_run(ctx: Context, v: Values) -> Outcome:
             if notifier is not None:
                 notifier.notify(event, payload)
 
-        return durable.run_durable(
+        outcome = durable.run_durable(
             env,
             name,
             spec,
@@ -146,6 +146,9 @@ def h_run(ctx: Context, v: Values) -> Outcome:
             budget=_budget_for(ctx, spec),
             on_event=_on_event if notifier is not None else None,
         )
+        if not outcome.ok:
+            return outcome
+        return ok({**outcome.data, "job_phase": "succeeded", "job_exit": 0}, outcome.message)
     return fleet.run(
         env,
         name,
