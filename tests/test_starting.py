@@ -105,5 +105,33 @@ class StartingBoxTest(unittest.TestCase):
         self.assertEqual(2, len(rows), "one attempt row plus one box row")
 
 
+class TrialSim(SimBackend):
+    def funding(self):
+        return "trial"
+
+
+class ReceiptTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.cfg = Config(api_key="x", state_dir=Path(self.tmp.name))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_receipt_shows_raw_price_and_who_paid(self):
+        box = Box("r1", cfg=self.cfg, backend=TrialSim(offers=[OFFER]), gpus=1, gpu="a100")
+        box.open()
+        box.close()
+        self.assertEqual(1030, box.receipt["uact_per_block"])
+        self.assertEqual(self.cfg.block_seconds, box.receipt["block_seconds"])
+        self.assertEqual("trial", box.receipt["funding"])
+
+    def test_unknown_funding_is_said_out_loud(self):
+        box = Box("r2", cfg=self.cfg, backend=SimBackend(offers=[OFFER]), gpus=1, gpu="a100")
+        box.open()
+        box.close()
+        self.assertEqual("unknown", box.receipt["funding"])
+
+
 if __name__ == "__main__":
     unittest.main()

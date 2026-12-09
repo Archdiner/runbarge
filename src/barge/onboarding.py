@@ -298,8 +298,6 @@ def demo(cfg: Config) -> dict[str, Any]:
                 code = job.wait(get=[f"demo.json:{local_out}"], down=True, every=2)
             trial = False
         output = local_out.read_text() if local_out.exists() else ""
-        if box.receipt:
-            box.receipt["funding"] = "trial" if trial else "balance"
         return {
             "trial_gpu": trial,
             "gpu": box.handle.gpu if box.handle else None,
@@ -308,7 +306,7 @@ def demo(cfg: Config) -> dict[str, Any]:
             "output": output,
             "cost_usd": box.last_cost,
             "wall_s": (box.receipt or {}).get("wall_s"),
-            "funding": "trial" if trial else "balance",
+            "funding": (box.receipt or {}).get("funding", "unknown"),
             "box": name,
         }
 

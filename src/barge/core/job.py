@@ -486,6 +486,11 @@ class Box:
         except Exception:
             pass
         ours_open = sum(1 for data in self.state.all() if not data.get("closed"))
+        funding = None
+        try:
+            funding = self.backend.funding()
+        except Exception:
+            pass
         self.receipt = {
             "box": self.name,
             "gpu": self.handle.gpu,
@@ -494,7 +499,9 @@ class Box:
             "wall_s": round(closed - self.handle.created, 1),
             "cost_usd": est,
             "restarts": self.restarts,
-            "funding": "balance",
+            "uact_per_block": float(record.get("uact") or 0),
+            "block_seconds": self.cfg.block_seconds,
+            "funding": funding or "unknown",
             "outputs": list(self.outputs),
             "account_active": active,
             "ours_open": ours_open,

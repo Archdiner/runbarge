@@ -133,6 +133,9 @@ class FakeBackend:
         if proc and proc.stdout:
             proc.stdout.close()
 
+    def funding(self) -> str | None:
+        return None
+
     def deployment_state(self, dseq: str) -> str:
         proc = self.procs.get(dseq)
         return "active" if proc is not None and proc.poll() is None else "closed"

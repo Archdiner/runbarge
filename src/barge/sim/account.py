@@ -151,6 +151,9 @@ class SimBackend:
             raise CloseFailed("simulated close failure")
         dep.state = "closed"
 
+    def funding(self) -> str | None:
+        return None
+
     def deployment_state(self, dseq: str) -> str:
         dep = self.deployments.get(dseq)
         return dep.state if dep else "missing"
