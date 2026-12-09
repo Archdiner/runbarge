@@ -21,6 +21,7 @@ from ..box.client import BoxClient
 from ..config import Config, load_config
 from ..errors import (
     BargeError,
+    BoxError,
     Cancelled,
     CloseFailed,
     Crash,
@@ -406,13 +407,18 @@ class Box:
     def attach(cls, name: str, *, cfg: Config | None = None, backend=None) -> Box:
         cfg = cfg or load_config()
         data = State(cfg).load(name)
-        if not data.get("url"):
-            raise BargeError(f"box {name} is still starting; run `barge ls` again")
         spec = BoxSpec.from_dict(data.get("spec") or {})
         spec.name = name
         box = cls(name=name, cfg=cfg, backend=backend, spec=spec)
         box.handle = Handle.from_dict(data)
         assert box.handle is not None
+        if not data.get("url"):
+            if not data.get("closed"):
+                raise BargeError(f"box {name} is still starting; run `barge ls` again")
+            box.restarts = int(data.get("restarts", 0))
+            box._opened = True
+            box._closed = True
+            return box
         box.client = BoxClient(box.handle.url, box.handle.token)
         box.restarts = int(data.get("restarts", 0))
         box._opened = True
@@ -562,7 +568,14 @@ class Box:
 
     def get(self, remote: str, local: str | None = None) -> int:
         self._need()
-        info = self.client.stat(remote)
+        try:
+            info = self.client.stat(remote)
+        except BoxError as exc:
+            if exc.status != 404:
+                raise
+            raise BargeError(
+                f"{remote} is not on {self.name}; run `barge files {self.name}` to list files"
+            ) from None
         if info.get("isdir"):
             base = local or os.path.basename(remote.rstrip("/"))
             total = 0
@@ -627,6 +640,19 @@ class Box:
         return health
 
     def status(self) -> BoxStatus:
+        if self._closed:
+            data = self.state.load(self.name)
+            closed = float(data.get("closed") or time.time())
+            created = float(data.get("created") or closed)
+            return BoxStatus(
+                state="closed",
+                url=str(data.get("url") or ""),
+                usd_hr=float(data.get("usd_hr") or 0),
+                spent_usd=float(data.get("est_cost_usd") or 0),
+                age_h=round(max(0.0, closed - created) / 3600, 3),
+                restarts=self.restarts,
+                extra={"note": str(data.get("note") or "")},
+            )
         self._need()
         return self.backend.status(self.handle)
 
@@ -700,6 +726,11 @@ class Job:
                 break
             outcome = job_outcome(info)
             if outcome.kind is not OutcomeKind.RUNNING:
+                if outcome.kind is OutcomeKind.FAILED:
+                    print(
+                        f"job {self.name} failed with exit {outcome.code}",
+                        file=sys.stderr,
+                    )
                 print(info.get("log", ""), file=sys.stderr)
                 rc = outcome.code
                 break
@@ -751,7 +782,7 @@ def run(
 
 def _clock(seconds: float) -> str:
     seconds = max(0, int(seconds))
-    return f"{seconds // 60}m{seconds % 60:02d}s"
+    return f"{seconds // 60:02d}:{seconds % 60:02d}"
 
 
 def spec_models(gpu: str | list[str] | None) -> list[str]:

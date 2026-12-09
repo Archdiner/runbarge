@@ -27,6 +27,7 @@ Status: `fixed` (test and replay), `fixed, no replay` (test only), `open`.
 | 15 | 2026-12-09 | own box shown as "another barge install"; tags unreadable | open |
 | 16 | 2026-12-09 | `status` on a box closed while starting says "still starting" | open |
 | 17 | 2026-12-09 | fresh-agent friction list, not yet fixed | open |
+| 18 | 2026-12-09 | live booting box stopped with "stopped by `barge down`" nobody ran | open |
 
 ## 1. Own box listed as foreign
 
@@ -211,3 +212,20 @@ with zero of their boxes open; both deployments checked were closed on chain.
 - `quote` prints reasons, not bids, when nothing fits, though SKILL.md says it
   shows every bid; `--json quote` ran over 3 minutes with no progress.
 - `cost NAME` prints JSON without `--json`; `ls` has no headers.
+
+## 18. A booting box was stopped by something other than `down`
+
+- Symptom: agent d's `up vl` on the vLLM image ended at 11m39s with
+  "barge: stopped by `barge down`". The agent never ran `down`. Its state dir
+  was its own, so no other process could have written that record.
+- Suspected cause (not confirmed): `ls` during boot. `inventory` frees a
+  record when `deployment_state` says `missing` (any 404). If the Console
+  404s a live deployment for a moment, `ls` marks the record closed, and the
+  starter's `should_stop` reads `closed` as a cancel and closes the box. The
+  message then blames `down`.
+- Fix plan: free a record only on an explicit `closed` state, never on 404
+  alone, and never while the starter still holds its lock. The starter
+  cancels only on the `cancel` flag that `down` writes. The message names
+  what stopped it.
+- Also seen: `leased ... cpu at $0.00/h` for a $0.0035/h box looks free;
+  show enough digits. The image estimate (21 min) overshot a 4 minute start.

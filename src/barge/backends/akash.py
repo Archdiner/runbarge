@@ -3,7 +3,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-import re
 import secrets
 import sys
 import time
@@ -20,6 +19,7 @@ from ..core.decisions import choose_offer, provider_history, rank_offers, why_ch
 from ..core.diagnose import Diagnosis, MarketModel, diagnose, market_from_prices
 from ..core.pricing import uact_for_usd_hr
 from ..core.pricing import usd_hr as to_usd_hr
+from ..core.tags import UNKNOWN_TAG, placement_name, tag_from_sdl
 from ..errors import AkashError, BootFailed, Cancelled, CloseFailed, NoBid, StartFailed
 from .base import (
     DEFAULT_GPU_MODELS,
@@ -66,9 +66,11 @@ def boot_verdict(running_since: float | None, now: float, grace_s: float) -> str
     if running_since is None or now - running_since < grace_s:
         return ""
     return (
-        f"the container has been running for {round(now - running_since)}s but the barge agent "
-        "never answered. The image is the problem, not the provider: it needs python3 (or "
-        "python) and sh, and --setup must succeed when python is missing"
+        f"the container has been running for {round(now - running_since)}s with no answer "
+        "from the barge agent. That wait covers --setup, so the image is the problem, not "
+        "the provider. It needs python3 (or python) and sh. If python is missing, pass "
+        '--setup "apt-get update && apt-get install -y python3" (Debian or Ubuntu) or '
+        '--setup "apk add --no-cache python3" (Alpine)'
     )
 
 
@@ -143,6 +145,7 @@ class AkashBackend:
             spec.max_usd_hr, self.cfg.block_seconds, self.cfg.usd_per_act
         )
         cpu = int(spec.cpu) if float(spec.cpu).is_integer() else spec.cpu
+        placement = placement_name(spec.run_id or "")
         return f"""version: "2.0"
 services:
   box:
@@ -171,14 +174,14 @@ profiles:
           size: {spec.mem}
         storage:{store}{gpu}
   placement:
-    dcloud:
+    {placement}:
       pricing:
         box:
           denom: uact
           amount: {ceiling}
 deployment:
   box:
-    dcloud:
+    {placement}:
       profile: box
       count: 1
 """
@@ -393,6 +396,7 @@ deployment:
                         file=sys.stderr,
                         flush=True,
                     )
+                tick()
                 leased_at = time.time()
                 emit(
                     Progress(
@@ -631,13 +635,21 @@ deployment:
         orphans: set[str],
         apply: bool = True,
     ) -> dict[str, list[str]]:
-        out: dict[str, list[str]] = {"closed": [], "orphans": [], "foreign": []}
+        out: dict[str, list[str]] = {
+            "closed": [],
+            "orphans": [],
+            "unknown": [],
+            "foreign": [],
+        }
         for handle in self.list_active():
             try:
                 tag = self.tag(handle.dseq)
             except AkashError:
                 continue
             if not tag:
+                continue
+            if tag == UNKNOWN_TAG:
+                out["unknown"].append(handle.dseq)
                 continue
             if not tag.startswith(f"{installation_id}:"):
                 out["foreign"].append(f"{handle.dseq}:{tag}")
@@ -657,8 +669,7 @@ deployment:
     def tag(self, dseq: str) -> str:
         dep = self.api("GET", f"/deployments/{dseq}")["data"]
         sdl = (dep.get("consoleSettings") or {}).get("sdl") or ""
-        match = re.search(rf"{re.escape(RUN_ID_ENV)}=([^\s\"']+)", sdl)
-        return match.group(1) if match else ""
+        return tag_from_sdl(sdl, RUN_ID_ENV)
 
     def list_active(self) -> list[Handle]:
         out = []
