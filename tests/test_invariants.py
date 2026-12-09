@@ -42,6 +42,17 @@ class ProjectTest(unittest.TestCase):
             self.assertNotIn("localhost:8000", text, name)
             self.assertNotIn("--port 8000", text, name)
 
+    def test_user_facing_text_has_no_em_dashes(self):
+        files = [
+            ROOT / "README.md",
+            ROOT / "SKILL.md",
+            ROOT / "site" / "index.html",
+            ROOT / "docs" / "setup.md",
+            ROOT / "docs" / "GUARANTEES.md",
+        ]
+        for path in files:
+            self.assertNotIn("\u2014", path.read_text(), str(path))
+
     def test_jobs_name_is_optional_but_other_verbs_require_it(self):
         parser = build_parser()
         self.assertIsNone(parser.parse_args(["jobs"]).name)
