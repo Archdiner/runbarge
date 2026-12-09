@@ -170,10 +170,13 @@ def check_statechart_and_bfs() -> tuple[bool, dict[str, Any]]:
         }
     drift = run([PYTHON, str(gen), "--check"], timeout=30)
     bfs = run([PYTEST, str(formal), "-q", "--timeout=60"], timeout=120)
-    tlc_jar = REPO / "spec" / "tla2tools.jar"
+    tlc_jar = next(
+        (p for p in (REPO / "spec" / "tla2tools.jar", Path("/tmp/tla2tools.jar")) if p.exists()),
+        None,
+    )
     tlc_ran = False
     tlc_ok = True
-    if tlc_jar.exists() and shutil.which("java"):
+    if tlc_jar is not None and shutil.which("java"):
         tlc_ran = True
         good = run(
             [
@@ -182,6 +185,8 @@ def check_statechart_and_bfs() -> tuple[bool, dict[str, Any]]:
                 "-cp",
                 str(tlc_jar),
                 "tlc2.TLC",
+                "-metadir",
+                "/tmp/tlc-delta-good",
                 "-config",
                 "spec/Barge.cfg",
                 "spec/Barge.tla",
@@ -195,6 +200,8 @@ def check_statechart_and_bfs() -> tuple[bool, dict[str, Any]]:
                 "-cp",
                 str(tlc_jar),
                 "tlc2.TLC",
+                "-metadir",
+                "/tmp/tlc-delta-bad",
                 "-config",
                 "spec/BargeBroken.cfg",
                 "spec/BargeBroken.tla",
