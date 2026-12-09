@@ -469,6 +469,7 @@ def load(name):
         return {}
 
 
+canary_before = load("canary-before.json")
 canary = load("canary-trap.json") or load("canary.json")
 receipt = load("receipt.json")
 doctor_after = load("doctor-after.json")
@@ -483,15 +484,27 @@ for path in sorted(out_dir.glob("*.json")):
 
 active = canary.get("active")
 ours = canary.get("ours")
+before_dseqs = {str(x.get("dseq")) for x in (canary_before.get("unexpected") or [])}
+after_dseqs = {str(x.get("dseq")) for x in (canary.get("unexpected") or [])}
+leaked = sorted(after_dseqs - before_dseqs)
+closed_but_active = canary.get("closed_but_active") or []
 closed_verified = down.get("closed_verified") is True or down_trap.get("closed_verified") is True
 closed = down.get("closed") is True or down_trap.get("closed") is True
-ok = code == 0 and active == 0 and ours == 0 and closed_verified
+ok = (
+    code == 0
+    and ours == 0
+    and not leaked
+    and not closed_but_active
+    and closed_verified
+)
 
 summary = {
     "ok": ok,
     "dry_run": False,
     "steps": [{"name": name} for name in steps],
     "active": active,
+    "baseline_foreign_active": len(before_dseqs),
+    "leaked_dseqs": leaked,
     "ours": ours,
     "cost_usd": receipt.get("cost_usd", 0.0),
     "balance_before_usd": balance_before if balance_before else None,
@@ -521,6 +534,7 @@ on_exit() {
 
 BALANCE_BEFORE=""
 "${CLI[@]}" doctor --json >"$OUT_DIR/doctor-before.json" 2>"$OUT_DIR/doctor-before.err" || true
+"${CLI[@]}" canary --json >"$OUT_DIR/canary-before.json" 2>"$OUT_DIR/canary-before.err" || true
 BALANCE_BEFORE="$(json_get "$OUT_DIR/doctor-before.json" balance_usd)"
 trap on_exit EXIT
 
@@ -570,15 +584,28 @@ if [ "$(json_true "$OUT_DIR/down.json" closed_verified)" != "true" ]; then
     exit 1
 fi
 
-run_json canary canary
-if [ "$(json_get "$OUT_DIR/canary.json" active)" != "0" ]; then
-    echo "verify_gpu_replay: live canary still sees active deployments" >&2
-    exit 1
-fi
-if [ "$(json_get "$OUT_DIR/canary.json" ours)" != "0" ]; then
-    echo "verify_gpu_replay: live canary still sees ours" >&2
-    exit 1
-fi
+"${CLI[@]}" canary --json >"$OUT_DIR/canary.json" 2>"$OUT_DIR/canary.err" || true
+"$PY" - "$OUT_DIR/canary-before.json" "$OUT_DIR/canary.json" <<'PY'
+import json
+import sys
+
+def load(p):
+    try:
+        return json.load(open(p))
+    except (OSError, ValueError):
+        return {}
+
+before = {str(x.get("dseq")) for x in (load(sys.argv[1]).get("unexpected") or [])}
+after = load(sys.argv[2])
+after_unexp = {str(x.get("dseq")) for x in (after.get("unexpected") or [])}
+leaked = sorted(after_unexp - before)
+if after.get("ours") != 0:
+    raise SystemExit(f"verify_gpu_replay: live canary still sees ours={after.get('ours')}")
+if after.get("closed_but_active"):
+    raise SystemExit(f"verify_gpu_replay: closed_but_active={after.get('closed_but_active')}")
+if leaked:
+    raise SystemExit(f"verify_gpu_replay: leaked active deployments={leaked}")
+PY
 
 "${CLI[@]}" doctor --json >"$OUT_DIR/doctor-after.json" 2>"$OUT_DIR/doctor-after.err" || true
 write_live_summary 0
