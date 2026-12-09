@@ -361,7 +361,9 @@ else:
             self.assertEqual(Kind.OK, res2.kind)
             self.assertEqual("ok-epoch-1", out2.read_text())
             self.assertEqual(2, res2.data["epochs"])
-            self.assertGreaterEqual(res2.data["total_cost_usd"], 0.49)
+            # Epoch 0 CLOSE_UNCONFIRMED reserves (3600 - bid_wait_s) / 3600 * $0.492 ~= $0.4893
+            # (versus ~$0.0003 if only elapsed wall time were counted).
+            self.assertGreaterEqual(res2.data["total_cost_usd"], 0.48)
             self.assertLessEqual(res2.data["total_cost_usd"], 0.80)
             self.assertFalse(res2.data["receipt"]["closed_verified"])
 
