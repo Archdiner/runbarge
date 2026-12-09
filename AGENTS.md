@@ -104,7 +104,9 @@ score as historical.
 
 `barge update` is explicit, never automatic. It uses pip inside the venv,
 `pipx upgrade` for pipx, or `uv tool upgrade` for uv tools, with caches
-disabled so a new release is visible immediately.
+disabled so a new release is visible immediately. `barge update --check` and
+`barge doctor` compare against PyPI, cached for six hours in
+`update-check.json` under the state dir; `BARGE_NO_UPDATE_CHECK=1` disables it.
 
 ## Site
 

@@ -243,7 +243,10 @@ def build_parser() -> argparse.ArgumentParser:
     si.add_argument("--path", default=".", help="project root")
     si.add_argument("--force", action="store_true")
     sub.add_parser("demo", help="about two-minute demo")
-    sub.add_parser("update", help="upgrade the runbarge package")
+    x = sub.add_parser("update", help="upgrade the runbarge package")
+    x.add_argument(
+        "--check", action="store_true", help="report current and latest, install nothing"
+    )
     un = sub.add_parser("uninstall", help="remove the keychain entry and local state")
     un.add_argument("--yes", action="store_true")
     un.add_argument("--purge", action="store_true", help="also delete local state")
@@ -523,7 +526,10 @@ def main(argv: list[str] | None = None) -> int:
             if args.json:
                 _json_out(result)
                 return 0 if result["key_valid"] and not result["next"] else 1
-            print(f"barge {result['version']}")
+            line = f"barge {result['version']}"
+            if result.get("update_available"):
+                line += f"  ({result['latest_version']} available, run `barge update`)"
+            print(line)
             print(f"key        {result['key_source']}  {'ok' if result['key_valid'] else 'not ok'}")
             if result["balance_usd"] is not None:
                 print(f"balance    ${result['balance_usd']:.2f}")
@@ -561,10 +567,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if result["exit"] == 0 else 4
 
         if args.cmd == "update":
-            rc = onboarding.update(quiet=args.json)
+            info = onboarding.update(cfg, check=args.check, quiet=args.json)
             if args.json:
-                _json_out({"exit": rc})
-            return rc
+                _json_out(info)
+            return int(info["exit"])
 
         if args.cmd == "uninstall":
             if not args.yes:
