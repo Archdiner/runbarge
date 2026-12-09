@@ -22,7 +22,7 @@ is taken there. `docs/SPEC.md` is the original spec and predates the name.
 |---|---|
 | CPU box: probe, up, put/get with sha256, job, wait with download, down, ls | passed 2026-12-08, ~$0.0002 |
 | A100-SXM4-40GB: `torch.cuda` true, `nvidia-smi` clean | passed 2026-12-08, $0.0209 |
-| Fake backend and job outcomes: files, restarts, lost, non-zero, 503 retries | 66 tests (1 live skipped) |
+| Fake backend and job outcomes: files, restarts, lost, non-zero, 503 retries | 67 tests (1 live skipped) |
 | Onboarding: doctor, env login, skill install, demo on trial V100 | demo 2m25, $0.0076 |
 | TLC model: G1 liveness with fairness only on the runtime limit | 361 states, no error |
 | Ownership simulator: crash after create, close failure, foreign deployments | 2,000 seeds in `scripts/simulate.py` |
@@ -151,14 +151,19 @@ Tools: `quote`, `up`, `put`, `get`, `sh`, `run_job`, `job_status`,
 ## Price comparison
 
 Barge does not own or price compute. These are observed bids and public list
-prices, as of 2026-12-08.
+prices.
 
-| Supply | GPU | USD per hour | Source |
-|---|---|---|---|
-| Akash, observed | A100 40/80 GB | 0.50 to 1.56 | barge ledger and https://akash.network/pricing/gpus, 2026-12-08 |
-| Akash, observed | H100 80 GB | 2.56 | barge ledger and https://akash.network/pricing/gpus, 2026-12-08 |
-| RunPod, list | A100 | 1.2 to 1.9 | https://www.runpod.io/pricing, 2026-12-08 |
-| Modal, list | H100 sandbox | 3.95 | https://modal.com/pricing, 2026-12-08 |
+| GPU | Akash avg. | RunPod Community | RunPod Secure | Modal |
+|---|---|---|---|---|
+| A100 40GB | 0.57 | not listed | not listed | 2.19 |
+| A100 80GB | 1.67 | 1.19 to 1.39 | 2.09 to 2.19 | 2.69 |
+| H100 80GB | 2.73 | 1.99 to 2.69 | 2.89 to 4.39 | 4.29 |
+| RTX 4090 | 0.34 | 0.34 | 0.89 | not listed |
+
+Sources, all 2026-12-08: https://akash.network/pricing/gpus (average of
+recent bids), https://www.runpod.io/pricing (PCIe to SXM), https://modal.com/pricing
+(per-second task rate × 3600). Barge takes the cheapest bid under the cap; an
+A100 leased at 0.507 on 2026-12-08.
 
 Akash prices move by the minute. Always run `barge quote` and set a cap.
 

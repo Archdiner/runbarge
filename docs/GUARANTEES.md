@@ -105,6 +105,7 @@ These stop the same bug from coming back. Each row is a test or a CI gate.
 | Version matches between `pyproject.toml` and the package | `tests/test_invariants.py` |
 | Project URLs point at `Archdiner/runbarge`, never the old name | same |
 | Docs never put a job on port 8000, which the box agent owns | same |
+| User-facing text has no em dashes | same |
 | Every GPU SDL has a vendor and at least one model | same, plus golden files in `tests/golden/` |
 | `barge jobs` works without a box name | same |
 | `quote` writes an intent and closes it, even on failure | `QuoteIntentTest` |

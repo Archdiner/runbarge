@@ -92,6 +92,13 @@
   .fit p { margin: 0; color: var(--muted); font-size: .95rem; }
   @media (max-width: 600px) { .fit { grid-template-columns: 1fr; } nav .links a { margin-left: .9rem; } }
 
+  .uses { display: grid; gap: 1rem; }
+  .use .ask { margin: 0 0 .4rem; font-weight: 600; }
+  .d { color: var(--dim); }
+  .tabs { display: flex; gap: .4rem; margin-bottom: .8rem; }
+  .tabs button { font: 600 .9rem var(--sans); color: var(--muted); background: none; border: 1px solid var(--line);
+                 border-radius: 999px; padding: .35rem 1rem; cursor: pointer; }
+  .tabs button[aria-selected="true"] { color: #0b0d10; background: var(--text); border-color: var(--text); }
   details { border-bottom: 1px solid var(--line); padding: .9rem 0; }
   summary { cursor: pointer; font-weight: 600; }
   details p { color: var(--muted); margin: .6rem 0 0; }
@@ -108,6 +115,7 @@
     <a class="brand" href="/">barge</a>
     <div class="links">
       <a href="#prices">Prices</a>
+      <a href="#use">Usage</a>
       <a href="#faq">FAQ</a>
       <a href="https://github.com/Archdiner/runbarge">GitHub</a>
     </div>
@@ -140,30 +148,58 @@ Follow https://runbarge.com/setup.md</pre>
   <p class="caption">Illustrative and sped up. The price, the 127-second startup and the two-cent total come from a real A100 run on 2026-12-08.</p>
 
   <h2 id="prices">Prices</h2>
-  <p class="lede">Per GPU-hour, in USD. Akash prices move by the minute; <code>barge quote</code> shows live bids and costs nothing.</p>
+  <p class="lede">On-demand USD per GPU-hour, from each provider's public pricing page on 2026-12-08.</p>
   <div class="tablewrap">
     <table>
-      <thead><tr><th>GPU</th><th>Barge (Akash)</th><th>RunPod</th><th>Modal</th></tr></thead>
+      <thead><tr><th>GPU</th><th>Barge (Akash avg.)</th><th>RunPod Community</th><th>RunPod Secure</th><th>Modal</th></tr></thead>
       <tbody>
-        <tr><td>A100 40GB / 80GB</td><td class="num win">$0.50 – 1.56</td><td class="num">$1.20 – 1.90</td><td class="num">—</td></tr>
-        <tr><td>H100 80GB</td><td class="num win">$2.56</td><td class="num">—</td><td class="num">$3.95</td></tr>
+        <tr><td>A100 40GB</td><td class="num win">$0.57</td><td class="num">n/a</td><td class="num">n/a</td><td class="num">$2.19</td></tr>
+        <tr><td>A100 80GB</td><td class="num">$1.67</td><td class="num win">$1.19 – 1.39</td><td class="num">$2.09 – 2.19</td><td class="num">$2.69</td></tr>
+        <tr><td>H100 80GB</td><td class="num">$2.73</td><td class="num win">$1.99 – 2.69</td><td class="num">$2.89 – 4.39</td><td class="num">$4.29</td></tr>
+        <tr><td>RTX 4090</td><td class="num win">$0.34</td><td class="num win">$0.34</td><td class="num">$0.89</td><td class="num">n/a</td></tr>
       </tbody>
     </table>
   </div>
-  <p class="caption">Barge column: bids observed by barge and <a href="https://akash.network/pricing/gpus">akash.network/pricing/gpus</a>. Others: public list prices from <a href="https://www.runpod.io/pricing">runpod.io/pricing</a> and <a href="https://modal.com/pricing">modal.com/pricing</a>. All checked 2026-12-08. Barge itself charges nothing; you pay Akash providers directly.</p>
+  <p class="caption">Akash figures are the network average from <a href="https://akash.network/pricing/gpus">akash.network/pricing/gpus</a>. Barge takes the cheapest bid under your cap, so you often pay less: our A100 run on 2026-12-08 leased at $0.507/h. RunPod ranges cover PCIe to SXM, from <a href="https://www.runpod.io/pricing">runpod.io/pricing</a>. Modal is its per-second task rate × 3600, from <a href="https://modal.com/pricing">modal.com/pricing</a>. n/a means not listed. Barge itself charges nothing; you pay Akash providers directly. Run <code>barge quote</code> for live bids at no cost.</p>
 
   <h2>How it works</h2>
-  <p class="lede">Same rhythm as <code>pip install modal</code> then <code>modal setup</code>.</p>
+  <p class="lede">Install, log in, ask.</p>
   <div class="steps">
     <div class="card"><div class="n">01</div><h3>Install</h3><p><code>pipx install runbarge</code><br><code>barge login</code></p></div>
     <div class="card"><div class="n">02</div><h3>Ask your agent</h3><p>"Train this on an A100 for under $2." It quotes, sets a cap, and rents the cheapest acceptable box.</p></div>
     <div class="card"><div class="n">03</div><h3>Get results</h3><p>Outputs land in your folder, the box closes, and you get a receipt with the exact cost.</p></div>
   </div>
-  <pre style="margin-top:1rem">barge run --gpu a100 --max-usd-hr 1.0 --hours 1 \
-  --put train.py --get out/:./out -- python train.py</pre>
 
-  <h2>If you know Modal</h2>
+  <h2 id="use">How to use it</h2>
+  <p class="lede">Ask your agent in plain words. These are the commands it runs for you.</p>
+  <div class="uses">
+    <div class="use"><p class="ask">"What's the cheapest A100 right now?"</p>
+<pre>barge quote --gpu a100 --max-usd-hr 1.0   <span class="d"># bids, then closed; costs nothing</span></pre></div>
+    <div class="use"><p class="ask">"Train this on an A100 for under $2."</p>
+<pre>barge run --gpu a100 --max-usd-hr 1.0 --hours 2 \
+  --put train.py --get out/:./out -- python train.py</pre></div>
+    <div class="use"><p class="ask">"Sweep three learning rates on one GPU."</p>
+<pre>barge up exp1 --gpu a100 --hours 2 --max-usd-hr 0.8 --persist 20Gi
+barge put exp1 train.py
+for lr in 1e-3 3e-4 1e-4; do
+  barge exec exp1 "lr_$lr" "python train.py --lr $lr --out out/$lr.json"
+done
+barge wait exp1 lr_1e-3
+barge wait exp1 lr_3e-4
+barge wait exp1 lr_1e-4 --get out/:./out --down</pre></div>
+    <div class="use"><p class="ask">"Is anything still running? Shut it down."</p>
+<pre>barge ls
+barge down exp1</pre></div>
+  </div>
+  <p class="caption">Prefer Python? <code>with barge.Box(gpu="a100", max_usd_hr=1.0, hours=3) as box:</code> closes the box when the block ends. There's also an MCP server: <code>barge mcp</code>.</p>
+
+  <h2>Coming from Modal or RunPod</h2>
   <p class="lede">Most of it maps one to one.</p>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" aria-selected="true" data-tab="t-modal">Modal</button>
+    <button type="button" role="tab" aria-selected="false" data-tab="t-runpod">RunPod</button>
+  </div>
+  <div id="t-modal">
   <div class="tablewrap">
     <table>
       <thead><tr><th>Modal</th><th>Barge</th></tr></thead>
@@ -178,9 +214,29 @@ Follow https://runbarge.com/setup.md</pre>
       </tbody>
     </table>
   </div>
+  </div>
+  <div id="t-runpod" hidden>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>RunPod</th><th>Barge</th></tr></thead>
+      <tbody>
+        <tr><td>Deploy a pod</td><td><code>barge up NAME --gpu a100 --max-usd-hr 1</code></td></tr>
+        <tr><td>Pick a GPU type</td><td><code>--gpu a100,h100</code> takes the cheapest acceptable bid across them</td></tr>
+        <tr><td>Container disk / volume disk</td><td><code>--disk 60Gi</code> / <code>--persist 50Gi</code></td></tr>
+        <tr><td>Pod template / image</td><td><code>--image</code> (default: PyTorch with CUDA)</td></tr>
+        <tr><td>Web terminal / SSH</td><td><code>barge sh NAME 'nvidia-smi'</code> for short commands</td></tr>
+        <tr><td>Run a script and keep it going</td><td><code>barge exec NAME train --resume "python train.py"</code></td></tr>
+        <tr><td><code>runpodctl send</code> / <code>receive</code></td><td><code>barge put</code> / <code>barge get</code>, checksummed</td></tr>
+        <tr><td>Pod logs</td><td><code>barge logs NAME</code></td></tr>
+        <tr><td>Stop or terminate the pod</td><td><code>barge down NAME</code>, plus a hard <code>--hours</code> deadline so you can't forget</td></tr>
+        <tr><td>Billing page</td><td><code>barge cost NAME</code> and the receipt</td></tr>
+      </tbody>
+    </table>
+  </div>
+  </div>
   <div class="fit">
-    <div><h3>Use Modal when</h3><p>You need instant cold starts, autoscaling, or inference serving behind a public endpoint.</p></div>
-    <div><h3>Use Barge when</h3><p>You run batch jobs, training, sweeps or evals, and the price matters more than a two-minute startup.</p></div>
+    <div><h3>Use Modal or RunPod when</h3><p>You need instant cold starts, autoscaling, a public inference endpoint, or an interactive dev box with SSH and Jupyter.</p></div>
+    <div><h3>Use Barge when</h3><p>You run batch jobs, training, sweeps or evals, want your agent to drive it, and want a hard cap so nothing keeps billing.</p></div>
   </div>
 
   <h2>What you can count on</h2>
@@ -213,7 +269,7 @@ Follow https://runbarge.com/setup.md</pre>
   </details>
   <details>
     <summary>When should I not use this?</summary>
-    <p>When you need a box in seconds (startup takes about two minutes), autoscaling, a public inference endpoint, or a compliance guarantee about where your data lives. Use Modal or RunPod for those.</p>
+    <p>When you need a box in seconds (startup takes about two minutes), autoscaling, a public inference endpoint, or a compliance guarantee about where your data lives. Use Modal or RunPod for those. And RunPod Community Cloud is about as cheap as Akash for H100 and A100 80GB; Barge mostly saves on A100 40GB and makes the rental safe for an agent to run.</p>
   </details>
   <details>
     <summary>Does it work without a coding agent?</summary>
@@ -239,6 +295,16 @@ Follow https://runbarge.com/setup.md</pre>
       try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; }
       catch { btn.textContent = "Select and copy"; }
       setTimeout(() => (btn.textContent = "Copy"), 1600);
+    });
+  });
+
+  document.querySelectorAll(".tabs button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tabs button").forEach(b => {
+        const on = b === btn;
+        b.setAttribute("aria-selected", on);
+        document.getElementById(b.dataset.tab).hidden = !on;
+      });
     });
   });
 
