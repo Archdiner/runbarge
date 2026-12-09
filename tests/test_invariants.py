@@ -96,6 +96,8 @@ class ProjectTest(unittest.TestCase):
         docs = {
             "README.md": (ROOT / "README.md").read_text(),
             "SKILL.md": (ROOT / "SKILL.md").read_text(),
+            "site/docs.md": (ROOT / "site" / "docs.md").read_text(),
+            "site/docs/index.html": (ROOT / "site" / "docs" / "index.html").read_text(),
             "installed skill": SKILL,
         }
         for name, text in docs.items():
@@ -106,7 +108,12 @@ class ProjectTest(unittest.TestCase):
         files = [
             ROOT / "README.md",
             ROOT / "SKILL.md",
+            ROOT / "CHANGELOG.md",
             ROOT / "site" / "index.html",
+            ROOT / "site" / "index.md",
+            ROOT / "site" / "llms.txt",
+            ROOT / "site" / "docs.md",
+            ROOT / "site" / "docs" / "index.html",
             ROOT / "docs" / "setup.md",
             ROOT / "docs" / "GUARANTEES.md",
             ROOT / "docs" / "AUDIT.md",

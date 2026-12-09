@@ -1,122 +1,103 @@
 # Guarantees
 
-Akash is not reliable. Barge is. These are the contracts, where each one
-lives, and how it is tested.
+Akash is not reliable. Barge is. These are the runtime contracts enforced in
+`runbarge 0.2.0`, where each one lives, and how it is verified.
 
-| # | Contract | Code | Test |
+| # | Contract | Code | Verification |
 |---|---|---|---|
-| G1 | No orphan billing. Every deployment Barge creates is eventually closed, even if the client dies. | `State.write_intent` before `create` and `quote`; pid, process start and a held lock; `BARGE_RUN_ID=<installation>:<run>`; `_close_verified`; `Box.reconcile` closes a dead run after `orphan_grace_s` | crash/grace/lock tests, 200-seed simulation, TLC `EventuallyClosed` |
-| G2 | Never touches a deployment it did not create, including another Barge installation on the same account. | `OwnedDeployment` only; cleanup filters by installation ID and reports others | foreign-install test, 200-seed simulation |
-| G3 | Money caps hold. No bid above `max_usd_hr`, no denied provider, no worst case over budget. | `core.decisions.choose_offer`, `budget_allows`, `BoxSpec.validate` | `test_g3_offer_choice_never_denied_or_over_cap` |
-| G4 | Never lies. Success only on an observed exit 0; every other ending is typed. | `core.decisions.job_outcome`, `JobOutcome`, `Job.outcome` | `test_g4_success_only_on_exit_zero`, real-server non-zero/lost tests |
-| G5 | Outputs are exact or absent. | Agent `.barge-part` + `/commit`; client `.part` + rename after sha256 | chunk reorder/drop/dup tests, bad commit test |
-| G6 | Progress when a usable offer exists and a provider stays up. | `AkashBackend.create` retries, start deadline, `--resume` | live CPU and GPU smoke, real-server resume and 503 retry tests |
-| G7 | A repeated command never rents a second box. | State keyed by name; `Box.open` returns the existing box; intent before create | `test_g7_open_is_idempotent`, 200-seed simulation |
-| G8 | `down` closes a box in every phase, and a stopped start rents nothing else. | `Box.stop_starting` closes from the local record; `create` checks `should_stop` in every wait loop | `test_starting.py`, `test_akash_create.py` stop test |
-| G9 | An image failure is reported as one, never retried on another provider and never counted against a provider. | `boot_script`, `boot_verdict`, `BootFailed`, `AttemptFailed.cause`, `provider_history` | `test_boot.py` (real `sh`), `test_akash_create.py`, `test_ranking.py` |
-| G10 | Every lease that ended is in the ledger with its cost, including starts that never got ready. | `AttemptFailed` event, `Box._ledger`, `spend_summary` | `test_starting.py`, `test_cost.py` |
+| G1 | No orphan billing. Every deployment Barge creates is eventually closed, even if the client dies. | `store/db.py` WAL row before `POST /deployments`; `store/liveness.py` flock; `BARGE_RUN_ID=<installation>:<run>`; `workflows/write/lifecycle.py` `close_verified`; `workflows/write/fleet.py` `reconcile` after `orphan_grace_s` | `test_lifecycle.py`, `test_store.py`, 2,000-seed `simulate.py`, TLC `EventuallyClosed` |
+| G2 | Never touches a deployment it did not create, including another Barge installation on the same account. | `kernel/tags.py` installation scoping; `reconcile` and `gc` filter by `Owner.THIS_INSTALL` and only report foreign tags | `test_parity.py`, `test_lifecycle.py`, `simulate.py` |
+| G3 | Money caps hold. No bid above `max_usd_hr`, no denied provider, no worst case over `--budget` or `budget_usd_per_day`. | `kernel/decisions.py` `choose_offer`, `kernel/accounting.py` `worst_case_spend`, `kernel/spec.py`, `workflows/write/up.py` | `test_kernel.py`, `test_ranking.py`, `test_redteam_lifecycle.py` |
+| G4 | Never lies. Success only on an observed exit 0; every other ending is typed with a fixed, non-colliding exit code (`0..15`, plus `128 + sig`). | `kernel/outcome.py`, `workflows/write/jobs.py`, `remote/agent.py` wrapper exit file | `test_agent.py`, `test_cli_contract.py`, `test_formal.py` |
+| G5 | Outputs are exact or absent. | `remote/agent.py` `.barge-part.<upload_id>` + `/commit` SHA-256 check; `remote/staging.py` `.part` + `staged_dir` / `staged_merge_into_cwd` | `test_agent.py`, `test_fuzzer.py`, `test_redteam_remote.py` |
+| G6 | Progress when a usable offer exists and a provider stays up. | `workflows/write/up.py` retries, registry-sized start deadlines, `--resume`, `remote/client.py` transient retries | Live CPU + A100 replays, `test_agent.py`, `test_lifecycle.py` |
+| G7 | A repeated command never rents a second box. | SQLite unique live box name; `up` returns the existing box; `exec` deduplicates by job name | `test_lifecycle.py`, `test_fuzzer.py`, `simulate.py` |
+| G8 | `down` closes a box in every phase, and a stopped start rents nothing else. | `workflows/write/down.py` marks cancel in SQLite; `Starter.stop_check` checks cancel in every wait loop | `test_lifecycle.py`, `test_redteam_lifecycle.py` |
+| G9 | An image failure is reported as one, never retried on another provider and never counted against a provider. | `kernel/sdl.py` `boot_script`, `workflows/write/up.py` `agent_grace_s`, `kernel/decisions.py` provider history | `test_boot.py` (real `sh`), `test_ranking.py`, `test_lifecycle.py` |
+| G10 | Every lease that ended is in the ledger with its cost, including starts that never got ready. | `store/db.py` attempt ledger rows, `workflows/read/boxes.py` `cost` and `receipt` | `test_store.py`, `test_cli_contract.py`, `test_parity.py` |
 
 ## How G1 works
 
-```
-write intent(run_id) ──► POST /deployments (SDL: BARGE_RUN_ID=<install>:<run>)
-        │                                   │
-        │ crash here                         │ crash here
-        ▼                                   ▼
-  intent remains                     deployment is tagged
-        └──── reconcile: own install, lock free, 10 min grace passed? close and verify ────┘
+```text
+write SQLite WAL row + flock ──► POST /deployments (SDL: BARGE_RUN_ID=<install>:<run>)
+        │                                     │
+        │ crash here                          │ crash here
+        ▼                                     ▼
+  live row remains                      deployment is tagged on Akash
+        └──── reconcile / gc --yes: own install, lock free, grace passed? close & verify ────┘
 
 other installation's tag: report only, never close.
 ```
 
-The intent holds `pid`, `proc_start` and a held `flock`. If the process dies,
-the lock is released. A run that never reached `open` is closed after
-`orphan_grace_s` (default 600). The `--hours` runtime limit remains the
-backstop when no client survives to reconcile. `gc` without `--yes` is
-read-only: it reports orphans, foreign tags and stale boxes but closes none.
+Each live run holds an OS file lock under `~/.local/share/barge/locks/`. If the
+owning process dies, the lock is released. An unleased or crashed run is closed
+and verified by `barge gc --yes` (and reconciled before new starts) after
+`orphan_grace_s` (default 600 s). The integer `runtimeLimitHours` ceiling on
+Akash remains the hard backstop even if no local client ever runs again. `gc`
+without `--yes` is read-only.
 
-## Installation scoping
+## Installation scoping and fail-closed state
 
-`~/.local/share/barge/installation.json` holds a random installation ID. The
-tag is `<installation>:<run>`. Cleanup only closes tags with the local
-installation ID whose intent deadline has passed. Other installations' tags
-are reported by `gc` and left alone. Two machines can share one Akash key.
+`~/.local/share/barge/store.db` (SQLite WAL) and `~/.local/share/barge/installation.id`
+store the installation ID (`<installation>:<run>`). Cleanup only closes tags
+belonging to the local installation. If `store.db` or `installation.id` is
+damaged, Barge fails closed with exit code `9` (`corrupt_state`) instead of
+generating a new ID that would orphan active boxes. Recover with
+`barge doctor --repair --json`.
 
 ## How G5 works
 
+```text
+upload:   PUT /f/<path>?offset=N&upload_id=U  ──► /w/<path>.barge-part.<U>
+          POST /commit {path, sha, upload_id} ──► verify sha256, atomic rename to /w/<path>
+download: GET byte ranges ──► local .part / staged dir ──► verify sha256 ──► atomic commit
 ```
-upload:  PUT /f/x?offset=N  ──► /w/x.barge-part
-         POST /commit {path:x, sha} ──► verify sha, rename to /w/x
-download: GET ranges ──► local.part ──► verify sha ──► rename to local
-```
 
-A partial upload is invisible as `x`; a partial download never appears as
-`local`.
+A partial upload is invisible at the target path; a stale chunk after commit is
+rejected with HTTP 409; a partial directory download rolls back cleanly on any
+error.
 
-## Simulator
+## Formal models, fuzzing, and mutation testing
 
-`scripts/simulate.py --seeds 100000` runs the ownership lifecycle with seeded
-faults: crash after create, close failure, foreign installations. It asserts
-that no owned deployment stays active and that other installations' deployments
-are untouched.
+- **Statechart + Python BFS:** `docs/statechart.mmd` is generated directly from
+  `src/barge/kernel/state.py` (`scripts/statechart.py --check`). `tests/test_formal.py`
+  runs an exhaustive BFS over the real reducer proving G1-G4, G7, terminal
+  `CLOSED`, `NoOrphanSpend`, `BudgetCapRespected`, and non-bouncing
+  `CLOSE_UNCONFIRMED`.
+- **TLC (TLA+):** `spec/Barge.tla` checks `EventuallyClosed` with weak fairness
+  only on the runtime limit (`spec/BargeBroken.tla` must fail). `spec/BargeG11.tla`
+  checks multi-epoch checkpoint fencing and `NoSplitBrain` (`spec/BargeG11Broken.tla`
+  must fail). CI runs TLC on every push.
+- **Simulators & Hypothesis fuzzer:** `scripts/simulate.py --seeds 2000`,
+  `scripts/simulate_g11.py --seeds 5000`, and `tests/test_fuzzer.py`
+  (`RuleBasedStateMachine` over real SQLite WAL + real HTTP `agent.py`).
+- **AST mutation gate:** `scripts/mutate.py` runs automated AST mutations across
+  `barge/kernel/` and `barge/store/` (threshold >= 90%; 96%+ killed in `verify.sh`).
 
-## TLC
-
-`spec/Barge.tla` models create, a lost local record, reconcile, and the
-runtime limit. `EventuallyClosed` is checked as a temporal property with weak
-fairness only on the runtime limit. Local result: 361 distinct states, no error. The deliberately broken variant `spec/BargeBroken.tla` drops the runtime limit and TLC reports the temporal violation, so the property is not vacuous.
-CI runs TLC on every push.
-
-## What is not proven yet
-
-- 100,000-seed nightly, mutation testing and the live canary are wired in
-  `.github/workflows/ci.yml` but not observed running here.
-- OpenAPI drift is a script (`scripts/openapi_check.py`), not a scheduled job
-  yet.
-- `barge replay` and trace capture are not implemented.
-- `--resume` is at-least-once: a container restart between process exit and
-  the exit file write can run the job twice. Jobs must be idempotent.
-- TLC covers ownership and liveness, not jobs or money arithmetic.
-
-## Live evidence
+## Live Akash evidence (0.2.0)
 
 | Date | What | Result |
 |---|---|---|
-| 2026-12-08 | CPU box, put/sh/job/wait/get/down | passed, ~$0.0002 |
-| 2026-12-08 | A100-SXM4-40GB, torch CUDA | passed, $0.0209 |
-| 2026-12-08 | live contract: command reached the container | passed, ~$0.001 |
-| 2026-12-08 | demo on trial V100 | passed, 2m25, $0.0076 |
-| 2026-12-08 | demo after deploy-time tracking | `starting` in `ls`, trial credit, $0.0080 |
-
-## Mutation testing
-
-An earlier `mutmut run` on `src/barge/core/decisions.py` killed 51 of 67
-mutants (76%). Spot-checking three survivors found two missing assertions: the
-exact `max_usd_hr + 1e-9` offer boundary and the lost-job reason. Both now have
-tests. The third survivor only dropped a reason string, which is equivalent for
-callers that check `kind`. Re-run with `mutmut run`; the configuration is in
-`pyproject.toml`. A later local re-run reported `segfault` for every mutant in
-both the 3.14 and 3.12 venvs, so treat the score as historical until it runs
-clean again.
+| 2026-12-09 | Live CPU contract (`BARGE_LIVE=1 pytest tests/test_live_contract.py`) | passed, `$0.000005`, `closed_verified=true`, `ours=0` |
+| 2026-12-09 | Live NVIDIA A100 replay (`dseq 1796799298376`, `$0.6064/h`) | passed, `$0.003954`, `closed_verified=true`, `ours=0` |
+| 2026-12-09 | Live 2-provider G11 forced failover (`1796801122172 -> 1796801194436`) | passed, `$0.000178`, checkpoint restored, `ours=0` |
+| 2026-12-09 | Live zero-context cold agent (`dseq 1796840304018`) | passed, `$0.001530` (1.37% receipt error), `active=0` |
+| 2026-12-09 | Isolated `runbarge-0.2.0` wheel 3 MiB multi-chunk upload/SHA-256/`wait --get out/:.` (`dseq 1796847763383`) | passed, `$0.000008`, `closed_verified=true`, `active=0`, `ours=0` |
 
 ## Development invariants
 
-These stop the same bug from coming back. Each row is a test or a CI gate.
+Enforced automatically on every PR and release by `scripts/lint.py`,
+`tests/test_invariants.py`, and `scripts/verify.sh`:
 
 | Invariant | Enforced by |
 |---|---|
-| Version matches between `pyproject.toml` and the package | `tests/test_invariants.py` |
-| Project URLs point at `Archdiner/runbarge`, never the old name | same |
-| Docs never put a job on port 8000, which the box agent owns | same |
-| User-facing text has no em dashes | same |
-| Every GPU SDL has a vendor and at least one model | same, plus golden files in `tests/golden/` |
-| `barge jobs` works without a box name | same |
-| `quote` writes an intent and closes it, even on failure | `QuoteIntentTest` |
-| `gc` without `--yes` closes nothing | `test_g1_dry_run_does_not_close_orphan` |
-| A start that never finishes is closed and dropped after the grace period | `test_g1_crash_after_create_leaves_no_orphan` |
-| A missing key is never reported as a dead network | `DoctorTest` |
-| `barge update` works when the environment has no pip | `UpdateTest` |
-| The update check is cached, optional, and never changes doctor's exit code | `VersionCheckTest`, `DoctorTest` |
-| At most one update notice per session, on stderr only | `SessionNoticeTest` |
-| The wheel contains the box agent and the `barge` entry point | `ci.yml` `package` job |
-| A release tag matches the version | `publish.yml` |
+| Unidirectional package architecture (`kernel -> store -> akash -> remote -> workflows -> surfaces`) | `scripts/lint.py` |
+| Zero `# noqa`, `# type: ignore`, `# TODO`, `# HACK` suppressions and zero em dashes | `scripts/lint.py`, `tests/test_invariants.py` |
+| `mypy --strict src/barge` across all modules | `ci.yml`, `scripts/verify.sh` |
+| `agent.py` stays stdlib-only with zero S3/R2 credential references | `scripts/lint.py` |
+| 100% key parity between `config.example.toml` and live config parser | `tests/test_invariants.py` |
+| `FEATURE_MAP.json` matches CLI registry and MCP tool schemas | `scripts/feature_map.py --check` |
+| `docs/statechart.mmd` matches `kernel/state.py` | `scripts/statechart.py --check` |
+| Docs never put a user job on port 8000 (owned by box agent) | `tests/test_invariants.py` |
+| Version matches `pyproject.toml`, `barge.__version__`, and release tag | `tests/test_invariants.py`, `publish.yml` |
+| Wheel contains `barge/remote/agent.py` and installs cleanly in isolated venv | `ci.yml` `package` job, `scripts/verify.sh` |

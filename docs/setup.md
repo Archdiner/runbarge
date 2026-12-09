@@ -45,13 +45,17 @@ If that URL does not resolve yet, use `docs/setup.md` from the checkout.
    If it says the key is missing, stop and give the human the four steps in
    "The human-only Akash step" below. Then wait for them to run `! barge login`.
 
-3. Install the agent instructions.
+3. Write default spend guardrails and install the agent instructions.
 
    ```bash
+   barge init
    barge skill install
    ```
 
-   For OpenCode, point it at the config directory:
+   `barge init` writes `~/.config/barge/config.toml` (mode 0600) with a
+   default daily budget cap (`budget_usd_per_day = 10.0`).
+
+   For OpenCode, point skill install at the config directory:
 
    ```bash
    barge skill install --path ~/.config/opencode
@@ -98,14 +102,16 @@ The agent cannot do these:
 | `N tracked box(es) still open` | Run `barge ls`, then `barge down NAME` |
 | `no acceptable bid` | Lower `--mem` or `--disk`, drop `--persist`, or raise `--max-usd-hr` |
 | `close failed` | Run `barge ls`, then `barge gc --yes`; do not assume the box closed |
+| `corrupt state` (exit 9) | Run `barge doctor --repair --json` to rebuild `store.db` from `installation.id` |
 
 ## The rules Barge gives the agent
 
-- Rent with `up` or `run`. Always pass `--max-usd-hr` and `--hours`.
-- Attach with `exec`, `put`, `get`, `sh`, `logs`, `job`, `jobs`, `kill`,
-  `wait`, `cost`, `status`, `down`. These never spend.
-- Use `wait --get ... --down` so outputs are safe and the box closes.
+- Rent with `up` or `run`. Always pass `--max-usd-hr` and `--hours` (prefer `--budget`).
+- Attach with `exec`, `put`, `get`, `files`, `sh`, `logs`, `job`, `jobs`, `kill`,
+  `wait`, `cost`, `status`, `receipt`, `down`, `canary`. These never spend.
+- Use `wait --get ... --down` so outputs are SHA-256 verified and the box closes.
 - `exec --resume` can run a job twice. Make jobs idempotent.
-- Run `barge ls` before saying nothing is running.
+- Run `barge canary --json` (and `barge ls`) before saying nothing is running (`ours == 0`).
 - Never close a deployment Barge did not create. The account can hold other
   people's boxes.
+- Full reference: https://runbarge.com/docs/ (Markdown: https://runbarge.com/docs.md).
