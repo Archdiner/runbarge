@@ -2,6 +2,7 @@
 
 > Rent Akash GPUs and run jobs from a coding agent with a hard budget cap.
 
+- This site as markdown: https://runbarge.com/index.md
 - Setup, step by step: https://runbarge.com/setup.md
 - Agent skill: https://runbarge.com/SKILL.md
 - Source: https://github.com/Archdiner/runbarge

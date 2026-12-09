@@ -6,6 +6,8 @@
 <title>barge: your agent rents the GPU, you set the ceiling</title>
 <meta name="description" content="Cheap Akash GPUs your coding agent can rent, run and return, under a hard price cap, with nothing left billing.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="alternate" type="text/markdown" href="/index.md" title="This page as markdown, for agents">
+<link rel="help" type="text/plain" href="/llms.txt">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://runbarge.com/">
 <meta property="og:title" content="barge: your agent rents the GPU, you set the ceiling">
@@ -97,7 +99,7 @@ p { margin: 0; }
 .hero::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background:
-    linear-gradient(90deg, var(--harbor) 0%, rgba(11,30,51,.86) 34%, rgba(11,30,51,0) 56%),
+    linear-gradient(90deg, var(--harbor) 0%, rgba(11,30,51,.96) 40%, rgba(11,30,51,0) 58%),
     linear-gradient(0deg, var(--harbor) 0%, rgba(11,30,51,0) 18%);
 }
 .hero-inner { position: relative; z-index: 2; height: 100%; display: flex; flex-direction: column; justify-content: center; padding-bottom: 6vh; }
@@ -106,13 +108,24 @@ h1 { font-size: clamp(38px, 3.9vw, 54px); line-height: 1.02; margin-bottom: 24px
 h1 em { font-style: normal; color: var(--orange); }
 .lede { color: var(--mist); font-size: 19px; line-height: 1.55; margin-bottom: 36px; max-width: 34em; }
 .prompt {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px;
-  padding: 14px 14px 14px 18px;
-  background: var(--deck);
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
+  max-width: 560px;
+  border: 1px solid rgba(42, 68, 104, .72);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(19, 41, 74, .46), rgba(19, 41, 74, .18));
+  box-shadow: inset 0 1px 0 rgba(217, 226, 236, .05), 0 24px 48px -32px rgba(0, 0, 0, .6);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: border-color 240ms var(--ease);
 }
-.prompt pre { font-size: 14px; line-height: 1.6; color: var(--fog); }
+.prompt:hover, .prompt:focus-within { border-color: rgba(91, 141, 184, .55); }
+.prompt-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 10px 10px 10px 18px;
+  border-bottom: 1px solid rgba(42, 68, 104, .5);
+}
+.prompt-head > span { color: var(--mist); font-size: 14px; font-weight: 500; }
+.prompt-head > span::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 10px 1px 0; border-radius: 50%; background: var(--orange); vertical-align: middle; }
+.prompt pre { padding: 16px 18px 18px; font-size: 14px; line-height: 1.65; color: var(--fog); }
 .copy-btn {
   position: relative;
   height: 40px; min-width: 84px; padding: 0 16px;
@@ -128,9 +141,20 @@ h1 em { font-style: normal; color: var(--orange); }
 .copy-btn::after { content: "Copied"; position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transform: translateY(6px); }
 .copy-btn.copied span { display: inline-block; opacity: 0; transform: translateY(-6px); }
 .copy-btn.copied::after { opacity: 1; transform: none; }
-.copy-btn.ghost { background: transparent; color: var(--mist); border: 1px solid var(--hairline); height: 34px; min-width: 72px; font-size: 14px; }
-.copy-btn.ghost:hover { color: var(--fog); border-color: var(--tide); filter: none; }
+.copy-btn.ghost { background: transparent; color: var(--mist); border: 1px solid var(--hairline); height: 32px; min-width: 72px; padding: 0 12px; font-size: 13px; font-weight: 500; }
+.copy-btn.ghost:hover { color: var(--fog); border-color: var(--tide); background: rgba(91, 141, 184, .08); filter: none; }
+.copy-btn.ghost.copied { color: var(--ok); border-color: rgba(63, 178, 127, .5); }
 .hint { margin-top: 16px; color: var(--mist); font-size: 15px; }
+.powered {
+  display: inline-flex; align-items: center; gap: 8px;
+  margin-top: 28px; padding: 6px 12px 6px 10px;
+  border: 1px solid rgba(42, 68, 104, .6); border-radius: 999px;
+  color: var(--mist); font-size: 13px; text-decoration: none;
+  transition: border-color 200ms var(--ease), color 200ms var(--ease);
+}
+.powered strong { color: var(--fog); font-weight: 500; }
+.powered svg { display: block; }
+.powered:hover { color: var(--fog); border-color: var(--hairline); }
 
 /* sections */
 section { scroll-margin-top: var(--nav); }
@@ -213,13 +237,6 @@ td.na { color: var(--mist); opacity: .55; }
 .flags dt { font: 500 15px/1.3 var(--mono); color: var(--orange); }
 .flags dd { margin: 6px 0 0; color: var(--mist); }
 
-/* guarantees */
-.promises { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 40px; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hairline); }
-.promises li { padding: 24px 0 28px; border-bottom: 1px solid var(--hairline); }
-.promises span { display: block; margin-bottom: 10px; color: var(--tide); font: 500 13px/1 var(--mono); }
-.promises strong { display: block; font-size: 18px; font-weight: 500; line-height: 1.4; }
-.proof { margin-top: 32px; color: var(--mist); font-size: 15px; max-width: 70ch; }
-
 /* faq */
 .faq { max-width: 760px; border-top: 1px solid var(--hairline); }
 .faq details { border-bottom: 1px solid var(--hairline); }
@@ -249,7 +266,6 @@ html.js .reveal.in { opacity: 1; transform: none; }
   .hero-inner { justify-content: flex-start; padding-top: 56px; padding-bottom: 46svh; }
   .hero-copy { max-width: 620px; }
   .split { grid-template-columns: 1fr; }
-  .promises { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 899px) {
   html.js .stage::after { background: linear-gradient(0deg, var(--harbor) 0%, rgba(11,30,51,.94) 38%, rgba(11,30,51,0) 54%); }
@@ -264,8 +280,6 @@ html.js .reveal.in { opacity: 1; transform: none; }
   .nav-links .opt { display: none; }
   .hero-inner { padding-top: 40px; padding-bottom: 300px; }
   .lede { font-size: 17px; margin-bottom: 28px; }
-  .prompt { grid-template-columns: 1fr; }
-  .prompt .copy-btn { justify-self: start; }
   .head p { font-size: 17px; }
   html.js .story-track { height: calc(var(--steps) * 95vh + 100svh); }
   html.js .stage-ui { padding-bottom: 20px; }
@@ -273,7 +287,6 @@ html.js .reveal.in { opacity: 1; transform: none; }
   .progress button { font-size: 11px; }
   .oneliner { grid-template-columns: 1fr; }
   .oneliner .copy-btn { justify-self: start; }
-  .promises { grid-template-columns: 1fr; }
   th, td { font-size: 14px; }
 }
 
@@ -293,7 +306,6 @@ html.js .reveal.in { opacity: 1; transform: none; }
     <nav class="nav-links" aria-label="Sections">
       <a href="#how" data-nav="how">How it works</a>
       <a class="opt" href="#prices" data-nav="prices">Prices</a>
-      <a class="opt" href="#guarantees" data-nav="guarantees">Guarantees</a>
       <a href="/setup.md">Docs</a>
       <a href="https://github.com/Archdiner/runbarge">GitHub</a>
     </nav>
@@ -308,11 +320,19 @@ html.js .reveal.in { opacity: 1; transform: none; }
       <h1 id="hero-title">Your agent rents the GPU. You set the <em>ceiling</em>.</h1>
       <p class="lede">Cheap Akash GPUs your coding agent can rent, run and return under a hard price cap. Nothing is left billing.</p>
       <div class="prompt">
+        <div class="prompt-head">
+          <span>Set up with your coding agent</span>
+          <button class="copy-btn ghost primary-copy" type="button" data-copy="setup-prompt" aria-label="Copy setup prompt"><span>Copy</span></button>
+        </div>
         <pre id="setup-prompt">Set me up with Barge so you can run GPU jobs for me.
 Follow https://runbarge.com/setup.md</pre>
-        <button class="copy-btn primary-copy" type="button" data-copy="setup-prompt" aria-label="Copy setup prompt"><span>Copy</span></button>
       </div>
-      <p class="hint">Paste into Claude Code, Codex, Cursor or OpenCode. First time? <a href="/akash">Create an Akash account</a>, about 3 minutes.</p>
+      <p class="hint">Paste into Claude Code, Codex, Cursor or OpenCode. New to Akash? <a href="/akash">Create an account</a>, about 3 minutes.</p>
+      <a class="powered" href="https://akash.network" rel="noopener">
+        <span>Powered by</span>
+        <svg viewBox="0 0 64 64" width="18" height="18" aria-hidden="true"><path d="m52.25 57.9 10.09-17.5-20.2-35h-20.19z" fill="#e30613"/><path d="m42.16 40.4 10.09 17.5h-20.19l-10.1-17.5z" fill="#af1917"/><path d="M11.86 22.9h20.2L11.87 57.9 1.76 40.4z" fill="#e30613"/></svg>
+        <strong>Akash Network</strong>
+      </a>
     </div>
   </div>
 </section>
@@ -410,24 +430,6 @@ barge exec exp1 train --resume 'python train.py'</pre>
   </div>
 </section>
 
-<section class="block" id="guarantees" aria-labelledby="guarantees-title">
-  <div class="wrap">
-    <div class="head reveal">
-      <span class="eyebrow">Guarantees</span>
-      <h2 id="guarantees-title">Built so a crash never leaves a bill.</h2>
-    </div>
-    <ul class="promises reveal">
-      <li><span>G1</span><strong>No orphan billing, even if the client dies mid-rent.</strong></li>
-      <li><span>G2</span><strong>Never touches a deployment it did not create.</strong></li>
-      <li><span>G3</span><strong>The price cap and budget always hold.</strong></li>
-      <li><span>G4</span><strong>Success only on an observed exit 0.</strong></li>
-      <li><span>G5</span><strong>Outputs are exact or absent, never partial.</strong></li>
-      <li><span>G7</span><strong>Running a command twice never rents a second box.</strong></li>
-    </ul>
-    <p class="proof reveal">Checked by 78 tests, a 2,000-seed simulator and a <a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md#tlc">TLC model</a> with no errors in 361 states. An A100 run was <a href="https://github.com/Archdiner/runbarge/blob/master/README.md#what-is-verified">verified on 2026-12-08</a> for $0.0209. <a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md">All ten guarantees</a>.</p>
-  </div>
-</section>
-
 <section class="block" id="faq" aria-labelledby="faq-title">
   <div class="wrap">
     <div class="head reveal"><h2 id="faq-title">Questions</h2></div>
@@ -445,10 +447,8 @@ barge exec exp1 train --resume 'python train.py'</pre>
 <footer class="footer">
   <div class="wrap footer-inner">
     <span>runbarge 0.1.7 · MIT · not made by Akash</span>
+    <span class="agents-line">Agents: read <a href="/index.md">index.md</a>, then <a href="/setup.md">setup.md</a></span>
     <nav aria-label="Footer">
-      <a href="/setup.md">setup.md</a>
-      <a href="/SKILL.md">SKILL.md</a>
-      <a href="/llms.txt">llms.txt</a>
       <a href="https://pypi.org/project/runbarge/">PyPI</a>
       <a href="https://github.com/Archdiner/runbarge">GitHub</a>
     </nav>
