@@ -9,7 +9,7 @@ Status: `enforced` means a test or CI gate fails if the behaviour regresses.
 |---|---|---|
 | Only `up` and `run` rent, and both require `--max-usd-hr` | enforced | parser tests, SKILL |
 | Live tests are opt-in and capped | enforced | `test_live_contract.py`, nightly canary |
-| `stdout` is one JSON document when `--json` is set | partial | `update --check`, `run`, `status`; `job`, `kill`, `gc` still mix text |
+| `stdout` is one JSON document when `--json` is set | enforced | `test_cli_contract.py`, one writer in every handler |
 | Progress and warnings go to `stderr` with `[MM:SS]` | enforced for rent verbs | `_say`, quote bid progress |
 | Exit 0 only when the requested action completed | partial | close failure and unreachable still collapse into 2 |
 | A job's own exit code passes through; lost is 3 | enforced | `job_outcome`, `Job.wait` |
@@ -71,7 +71,6 @@ python scripts/readiness.py /path/to/checkout --profile parity
 
 | Gap | Risk | Next |
 |---|---|---|
-| CLI JSON purity on `job`, `kill`, `gc` | agents cannot parse reliably | one document per verb, contract tests |
 | Exit codes 3/4 collide with job codes | wrong retry decisions | carry `outcome` in JSON; document ambiguity |
 | `down` after a verified close can exit 2 when listing active fails | false failure | treat refresh errors as warnings |
 | `ls` truncation and directory get atomicity | partial outputs | explicit truncation error, staged dir rename |
