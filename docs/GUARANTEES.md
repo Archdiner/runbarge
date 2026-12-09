@@ -110,6 +110,7 @@ These stop the same bug from coming back. Each row is a test or a CI gate.
 | `barge jobs` works without a box name | same |
 | `quote` writes an intent and closes it, even on failure | `QuoteIntentTest` |
 | `gc` without `--yes` closes nothing | `test_g1_dry_run_does_not_close_orphan` |
+| A start that never finishes is closed and dropped after the grace period | `test_g1_crash_after_create_leaves_no_orphan` |
 | A missing key is never reported as a dead network | `DoctorTest` |
 | `barge update` works when the environment has no pip | `UpdateTest` |
 | The wheel contains the box agent and the `barge` entry point | `ci.yml` `package` job |

@@ -64,6 +64,7 @@ class GuaranteeTest(unittest.TestCase):
         self.assertEqual(len(self.active_owned(sim)), 1)
         Box(name="b", backend=sim, cfg=self.cfg, gpus=0, hours=1).reconcile()
         self.assertEqual(self.active_owned(sim), [])
+        self.assertTrue(State(self.cfg).load("a").get("closed"))
 
     def test_g1_grace_holds_before_closing(self):
         self.cfg.orphan_grace_s = 600
