@@ -416,13 +416,21 @@ def update(cfg: Config, *, check: bool = False, quiet: bool = False) -> dict[str
     ).returncode
     info["seconds"] = round(time.time() - started, 1)
     info["command"] = command
-    info["updated"] = rc == 0
     info["installed"] = installed_version()
-    info["exit"] = rc
-    if rc == 0:
+    moved = bool(
+        latest
+        and rc == 0
+        and (info["installed"] is None or not is_newer(latest, info["installed"]))
+    )
+    info["updated"] = moved
+    info["exit"] = 0 if moved else (rc or 1)
+    if moved:
         say(f"finished in {info['seconds']}s, installed {info['installed'] or 'unknown'}")
-    else:
+    elif rc != 0:
         say(f"installer failed in {info['seconds']}s (exit {rc}); still on {current}")
+    else:
+        say(f"installer left {info['installed'] or current}; it may be pinned to {current}")
+        say("  reinstall unpinned: uv tool install runbarge@latest")
     return info
 
 
