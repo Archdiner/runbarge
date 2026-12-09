@@ -318,11 +318,19 @@ def update(quiet: bool = False) -> int:
 
     has_pip = importlib.util.find_spec("pip") is not None
     if has_pip:
-        command = [sys.executable, "-m", "pip", "install", "--upgrade", "runbarge"]
+        command = [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "--no-cache-dir",
+            "--upgrade",
+            "runbarge",
+        ]
     elif "pipx" in sys.prefix and shutil.which("pipx"):
-        command = ["pipx", "upgrade", "runbarge"]
+        command = ["pipx", "upgrade", "--pip-args=--no-cache-dir", "runbarge"]
     elif "uv" in sys.prefix and shutil.which("uv"):
-        command = ["uv", "tool", "upgrade", "runbarge"]
+        command = ["uv", "tool", "upgrade", "--no-cache", "runbarge"]
     else:
         print(
             "barge was installed without pip in this environment. Upgrade with one of:",

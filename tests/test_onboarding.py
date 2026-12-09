@@ -41,7 +41,7 @@ class UpdateTest(unittest.TestCase):
         ):
             rc = onboarding.update()
         self.assertEqual(rc, 0)
-        self.assertEqual(calls[0], ["uv", "tool", "upgrade", "runbarge"])
+        self.assertEqual(calls[0], ["uv", "tool", "upgrade", "--no-cache", "runbarge"])
 
 
 class DoctorTest(unittest.TestCase):
