@@ -11,7 +11,7 @@ from unittest.mock import patch
 import pytest
 from fakes import world
 
-from barge.kernel.accounting import AttemptCost, attempt_billable_end
+from barge.kernel.accounting import AttemptCost, attempt_billable_end, runtime_limit_hours
 from barge.kernel.ids import BoxName, RunId, box_name, job_name, run_id, run_token
 from barge.kernel.outcome import (
     BudgetExceeded,
@@ -74,10 +74,21 @@ def _manual_run(env: up.WriteEnv, name: str, spec: BoxSpec, token: str) -> RunRe
     return record
 
 
-# A-1: the billable end must reflect what Akash actually charged.
-def test_closed_attempt_bills_the_observed_close_time() -> None:
-    closed = AttemptCost(0, BoxPhase.CLOSED, 1000.0, 100.0, 250.0, 200.0)
-    assert attempt_billable_end(closed, 300.0) == 250.0
+# A-1 / A2-1: the billable end is the observed close, clamped to the Akash hour ceiling.
+def test_closed_attempt_clamps_a_late_discovery_to_the_runtime_ceiling() -> None:
+    leased = 1000.0
+    requested_hours = 0.25
+    ceiling_s = runtime_limit_hours(requested_hours) * 3600.0
+    runtime_deadline = leased + ceiling_s
+    assert ceiling_s == 3600.0
+
+    observed = AttemptCost(0, BoxPhase.CLOSED, 1000.0, leased, leased + 600.0, runtime_deadline)
+    assert attempt_billable_end(observed, leased + 900.0) == leased + 600.0
+
+    late = AttemptCost(0, BoxPhase.CLOSED, 1000.0, leased, leased + 5 * 3600.0, runtime_deadline)
+    assert attempt_billable_end(late, leased + 6 * 3600.0) == runtime_deadline
+    assert attempt_billable_end(late, leased + 6 * 3600.0) != leased + 5 * 3600.0
+    assert attempt_billable_end(late, leased + 6 * 3600.0) != leased + requested_hours * 3600.0
 
 
 def test_close_unconfirmed_attempt_bills_to_the_runtime_ceiling() -> None:

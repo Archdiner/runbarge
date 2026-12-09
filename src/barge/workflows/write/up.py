@@ -11,10 +11,10 @@ from ...akash.ops import DefinitiveError, TransientError, once, retry
 from ...kernel import images
 from ...kernel.accounting import (
     Rates,
+    attempt_spend,
     budget_exhausted,
     runtime_hours_for_attempt,
     runtime_limit_hours,
-    worst_case_spend,
 )
 from ...kernel.budget import ExecutionBudget
 from ...kernel.decisions import (
@@ -25,7 +25,7 @@ from ...kernel.decisions import (
     why_chosen,
 )
 from ...kernel.diagnose import diagnose, market_from_prices
-from ...kernel.ids import BoxName, Dseq, run_id, run_token
+from ...kernel.ids import BoxName, Dseq, RunId, run_id, run_token
 from ...kernel.outcome import (
     AkashRejected,
     BootFailed,
@@ -70,6 +70,7 @@ class Starter:
     rates: Rates
     budget: ExecutionBudget
     t0: float
+    root_run_id: RunId | None = None
 
     def say(self, text: str) -> None:
         self.env.say(f"[{clock(self.env.clock.now() - self.t0)}] {self.record.name}: {text}")
@@ -84,6 +85,16 @@ class Starter:
         self.record = found
         return found
 
+    def _root_cancelled(self) -> bool:
+        if self.root_run_id is None or self.root_run_id == self.record.run:
+            return False
+        reader = self.env.reader()
+        try:
+            root = reader.run(self.root_run_id)
+        finally:
+            reader.close()
+        return root is not None and root.cancel is not None
+
     def stop_check(self, epoch: int) -> None:
         record = self.fresh()
         now = self.env.clock.now()
@@ -93,6 +104,9 @@ class Starter:
                 _stopped_by(record)
                 + ("" if result.verified or result.attempt.dseq is None else f"; {result.detail}")
             )
+        if self._root_cancelled():
+            close_verified(self.env, record.run, epoch, self.budget, BoxEvent.CANCEL)
+            raise Cancelled("stopped by a stop request")
         if now >= record.deadline:
             close_verified(self.env, record.run, epoch, self.budget, BoxEvent.DEADLINE_REACHED)
             raise DeadlineExceeded(f"the {record.spec.hours:g}h limit ran out while starting")
@@ -598,12 +612,14 @@ def daily_budget_problem(env: WriteEnv, spec: BoxSpec, require_pilot: bool) -> s
             for r in rows
             if utc_day(float(r.get("closed") or r.get("created") or 0)) == today
         )
-        committed = sum(
-            max(worst_case_spend(r.cost(), rates, math.inf), r.spec.ceiling_usd)
-            if r.current is None or r.current.leased_at is None
-            else worst_case_spend(r.cost(), rates, math.inf)
-            for r in live
-        )
+        committed = 0.0
+        for r in live:
+            open_attempts = tuple(a for a in r.cost().attempts if a.phase is not BoxPhase.CLOSED)
+            pending = sum(attempt_spend(a, rates, math.inf) for a in open_attempts)
+            if r.current is None or r.current.leased_at is None:
+                committed += max(pending, r.spec.ceiling_usd)
+            else:
+                committed += pending
         worst = spec.ceiling_usd
         if spent + committed + worst > env.settings.budget_usd_per_day + 1e-9:
             return (

@@ -560,8 +560,9 @@ def _provision_epoch(
     rates: Rates,
     budget: ExecutionBudget,
     t0: float,
+    root_run_id: RunId,
 ) -> AttemptRecord:
-    starter = Starter(env, active_run, rates, budget, t0)
+    starter = Starter(env, active_run, rates, budget, t0, root_run_id=root_run_id)
     reader = env.reader()
     try:
         history = provider_history(reader.ledger(), epoch_spec.image, env.clock.now())
@@ -765,7 +766,7 @@ def run_durable(
             job_log = ""
             try:
                 ready_attempt = _provision_epoch(
-                    env, active_run, epoch_spec, deny, timeout_min, rates, budget, t0
+                    env, active_run, epoch_spec, deny, timeout_min, rates, budget, t0, root_run_id
                 )
                 dead_provider = ready_attempt.provider
                 active_run = _read_run(env, active_run.run)

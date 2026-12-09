@@ -185,9 +185,26 @@ def _import_record(
     epoch = tx.add_attempt(rid, created, deadline)
     phase = _legacy_phase(data)
     which = str(data.get("dseq") or "")
+    leased_raw = data.get("leased_at")
+    leased_at = (
+        float(leased_raw)
+        if isinstance(leased_raw, (int, float)) and not isinstance(leased_raw, bool)
+        else None
+    )
+    ready_at: float | None = None
+    if phase is BoxPhase.READY:
+        ready_after = data.get("ready_after_s")
+        if (
+            leased_at is not None
+            and isinstance(ready_after, (int, float))
+            and not isinstance(ready_after, bool)
+        ):
+            ready_at = leased_at + float(ready_after)
+        else:
+            ready_at = created
     tx.conn.execute(
         "UPDATE attempts SET phase = ?, chain = ?, dseq = ?, provider = ?, gpu = ?, uact = ?, "
-        "leased_at = ?, url = ?, token = ?, boot_id = ?, restarts = ? "
+        "leased_at = ?, ready_at = ?, url = ?, token = ?, boot_id = ?, restarts = ? "
         "WHERE run_id = ? AND epoch = ?",
         (
             phase.value,
@@ -196,7 +213,8 @@ def _import_record(
             str(data.get("provider") or ""),
             str(data.get("gpu") or ""),
             float(data.get("uact") or 0),
-            data.get("leased_at"),
+            leased_at,
+            ready_at,
             str(data.get("url") or ""),
             str(data.get("token") or ""),
             str(data.get("boot_id") or ""),

@@ -449,7 +449,7 @@ class TestFailoverAccountingDecisionsStateTagsKillers:
         closed_early = AttemptCost(0, BoxPhase.CLOSED, 1000.0, 100.0, 150.0, 200.0)
         assert attempt_billable_end(closed_early, 300.0) == 150.0
         closed_late = AttemptCost(0, BoxPhase.CLOSED, 1000.0, 100.0, 250.0, 200.0)
-        assert attempt_billable_end(closed_late, 300.0) == 250.0
+        assert attempt_billable_end(closed_late, 300.0) == 200.0
         closed_missing = AttemptCost(0, BoxPhase.CLOSED, 1000.0, 100.0, None, 200.0)
         assert attempt_billable_end(closed_missing, 180.0) == 180.0
         unconf = AttemptCost(0, BoxPhase.CLOSE_UNCONFIRMED, 1000.0, 100.0, None, 200.0)
