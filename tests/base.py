@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 import os
 import socket
 import subprocess
@@ -53,6 +54,7 @@ class AgentProcess:
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
         )
+        atexit.register(self.stop)
 
     def wait_ready(self, timeout: float = 15) -> None:
         deadline = time.time() + timeout

@@ -27,7 +27,8 @@ Status: `fixed` (test and replay), `fixed, no replay` (test only), `open`.
 | 15 | 2026-12-09 | own box shown as "another barge install"; tags unreadable | fixed |
 | 16 | 2026-12-09 | `status` on a box closed while starting says "still starting" | fixed |
 | 17 | 2026-12-09 | fresh-agent friction list; six items fixed, rest open | open |
-| 18 | 2026-12-09 | live booting box stopped with "stopped by `barge down`" nobody ran | open |
+| 18 | 2026-12-09 | booting box stopped by a `down` from another agent; message did not say who | open |
+| 19 | 2026-12-09 | test runs leave box agent processes listening after a failure | fixed, no replay |
 
 ## 1. Own box listed as foreign
 
@@ -240,19 +241,28 @@ with zero of their boxes open; both deployments checked were closed on chain.
   shows every bid; `--json quote` ran over 3 minutes with no progress.
 - `cost NAME` prints JSON without `--json`; `ls` has no headers.
 
-## 18. A booting box was stopped by something other than `down`
+## 18. Stopped by a `down` the agent did not run
 
 - Symptom: agent d's `up vl` on the vLLM image ended at 11m39s with
-  "barge: stopped by `barge down`". The agent never ran `down`. Its state dir
-  was its own, so no other process could have written that record.
-- Suspected cause (not confirmed): `ls` during boot. `inventory` frees a
-  record when `deployment_state` says `missing` (any 404). If the Console
-  404s a live deployment for a moment, `ls` marks the record closed, and the
-  starter's `should_stop` reads `closed` as a cancel and closes the box. The
-  message then blames `down`.
-- Fix plan: free a record only on an explicit `closed` state, never on 404
-  alone, and never while the starter still holds its lock. The starter
-  cancels only on the `cancel` flag that `down` writes. The message names
-  what stopped it.
+  "barge: stopped by `barge down`". Agent d never ran `down` and concluded
+  barge had stopped the box by itself.
+- Root cause: a second agent (an OpenCode session picking up after this one
+  hit a usage limit) ran `trial/d/bin/barge down vl` at 03:00:55Z to stop
+  billing. Its log says so. Barge did what it was told; the record had
+  `cancel` set and note "closed while starting".
+- Earlier guess, now ruled out: `ls` cannot cancel a start.
+  `_stop_requested` reads only the `cancel` flag that `down` writes.
+- Gap: the message does not say who stopped the box. Fix plan: `down`
+  records pid, host and time in `cancel`, and the starter prints them. Also
+  delete the unreachable lines after `return` in `_stop_requested`.
 - Also seen: `leased ... cpu at $0.00/h` for a $0.0035/h box looks free;
   show enough digits. The image estimate (21 min) overshot a 4 minute start.
+
+## 19. Test agents left running
+
+- Symptom: 12 `box/agent.py` processes with parent pid 1, still listening on
+  local ports, found 2026-12-09.
+- Root cause: tests start agents through the AgentProcess helper and the fake backend
+  and stop them in code that a failing assertion skips.
+- Fix: both register an `atexit` kill when they start an agent.
+- Check: `test_base_kills_agents_at_exit` in `tests/test_invariants.py`.

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import atexit
 import os
 import secrets
 import socket
@@ -41,6 +42,12 @@ class FakeBackend:
         self.root = root or tempfile.mkdtemp(prefix="barge-fake-")
         self.procs: dict[str, subprocess.Popen] = {}
         self.ports: dict[str, int] = {}
+        atexit.register(self._kill_all)
+
+    def _kill_all(self) -> None:
+        for proc in self.procs.values():
+            if proc.poll() is None:
+                proc.kill()
 
     def quote(self, spec: BoxSpec) -> list[Offer]:
         spec.validate()

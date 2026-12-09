@@ -36,6 +36,39 @@ class IncidentLogTest(unittest.TestCase):
                 self.assertTrue(found or (ROOT / "tests" / name).exists(), f"{num}: {name}")
 
 
+class AgentLeakTest(unittest.TestCase):
+    def test_base_kills_agents_at_exit(self):
+        import os
+        import subprocess
+        import sys
+        import time
+
+        script = (
+            "import sys, tempfile\n"
+            f"sys.path[:0] = [{str(ROOT / 'tests')!r}, {str(ROOT / 'src')!r}]\n"
+            "from base import AgentProcess\n"
+            "from barge.backends.fake import FakeBackend\n"
+            "from barge.backends.base import BoxSpec\n"
+            "a = AgentProcess(tempfile.mkdtemp()); a.start(); a.wait_ready()\n"
+            "f = FakeBackend(); h = f.create(BoxSpec(gpus=0, max_usd_hr=0.05))\n"
+            "print(a.proc.pid, f.procs[h.dseq].pid, flush=True)\n"
+            "raise SystemExit(1)\n"
+        )
+        out = subprocess.run(
+            [sys.executable, "-c", script], capture_output=True, text=True, timeout=60
+        )
+        pids = [int(p) for p in out.stdout.split()]
+        self.assertEqual(2, len(pids), out.stderr)
+        time.sleep(0.5)
+        for pid in pids:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                continue
+            os.kill(pid, 9)
+            self.fail(f"agent {pid} outlived the test process")
+
+
 class RunCommandTest(unittest.TestCase):
     def test_one_argument_is_a_shell_line_and_several_are_argv(self):
         from barge.cli import job_command
