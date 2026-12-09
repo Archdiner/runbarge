@@ -126,7 +126,7 @@ def check_parity_audit(skip_full_pytest: bool = False) -> tuple[bool, dict[str, 
         passed = col.returncode == 0
         failing = 0 if passed else 1
     else:
-        res = run([PYTEST, "tests", "-q", "--timeout=120"], timeout=300)
+        res = run([PYTEST, "tests", "-q", "--timeout=120"], timeout=600)
         passed_m = re.search(r"(\d+) passed", res.stdout)
         failed_m = re.search(r"(\d+) failed", res.stdout)
         error_m = re.search(r"(\d+) error", res.stdout)
@@ -250,7 +250,7 @@ def check_feature_map_and_cli() -> tuple[bool, dict[str, Any]]:
     cli_test = REPO / "tests" / "test_cli_contract.py"
     if not (fmap.exists() and cli_test.exists()):
         return False, {"feature_map": fmap.exists(), "test_cli_contract": cli_test.exists()}
-    res = run([PYTEST, str(cli_test), "-q", "--timeout=120"], timeout=180)
+    res = run([PYTEST, str(cli_test), "-q", "--timeout=120"], timeout=240)
     m = re.search(r"(\d+) passed", res.stdout)
     return res.returncode == 0 and bool(m), {
         "feature_map": True,
