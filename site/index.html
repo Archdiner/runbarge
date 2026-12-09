@@ -225,6 +225,8 @@ barge down exp1</pre></details>
     <p>You pick a limit, like "$1 an hour, 3 hours max," and Barge won't rent anything that could go over it. After each run you get a receipt with the exact cost. A short A100 run costs a few cents.</p></details>
   <details class="faq"><summary>What if I forget to turn it off?</summary>
     <p>Every GPU Barge rents has a cutoff time and shuts down on its own, even if your laptop is closed or your agent crashes.</p></details>
+  <details class="faq"><summary>How do updates work?</summary>
+    <p>Run <code>barge update --check</code> to compare with PyPI, and <code>barge update</code> to upgrade with visible progress. Nothing updates in the background. The first command in a shell session prints one line when a newer release exists, and <code>barge doctor</code> shows it too.</p></details>
   <details class="faq"><summary>Who can see my code and data?</summary>
     <p>Whoever owns the GPU can see what's on it. Don't upload anything private you wouldn't put on a stranger's server, and don't put passwords or secret keys in your job.</p></details>
   <details class="faq"><summary>What if the GPU fails partway through?</summary>
