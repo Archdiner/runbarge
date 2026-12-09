@@ -15,7 +15,7 @@ from typing import Any, cast
 import requests
 
 from ..config import Config
-from ..core import ledger
+from ..core import images, ledger
 from ..core.decisions import choose_offer, provider_history, rank_offers, why_chosen
 from ..core.diagnose import Diagnosis, MarketModel, diagnose, market_from_prices
 from ..core.pricing import uact_for_usd_hr
@@ -317,6 +317,13 @@ deployment:
         emit = on_event or (lambda _event: None)
         deny = self._deny(spec)
         timeout = self.cfg.timeout_min(spec.gpus)
+        info = images.inspect(spec.image)
+        if info is not None:
+            if not self.cfg.start_timeout_set:
+                timeout = images.start_timeout_min(timeout, info.size_bytes)
+            emit(
+                Progress(Phase.CREATING, note=images.preflight_note(info, spec.max_usd_hr, timeout))
+            )
         attempts = max(1, int(spec.retries) + 1)
         last_error = ""
         history = provider_history(ledger.read(self.cfg.ledger_path), spec.image, time.time())

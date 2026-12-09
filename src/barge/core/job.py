@@ -258,6 +258,9 @@ class Box:
             )
             self._say(f"attempt failed and closed: {event.reason}. Billed about ${cost:.4f}")
             return
+        if event.phase is Phase.CREATING:
+            self._say(event.note)
+            return
         record = self._record()
         record["phase"] = event.phase.value
         record["dseq"] = event.dseq or record.get("dseq", "")

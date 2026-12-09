@@ -319,6 +319,7 @@ def main(argv: list[str] | None = None) -> int:
     if getattr(args, "start_timeout", 0):
         cfg.start_timeout_min = args.start_timeout
         cfg.gpu_start_timeout_min = args.start_timeout
+        cfg.start_timeout_set = True
 
     try:
         if args.cmd == "quote":

@@ -19,6 +19,7 @@ class Config:
     gpu_start_timeout_min: float = 20.0
     bid_wait_s: float = 90.0
     agent_grace_s: float = 180.0
+    start_timeout_set: bool = False
     chunk_bytes: int = 1_000_000
     download_chunk_bytes: int = 8_000_000
     block_seconds: float = 7.5
