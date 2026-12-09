@@ -14,7 +14,10 @@ Repo: https://github.com/Archdiner/runbarge (private).
 | `src/barge/cli.py` | argparse surface, rent/attach split, receipts, JSON |
 | `src/barge/core/job.py` | `Box` lifecycle: intent, lock, open, wait, close, reconcile |
 | `src/barge/core/state.py` | state files, intents, locks, installation id |
-| `src/barge/core/decisions.py` | pure offer choice, budget, typed outcomes |
+| `src/barge/core/decisions.py` | pure offer choice and ranking from provider history, budget, outcomes |
+| `src/barge/core/diagnose.py` | pure no-offer diagnosis from bids and `/gpu-prices` |
+| `src/barge/core/images.py` | registry lookup of image size and user, start timeout sizing |
+| `src/barge/core/inventory.py` | pure `ls` view: local records against Akash, owner labels |
 | `src/barge/backends/akash.py` | Console API, SDL, readiness, verified close |
 | `src/barge/backends/base.py` | `BoxSpec`, `Handle`, `Offer`, `OwnedDeployment` |
 | `src/barge/box/agent.py` | stdlib HTTP server inside the container (port 8000) |
@@ -65,6 +68,14 @@ changing lifecycle code. The short version:
 - success only on an observed exit 0
 - files are `.barge-part` or `.part` until checksummed and renamed
 - a repeated `up` returns the same box
+- `down` closes a box in any phase; a cancelled start rents nothing else
+- the boot line is `sh`, finds `python3` or `python`, never contains `$(`
+  (Kubernetes expands it), and stays alive with a message when python is
+  missing, so a bad image is never a restart loop
+- a container that runs without an answering agent is an image failure: no
+  retry elsewhere, no mark against the provider
+- every ended lease is a ledger row with provider, image, cause and cost
+- a local record is freed only when Akash confirms the deployment closed
 
 Development invariants live in `tests/test_invariants.py` and `ci.yml`:
 version match, real project URLs, no job on port 8000, SDL always has a GPU
@@ -79,6 +90,7 @@ ruff check src tests scripts
 ruff format --check src tests scripts
 lint-imports
 mypy --strict src/barge/core/decisions.py src/barge/core/pricing.py \
+  src/barge/core/diagnose.py src/barge/core/images.py src/barge/core/inventory.py \
   src/barge/sim/account.py src/barge/backends/akash.py src/barge/box/client.py
 python -m unittest discover -s tests
 python scripts/simulate.py --seeds 2000

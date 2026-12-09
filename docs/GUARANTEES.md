@@ -12,6 +12,9 @@ lives, and how it is tested.
 | G5 | Outputs are exact or absent. | Agent `.barge-part` + `/commit`; client `.part` + rename after sha256 | chunk reorder/drop/dup tests, bad commit test |
 | G6 | Progress when a usable offer exists and a provider stays up. | `AkashBackend.create` retries, start deadline, `--resume` | live CPU and GPU smoke, real-server resume and 503 retry tests |
 | G7 | A repeated command never rents a second box. | State keyed by name; `Box.open` returns the existing box; intent before create | `test_g7_open_is_idempotent`, 200-seed simulation |
+| G8 | `down` closes a box in every phase, and a stopped start rents nothing else. | `Box.stop_starting` closes from the local record; `create` checks `should_stop` in every wait loop | `test_starting.py`, `test_akash_create.py` stop test |
+| G9 | An image failure is reported as one, never retried on another provider and never counted against a provider. | `boot_script`, `boot_verdict`, `BootFailed`, `AttemptFailed.cause`, `provider_history` | `test_boot.py` (real `sh`), `test_akash_create.py`, `test_ranking.py` |
+| G10 | Every lease that ended is in the ledger with its cost, including starts that never got ready. | `AttemptFailed` event, `Box._ledger`, `spend_summary` | `test_starting.py`, `test_cost.py` |
 
 ## How G1 works
 
