@@ -18,6 +18,7 @@ class Config:
     start_timeout_min: float = 10.0
     gpu_start_timeout_min: float = 20.0
     bid_wait_s: float = 90.0
+    agent_grace_s: float = 180.0
     chunk_bytes: int = 1_000_000
     download_chunk_bytes: int = 8_000_000
     block_seconds: float = 7.5
@@ -114,6 +115,7 @@ def load_config(path: Path | None = None) -> Config:
             "BARGE_GPU_START_TIMEOUT_MIN", data.get("gpu_start_timeout_min", 20)
         ),
         bid_wait_s=_num("BARGE_BID_WAIT_S", data.get("bid_wait_s", 90)),
+        agent_grace_s=_num("BARGE_AGENT_GRACE_S", data.get("agent_grace_s", 180)),
         chunk_bytes=int(_num("BARGE_CHUNK_BYTES", data.get("chunk_bytes", 1_000_000))),
         download_chunk_bytes=int(
             _num("BARGE_DOWNLOAD_CHUNK_BYTES", data.get("download_chunk_bytes", 8_000_000))

@@ -11,10 +11,24 @@ class BudgetError(BargeError):
 
 
 class NoBid(BargeError):
+    def __init__(self, message: str, next_steps: list[str] | None = None):
+        super().__init__(message)
+        self.next_steps = list(next_steps or [])
+
+
+class Cancelled(BargeError):
     pass
 
 
 class StartFailed(BargeError):
+    pass
+
+
+class BootFailed(StartFailed):
+    pass
+
+
+class SetupFailed(BargeError):
     pass
 
 
