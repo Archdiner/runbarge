@@ -7,15 +7,8 @@ from typing import Any
 
 from ... import __version__
 from ...kernel.outcome import EXIT_CODES, Failure, Kind, Outcome
-from ...store.db import ReentrantWrite
-from ...workflows.env import NetworkInsideWriteTx
-from ...workflows.outcomes import to_outcome
-from ...workflows.write.account import update_notice
-from ..bootstrap import make_env
-from ..handlers import HANDLERS, Context
 from ..registry import COMMAND_REGISTRY, NOTICE_EXEMPT, Arg, Command
 from . import io
-from .render import human
 
 REPAIR_VERBS = frozenset({"doctor", "uninstall"})
 
@@ -85,6 +78,8 @@ def deliver(verb: str, outcome: Outcome, as_json: bool) -> int:
     if as_json:
         io.emit_json(outcome.to_json())
     else:
+        from .render import human
+
         stdout, stderr = human(verb, outcome)
         for line in stdout:
             io.out(line)
@@ -97,7 +92,21 @@ def invalid(message: str) -> Outcome:
     return Outcome(Kind.INVALID_INPUT, {}, message, ("barge --help",))
 
 
+def make_env(say: Any, *, env_vars: Mapping[str, str]) -> Any:
+    from ..bootstrap import make_env as _make_env
+
+    return _make_env(say, env_vars=env_vars)
+
+
+def update_notice(env: Any, env_vars: Mapping[str, str]) -> Any:
+    from ...workflows.write.account import update_notice as _update_notice
+
+    return _update_notice(env, env_vars)
+
+
 def execute(verb: str, values: Mapping[str, Any], env_vars: Mapping[str, str]) -> Outcome:
+    from ..handlers import HANDLERS, Context
+
     command: Command = COMMAND_REGISTRY[verb]
     try:
         env, source = make_env(io.err, env_vars=env_vars)
@@ -141,9 +150,14 @@ def main(argv: list[str] | None = None) -> int:
         except io.Interrupted as exc:
             io.err(f"barge: stopped by signal {exc.signum}")
             return exc.exit_code
-        except (ReentrantWrite, NetworkInsideWriteTx):
-            raise
         except Exception as exc:
+            from ...store.db import ReentrantWrite
+            from ...workflows.env import NetworkInsideWriteTx
+
+            if isinstance(exc, (ReentrantWrite, NetworkInsideWriteTx)):
+                raise
+            from ...workflows.outcomes import to_outcome
+
             mapped = to_outcome(exc)
             if mapped is None:
                 raise
