@@ -69,7 +69,8 @@ changing lifecycle code. The short version:
 - files are `.barge-part` or `.part` until checksummed and renamed
 - a repeated `up` returns the same box
 - `down` closes a box in any phase; a cancelled start rents nothing else
-- the boot line is `sh`, finds `python3` or `python`, never contains `$(`
+- the boot line is `sh`, finds `python3` or `python` on PATH or in a known
+  venv dir, never contains `$(`
   (Kubernetes expands it), and stays alive with a message when python is
   missing, so a bad image is never a restart loop
 - a container that runs without an answering agent is an image failure: no

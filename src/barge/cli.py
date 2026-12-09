@@ -38,6 +38,10 @@ def _json_out(obj: Any) -> None:
     print(json.dumps(obj, indent=1, sort_keys=True))
 
 
+def job_command(argv: list[str]) -> str:
+    return argv[0] if len(argv) == 1 else shlex.join(argv)
+
+
 FUNDING = {
     "trial": "Akash trial credit (the account is in its trial)",
     "balance": "your Akash balance",
@@ -397,7 +401,7 @@ def main(argv: list[str] | None = None) -> int:
                 for pair in args.put:
                     local, _, remote = pair.partition(":")
                     box.put(local, remote or None)
-                job = box.run("job", shlex.join(cmd), resume=args.resume)
+                job = box.run("job", job_command(cmd), resume=args.resume)
                 rc = job.wait(
                     get=args.get,
                     down=True,

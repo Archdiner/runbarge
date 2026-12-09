@@ -44,6 +44,9 @@ barge run --gpu a100 --max-usd-hr 0.6 --hours 1 \
   --put train.py --get out/:/tmp/out -- python train.py
 ```
 
+After `--`, several words run as that exact argv. One quoted argument runs as a
+shell line, so `-- "pip install -r req.txt && python train.py"` works.
+
 CPU smoke first, for fractions of a cent:
 
 ```bash
@@ -104,8 +107,9 @@ project saw 18 restarts in 45 minutes, even with an idle container.
   cheapest price.
 - If the container runs but the barge agent never answers, the image is the
   problem, not the provider. `up` stops after `agent_grace_s` (180 s) and does
-  not retry elsewhere. The image needs `sh` and `python3` or `python`; if it
-  has neither, `--setup` runs first and must install one.
+  not retry elsewhere. The image needs `sh` and `python3` or `python`, on PATH
+  or in a venv (`$VIRTUAL_ENV`, `/opt/venv`, `/venv`, `/.venv`, `/app/.venv`,
+  `/opt/conda`). If it has none, `--setup` runs first and must install one.
 - `--setup` runs as a job after the agent starts. If it fails, `up` closes the
   box and prints its output.
 - When there is no acceptable offer, the error names the reason (model sold

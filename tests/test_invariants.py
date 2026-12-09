@@ -17,6 +17,14 @@ from barge.config import Config
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class RunCommandTest(unittest.TestCase):
+    def test_one_argument_is_a_shell_line_and_several_are_argv(self):
+        from barge.cli import job_command
+
+        self.assertEqual("echo a && echo b", job_command(["echo a && echo b"]))
+        self.assertEqual("python -c 'print(1)'", job_command(["python", "-c", "print(1)"]))
+
+
 class BackendContractTest(unittest.TestCase):
     def test_every_backend_implements_the_whole_protocol(self):
         from barge.backends.base import Backend
