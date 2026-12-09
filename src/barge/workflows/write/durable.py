@@ -108,10 +108,12 @@ def _parse_manifest_files(raw_files: Any) -> dict[str, str]:
         for entry in raw_files:
             if not isinstance(entry, dict):
                 raise InvalidInput("checkpoint manifest file entry must be an object")
-            path = entry.get("path")
+            path = entry.get("rel_path") if entry.get("rel_path") is not None else entry.get("path")
             digest = entry.get("sha256") if entry.get("sha256") is not None else entry.get("sha")
             if not isinstance(path, str) or not isinstance(digest, str):
-                raise InvalidInput("checkpoint manifest file entry requires path and sha256")
+                raise InvalidInput(
+                    "checkpoint manifest file entry requires rel_path/path and sha256"
+                )
             items.append((path, digest))
     else:
         raise InvalidInput("checkpoint manifest 'files' must be an object or list")
