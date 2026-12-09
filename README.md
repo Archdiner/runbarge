@@ -62,6 +62,19 @@ python3 -m pip install -e .
 export AKASH_API_KEY=...        # console.akash.network -> Settings -> API Keys
 ```
 
+Upgrade with `barge update`. It is not automatic: nothing checks or installs
+in the background, and an upgrade leaves the state directory and the keychain
+entry alone.
+
+```bash
+barge update
+barge --version
+```
+
+`barge update` picks the installer that owns the environment: pip inside a
+venv, `pipx upgrade` for pipx, or `uv tool upgrade` for uv tools. If neither
+is on PATH it prints the exact command and exits non-zero.
+
 No wallet, no mnemonic, no `provider-services`. The Console key spends the
 same credit-card ACT balance the Console shows. The chain CLI and Akash's own
 MCP need a mnemonic and cannot spend that balance.

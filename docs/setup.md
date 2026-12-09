@@ -34,8 +34,12 @@ If that URL does not resolve yet, use `docs/setup.md` from the checkout.
 2. Check the machine.
 
    ```bash
+   barge --version
    barge doctor
    ```
+
+   If the version is older than https://pypi.org/project/runbarge/, run
+   `barge update` first. It is explicit, never automatic.
 
    If it says the key is missing, stop and give the human the four steps in
    "The human-only Akash step" below. Then wait for them to run `! barge login`.
