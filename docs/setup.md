@@ -39,7 +39,8 @@ If that URL does not resolve yet, use `docs/setup.md` from the checkout.
    ```
 
    If the version is older than https://pypi.org/project/runbarge/, run
-   `barge update` first. It is explicit, never automatic.
+   `barge update` first. `barge update --check` reports without installing.
+   Updates are explicit, never automatic.
 
    If it says the key is missing, stop and give the human the four steps in
    "The human-only Akash step" below. Then wait for them to run `! barge login`.

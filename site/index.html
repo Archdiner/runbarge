@@ -4,123 +4,107 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>barge: let your coding agent rent GPUs</title>
-<meta name="description" content="Cheap GPUs from the Akash network. Your coding agent rents them, runs the job, and shuts them down. Budget caps. Nothing left billing.">
+<meta name="description" content="Ask Claude Code, Codex, Cursor or OpenCode to run your code on a cheap GPU. Barge rents one, runs your code, brings back the results, and turns it off.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://runbarge.com/">
 <meta property="og:title" content="barge: let your coding agent rent GPUs">
-<meta property="og:description" content="Your coding agent rents cheap Akash GPUs, runs the job, and shuts them down. Budget caps. Nothing left billing.">
+<meta property="og:description" content="Ask your coding agent to run your code on a cheap GPU. Barge rents one, runs it, brings back the results, and turns it off.">
 <meta property="og:image" content="https://runbarge.com/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="barge: let your coding agent rent GPUs">
-<meta name="twitter:description" content="Your coding agent rents cheap Akash GPUs, runs the job, and shuts them down.">
+<meta name="twitter:description" content="Ask your coding agent to run your code on a cheap GPU. Barge rents one, runs it, and turns it off.">
 <meta name="twitter:image" content="https://runbarge.com/og.png">
 <style>
   :root {
     color-scheme: dark;
-    --bg: #0b0d10;
-    --panel: #12161b;
-    --line: #232a31;
-    --text: #e6e8eb;
-    --muted: #9aa4af;
-    --dim: #6f7a85;
-    --accent: #5ee39a;
-    --link: #8ab4ff;
+    --bg: #0b0d10; --panel: #12161b; --line: #232a31;
+    --text: #e6e8eb; --muted: #9aa4af; --dim: #6f7a85;
+    --accent: #5ee39a; --link: #8ab4ff;
     --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 var(--sans); }
-  main { max-width: 52rem; margin: 0 auto; padding: 1.5rem 1.5rem 4rem; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 18px/1.6 var(--sans); }
+  main { max-width: 48rem; margin: 0 auto; padding: 1.5rem 1.5rem 4rem; }
   nav { display: flex; justify-content: space-between; align-items: center; padding: .5rem 0 3.5rem; }
   nav .brand { font: 600 1.1rem var(--mono); color: var(--text); text-decoration: none; }
   nav .links a { color: var(--muted); text-decoration: none; margin-left: 1.4rem; font-size: .95rem; }
   nav .links a:hover { color: var(--text); }
-  h1 { font-size: clamp(2.4rem, 6.5vw, 3.8rem); line-height: 1.12; letter-spacing: -.03em; margin: 0 0 1rem; }
-  .price { color: var(--accent); font-weight: 600; }
-  .badge { display: inline-flex; align-items: center; gap: .5rem; font-size: .85rem; color: var(--muted); text-decoration: none;
-           border: 1px solid var(--line); border-radius: 999px; padding: .3rem .85rem; margin-bottom: 1.4rem; }
-  .badge:hover { color: var(--text); border-color: #3a444e; }
-  .badge .dot { width: .45rem; height: .45rem; border-radius: 50%; background: var(--accent); }
-  .chart { display: grid; gap: .9rem; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.4rem 1.3rem; }
-  .chart .row { display: grid; grid-template-columns: 13rem 1fr 4rem; align-items: center; gap: 1rem; }
-  .chart .who { font-weight: 600; line-height: 1.25; }
-  .chart .who small { display: block; font-weight: 400; color: var(--dim); font-size: .8rem; }
-  .chart .track { height: 1.6rem; background: #0b0e12; border-radius: 6px; overflow: hidden; }
-  .chart .fill { height: 100%; background: #3a444e; border-radius: 6px; }
-  .chart .fill.win { background: var(--accent); }
-  .chart .val { font: 600 1.05rem var(--mono); text-align: right; color: var(--muted); }
-  .chart .val.win { color: var(--accent); }
-  @media (max-width: 600px) { .chart .row { grid-template-columns: 1fr 3.6rem; } .chart .track { grid-column: 1 / -1; grid-row: 2; } }
-  .allprices { border: 0; margin-top: 1rem; padding: 0; }
-  .allprices summary { color: var(--muted); font-weight: 500; font-size: .95rem; }
-  .allprices .tablewrap { margin-top: .8rem; }
-  .sub { color: var(--muted); font-size: 1.15rem; margin: 0 0 2.2rem; }
-  h2 { font-size: 1.5rem; letter-spacing: -.02em; margin: 4.5rem 0 .4rem; }
-  h2 + .lede { color: var(--muted); margin: 0 0 1.4rem; }
+  h1 { text-wrap: balance; font-size: clamp(2.3rem, 6vw, 3.5rem); line-height: 1.1; letter-spacing: -.03em; margin: 0 0 1.1rem; }
+  .sub { color: var(--muted); font-size: 1.2rem; margin: 0 0 2rem; text-wrap: pretty; }
+  h2 { font-size: 1.6rem; letter-spacing: -.02em; margin: 5rem 0 .5rem; text-wrap: balance; }
+  h2 + .lede { color: var(--muted); margin: 0 0 1.5rem; }
   a { color: var(--link); }
-  code, pre, .term { font-family: var(--mono); font-size: .9em; }
+  code, pre { font-family: var(--mono); font-size: .88em; }
   code { color: #c8f0d4; }
-  pre { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-        padding: 1rem 1.1rem; overflow-x: auto; line-height: 1.55; }
+  pre { margin: 0; background: #0b0e12; border: 1px solid var(--line); border-radius: 10px; padding: .9rem 1rem; overflow-x: auto; line-height: 1.55; }
 
   .prompt { position: relative; border: 1px solid #2e6b4a; background: #0f1a14; border-radius: 12px; padding: 1.1rem 1.2rem; }
-  .prompt .label { font-size: .78rem; text-transform: uppercase; letter-spacing: .12em; color: var(--accent); margin-bottom: .5rem; }
+  .prompt .label { font-size: .85rem; color: var(--accent); margin-bottom: .5rem; padding-right: 5.5rem; }
   .prompt pre { background: none; border: 0; padding: 0; font-size: 1rem; white-space: pre-wrap; }
-  .copy { position: absolute; top: .9rem; right: .9rem; font: 600 .85rem var(--sans); color: #0b0d10;
-          background: var(--accent); border: 0; border-radius: 7px; padding: .45rem .9rem; cursor: pointer; }
-  .copy:hover { filter: brightness(1.1); }
-  .need { color: var(--muted); font-size: .97rem; margin: 1rem 0 0; }
-  .need ol { margin: .4rem 0 0; padding-left: 1.3rem; }
-  .need li { margin: .2rem 0; }
+  .copy { position: absolute; top: .9rem; right: .9rem; font: 600 .85rem var(--sans); color: #0b0d10; background: var(--accent);
+          border: 0; border-radius: 7px; padding: .45rem .9rem; cursor: pointer; }
+  .free { margin: .9rem 0 0; color: var(--muted); font-size: .98rem; }
+  .free b { color: var(--text); }
 
-  .term { background: #07090b; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-  .term .bar { display: flex; gap: .4rem; padding: .6rem .8rem; border-bottom: 1px solid var(--line); }
-  .term .bar i { width: .7rem; height: .7rem; border-radius: 50%; background: #2a3138; }
-  .term .bar span { margin-left: auto; color: var(--dim); font-size: .78rem; }
-  .term pre { border: 0; border-radius: 0; background: none; min-height: 23rem; font-size: .86rem; color: #cfd6dd; }
-  .term .c { color: var(--accent); }
-  .term .d { color: var(--dim); }
-  .term .y { color: #ffd37a; }
-  .caption { color: var(--dim); font-size: .85rem; margin-top: .5rem; }
+  .chat { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 1.3rem; display: grid; gap: .8rem; min-height: 22rem; align-content: start; }
+  .msg { max-width: 88%; padding: .7rem 1rem; border-radius: 14px; font-size: .98rem; line-height: 1.5; opacity: 0; transform: translateY(4px); transition: opacity .3s, transform .3s; }
+  .msg.show { opacity: 1; transform: none; }
+  .msg.you { justify-self: end; background: #1f3a2c; border-bottom-right-radius: 4px; }
+  .msg.agent { background: #1a2027; border-bottom-left-radius: 4px; }
+  .msg.agent small { display: block; color: var(--dim); font-size: .8rem; margin-bottom: .15rem; }
+  .msg .hl { color: var(--accent); font-weight: 600; }
+  .caption { color: var(--dim); font-size: .85rem; margin-top: .6rem; }
 
-  table { width: 100%; border-collapse: collapse; font-size: .97rem; }
-  th, td { text-align: left; padding: .65rem .7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; }
-  td.num { font-family: var(--mono); white-space: nowrap; }
-  td.win { color: var(--accent); font-weight: 600; }
-  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: .7rem; counter-reset: s; }
+  .flow div { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; font-size: .95rem; color: var(--muted); }
+  .flow div::before { counter-increment: s; content: counter(s); display: grid; place-items: center; width: 1.7rem; height: 1.7rem;
+                      border-radius: 50%; background: #1f3a2c; color: var(--accent); font: 600 .85rem var(--mono); margin-bottom: .6rem; }
+  .flow b { display: block; color: var(--text); margin-bottom: .2rem; }
+  @media (max-width: 700px) { .flow { grid-template-columns: 1fr 1fr; } }
+
+  .why { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+  .why li { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.2rem; color: var(--muted); font-size: .97rem; }
+  .why b { display: block; color: var(--text); font-size: 1.05rem; margin-bottom: .25rem; }
+  @media (max-width: 600px) { .why { grid-template-columns: 1fr; } }
+
+  .chart { display: grid; gap: .9rem; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.3rem; margin-top: 1rem; }
+  .chart .title { font-weight: 600; }
+  .chart .row { display: grid; grid-template-columns: 7rem 1fr 4rem; align-items: center; gap: 1rem; }
+  .chart .who { font-weight: 600; line-height: 1.25; }
+  .chart .who small { display: block; font-weight: 400; color: var(--dim); font-size: .78rem; }
+  .chart .track { height: 1.5rem; background: #0b0e12; border-radius: 6px; overflow: hidden; }
+  .chart .fill { height: 100%; background: #3a444e; border-radius: 6px; }
+  .chart .fill.win { background: var(--accent); }
+  .chart .val { font: 600 1rem var(--mono); text-align: right; color: var(--muted); }
+  .chart .val.win { color: var(--accent); }
+  @media (max-width: 600px) { .chart .row { grid-template-columns: 1fr 3.6rem; } .chart .track { grid-column: 1 / -1; grid-row: 2; } }
+
+  ol.start { padding-left: 1.3rem; margin: 0; }
+  ol.start li { margin: 0 0 1.1rem; padding-left: .3rem; }
+  ol.start li b { display: block; }
+  ol.start li span { color: var(--muted); }
+
+  .asks { display: grid; gap: .7rem; }
+  .ask { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: .9rem 1.1rem; }
+  .ask summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 1rem; }
+  .ask summary::-webkit-details-marker { display: none; }
+  .ask summary span { color: var(--dim); font-weight: 400; font-size: .85rem; white-space: nowrap; }
+  .ask[open] summary span { visibility: hidden; }
+  .ask p { color: var(--muted); margin: .6rem 0; font-size: .95rem; }
+
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  th, td { text-align: left; padding: .75rem .8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td:first-child { color: var(--muted); }
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
   .tablewrap tr:last-child td { border-bottom: 0; }
 
-  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.2rem; }
-  .card .n { font: 600 .8rem var(--mono); color: var(--accent); }
-  .card h3 { margin: .3rem 0 .4rem; font-size: 1.05rem; }
-  .card p { margin: 0; color: var(--muted); font-size: .95rem; }
+  details.faq { border-bottom: 1px solid var(--line); padding: 1rem 0; }
+  details.faq summary { cursor: pointer; font-weight: 600; }
+  details.faq p { color: var(--muted); margin: .6rem 0 0; }
 
-  .benefits { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: .8rem; }
-  .benefits li { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.2rem; }
-  .benefits b { display: block; margin-bottom: .2rem; }
-  .benefits span { color: var(--muted); font-size: .95rem; }
-
-  .fit { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.2rem; }
-  .fit div { border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.2rem; }
-  .fit h3 { margin: 0 0 .3rem; font-size: 1rem; }
-  .fit p { margin: 0; color: var(--muted); font-size: .95rem; }
-  @media (max-width: 600px) { .fit { grid-template-columns: 1fr; } nav .links a { margin-left: .9rem; } }
-
-  .uses { display: grid; gap: 1rem; }
-  .use .ask { margin: 0 0 .4rem; font-weight: 600; }
-  .d { color: var(--dim); }
-  .tabs { display: flex; gap: .4rem; margin-bottom: .8rem; }
-  .tabs button { font: 600 .9rem var(--sans); color: var(--muted); background: none; border: 1px solid var(--line);
-                 border-radius: 999px; padding: .35rem 1rem; cursor: pointer; }
-  .tabs button[aria-selected="true"] { color: #0b0d10; background: var(--text); border-color: var(--text); }
-  details { border-bottom: 1px solid var(--line); padding: .9rem 0; }
-  summary { cursor: pointer; font-weight: 600; }
-  details p { color: var(--muted); margin: .6rem 0 0; }
-
-  .agents { color: var(--muted); font-size: .95rem; }
   footer { margin-top: 5rem; padding-top: 1.5rem; border-top: 1px solid var(--line); color: var(--dim); font-size: .88rem;
            display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; }
   footer a { color: var(--muted); }
@@ -131,16 +115,14 @@
   <nav>
     <a class="brand" href="/">barge</a>
     <div class="links">
-      <a href="#prices">Prices</a>
-      <a href="#use">Usage</a>
+      <a href="#start">Get started</a>
       <a href="#faq">FAQ</a>
       <a href="https://github.com/Archdiner/runbarge">GitHub</a>
     </div>
   </nav>
 
-  <a class="badge" href="#faq-akash"><span class="dot"></span> Built on Akash · open source · free</a>
   <h1>Let your coding agent rent GPUs.</h1>
-  <p class="sub"><span class="price">A100s from $0.50/h.</span> Hard budget cap. Nothing left billing.</p>
+  <p class="sub">Ask your agent to run your code on a GPU. Barge rents the cheapest one it can find, runs your code, brings back the results, and turns the GPU off. An A100 costs about 50 cents an hour.</p>
 
   <div class="prompt">
     <div class="label">Paste this into Claude Code, Codex, Cursor or OpenCode</div>
@@ -148,165 +130,124 @@
     <pre id="prompt">Set me up with Barge so you can run GPU jobs for me.
 Follow https://runbarge.com/setup.md</pre>
   </div>
-  <div class="need">
-    You'll need an Akash account (about 3 minutes):
-    <ol>
-      <li><a href="/akash">Sign up for Akash Console</a> and add a card. Akash runs a free trial program for new accounts, and <code>barge demo</code> uses a trial GPU when one is available.</li>
-      <li>Create an API key in <a href="https://console.akash.network">Console</a> under Settings → API Keys.</li>
-      <li>When your agent asks, run <code>! barge login</code> and paste the key. It goes to your OS keychain, never into the chat.</li>
-    </ol>
-    Or by hand: <code>pipx install runbarge</code> then <code>barge login</code>.
+  <p class="free"><b>Try it free.</b> Your agent walks you through setup. The first test run uses Akash's free trial when it has a GPU available.</p>
+
+  <h2>What it looks like</h2>
+  <p class="lede">You talk to your agent like normal. Barge handles the GPU.</p>
+  <div class="chat" id="chat" aria-label="Example conversation with a coding agent using barge">
+    <div class="msg you">Train train.py on an A100. Keep it under $2.</div>
+    <div class="msg agent"><small>Agent</small>The cheapest A100 right now is <span class="hl">$0.51 an hour</span>. I've set a $2 limit and a 2-hour cutoff. Starting it up.</div>
+    <div class="msg agent"><small>Agent</small>The GPU is ready (that took about 2 minutes). I uploaded train.py and started training.</div>
+    <div class="msg agent"><small>Agent</small>Training finished. Your results are in <code>./out</code> and the GPU is turned off.<br>Total cost: <span class="hl">$0.02</span>.</div>
+  </div>
+  <p class="caption">An example. The price, startup time and cost are from a real run on 2026-12-08.</p>
+
+  <h2>How it works</h2>
+  <p class="lede">Barge is a free, open-source tool your agent uses. It rents GPUs from Akash, a marketplace where people with spare GPUs rent them out by the hour.</p>
+  <div class="flow">
+    <div><b>You ask</b>"Run this on a GPU, and keep it under $2."</div>
+    <div><b>Barge shops</b>It checks what's for rent on Akash and picks the cheapest GPU under your limit.</div>
+    <div><b>Your code runs</b>Barge uploads your files, runs your command, and keeps an eye on it.</div>
+    <div><b>It cleans up</b>It brings back your results, turns the GPU off, and tells you what it cost.</div>
   </div>
 
-  <h2>What a run looks like</h2>
-  <p class="lede">The agent rents a box, waits for it, runs the job, fetches the outputs, closes the box, and prints a receipt.</p>
-  <div class="term" aria-label="Terminal replay of a barge run">
-    <div class="bar"><i></i><i></i><i></i><span>replay · A100 run, 2026-12-08</span></div>
-    <pre id="replay"></pre>
+  <h2>Why use it</h2>
+  <ul class="why">
+    <li><b>It's cheap.</b>GPUs on Akash often cost a quarter of what the big platforms charge.</li>
+    <li><b>No surprise bills.</b>You set a spending limit and a time limit. When time's up, the GPU turns off, even if your laptop is closed.</li>
+    <li><b>Nothing new to learn.</b>No dashboard and no config files. You ask your agent, and it does the rest.</li>
+    <li><b>You know if it worked.</b>Barge only says "done" when your code actually finished without errors, and your files come back whole.</li>
+  </ul>
+  <div class="chart" role="img" aria-label="Cheapest A100 per hour: Barge $0.57, RunPod $1.19, Modal $2.19">
+    <div class="title">Cheapest A100, per hour</div>
+    <div class="row"><div class="who">Barge <small>via Akash</small></div><div class="track"><div class="fill win" style="width:26%"></div></div><div class="val win">$0.57</div></div>
+    <div class="row"><div class="who">RunPod</div><div class="track"><div class="fill" style="width:54.3%"></div></div><div class="val">$1.19</div></div>
+    <div class="row"><div class="who">Modal</div><div class="track"><div class="fill" style="width:100%"></div></div><div class="val">$2.19</div></div>
   </div>
-  <p class="caption">Illustrative and sped up. The price, the 127-second startup and the two-cent total come from a real A100 run on 2026-12-08.</p>
+  <p class="caption">Public prices on 2026-12-08. Akash is the average price for an A100 40GB. RunPod's cheapest A100 is the 80GB card. Modal is the A100 40GB. <a href="#prices">See all prices</a>.</p>
 
-  <h2 id="prices">Same GPU, a quarter of the price</h2>
-  <p class="lede">Cheapest A100 each one lists, USD per hour.</p>
-  <div class="chart" role="img" aria-label="Cheapest A100 per hour: Barge on Akash $0.57, RunPod $1.19, Modal $2.19">
-    <div class="row"><div class="who">Barge <small>A100 40GB · Akash avg.</small></div><div class="track"><div class="fill win" style="width:26%"></div></div><div class="val win">$0.57</div></div>
-    <div class="row"><div class="who">RunPod <small>A100 80GB PCIe · Community</small></div><div class="track"><div class="fill" style="width:54.3%"></div></div><div class="val">$1.19</div></div>
-    <div class="row"><div class="who">Modal <small>A100 40GB</small></div><div class="track"><div class="fill" style="width:100%"></div></div><div class="val">$2.19</div></div>
-  </div>
-  <p class="caption">Public pricing pages, 2026-12-08. Barge takes the cheapest bid under your cap, so you often pay less than the Akash average: our A100 leased at $0.507/h.</p>
+  <h2 id="start">Get started for free</h2>
+  <p class="lede">About 5 minutes. Your agent does most of it.</p>
+  <ol class="start">
+    <li><b>Paste the prompt above into your agent.</b><span>It installs Barge and tells you what it needs from you.</span></li>
+    <li><b>Make an Akash account.</b><span><a href="/akash">Sign up here</a>. New accounts get a small trial credit.</span></li>
+    <li><b>Give Barge your Akash key.</b><span>In Akash, go to Settings → API Keys and create one. Then type <code>! barge login</code> in your agent and paste it. The key is saved in your computer's password store, not in the chat.</span></li>
+    <li><b>Run the free test.</b><span>Your agent runs a 2-minute test on a free trial GPU if one is available, or on a regular computer otherwise, for a fraction of a cent.</span></li>
+    <li><b>Add a card when you want more.</b><span>For real work, add money to your Akash account. You only pay for the minutes a GPU is on.</span></li>
+  </ol>
 
-  <details class="allprices">
-    <summary>All prices, including where Barge isn't cheapest</summary>
-    <div class="tablewrap">
-      <table>
-        <thead><tr><th>GPU</th><th>Barge (Akash avg.)</th><th>RunPod Community</th><th>RunPod Secure</th><th>Modal</th></tr></thead>
-        <tbody>
-          <tr><td>A100 40GB</td><td class="num win">$0.57</td><td class="num">n/a</td><td class="num">n/a</td><td class="num">$2.19</td></tr>
-          <tr><td>A100 80GB</td><td class="num">$1.67</td><td class="num win">$1.19 – 1.39</td><td class="num">$2.09 – 2.19</td><td class="num">$2.69</td></tr>
-          <tr><td>H100 80GB</td><td class="num">$2.73</td><td class="num win">$1.99 – 2.69</td><td class="num">$2.89 – 4.39</td><td class="num">$4.29</td></tr>
-          <tr><td>RTX 4090</td><td class="num win">$0.34</td><td class="num win">$0.34</td><td class="num">$0.89</td><td class="num">n/a</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="caption">Sources: <a href="https://akash.network/pricing/gpus">akash.network/pricing/gpus</a> (average of recent bids), <a href="https://www.runpod.io/pricing">runpod.io/pricing</a> (PCIe to SXM), <a href="https://modal.com/pricing">modal.com/pricing</a> (per-second rate × 3600). n/a means not listed. Barge charges nothing; you pay Akash providers directly. <code>barge quote</code> shows live bids at no cost.</p>
-  </details>
-
-  <h2 id="use">How to use it</h2>
-  <p class="lede">Ask your agent in plain words. These are the commands it runs for you.</p>
-  <div class="uses">
-    <div class="use"><p class="ask">"What's the cheapest A100 right now?"</p>
-<pre>barge quote --gpu a100 --max-usd-hr 1.0   <span class="d"># bids, then closed; costs nothing</span></pre></div>
-    <div class="use"><p class="ask">"Train this on an A100 for under $2."</p>
+  <h2>Things you can ask</h2>
+  <p class="lede">Click one to see what your agent runs.</p>
+  <div class="asks">
+    <details class="ask"><summary>"What's the cheapest A100 right now?" <span>show command</span></summary>
+      <p>Checks prices without renting anything. Free.</p>
+<pre>barge quote --gpu a100 --max-usd-hr 1.0</pre></details>
+    <details class="ask"><summary>"Train this on an A100 for under $2." <span>show command</span></summary>
+      <p>Rents a GPU, uploads your script, runs it, brings back <code>out/</code>, and turns the GPU off.</p>
 <pre>barge run --gpu a100 --max-usd-hr 1.0 --hours 2 \
-  --put train.py --get out/:./out -- python train.py</pre></div>
-    <div class="use"><p class="ask">"Sweep three learning rates on one GPU."</p>
-<pre>barge up exp1 --gpu a100 --hours 2 --max-usd-hr 0.8 --persist 20Gi
+  --put train.py --get out/:./out -- python train.py</pre></details>
+    <details class="ask"><summary>"Try three learning rates on one GPU." <span>show command</span></summary>
+      <p>Keeps one GPU on, runs all three side by side, and turns it off once they're done.</p>
+<pre>barge up exp1 --gpu a100 --hours 2 --max-usd-hr 0.8
 barge put exp1 train.py
 for lr in 1e-3 3e-4 1e-4; do
   barge exec exp1 "lr_$lr" "python train.py --lr $lr --out out/$lr.json"
 done
 barge wait exp1 lr_1e-3
 barge wait exp1 lr_3e-4
-barge wait exp1 lr_1e-4 --get out/:./out --down</pre></div>
-    <div class="use"><p class="ask">"Is anything still running? Shut it down."</p>
+barge wait exp1 lr_1e-4 --get out/:./out --down</pre></details>
+    <details class="ask"><summary>"Is anything still running? Turn it off." <span>show command</span></summary>
 <pre>barge ls
-barge down exp1</pre></div>
+barge down exp1</pre></details>
   </div>
-  <p class="caption">Prefer Python? <code>with barge.Box(gpu="a100", max_usd_hr=1.0, hours=3) as box:</code> closes the box when the block ends. There's also an MCP server: <code>barge mcp</code>.</p>
 
-  <h2>Coming from Modal or RunPod</h2>
-  <p class="lede">Most of it maps one to one.</p>
-  <div class="tabs" role="tablist">
-    <button type="button" role="tab" aria-selected="true" data-tab="t-modal">Modal</button>
-    <button type="button" role="tab" aria-selected="false" data-tab="t-runpod">RunPod</button>
-  </div>
-  <div id="t-modal">
+  <h2>Barge, Modal or RunPod?</h2>
+  <p class="lede">They're good at different things.</p>
   <div class="tablewrap">
     <table>
-      <thead><tr><th>Modal</th><th>Barge</th></tr></thead>
+      <thead><tr><th></th><th>Barge</th><th>Modal or RunPod</th></tr></thead>
       <tbody>
-        <tr><td><code>pip install modal</code> · <code>modal setup</code></td><td><code>pipx install runbarge</code> · <code>barge login</code></td></tr>
-        <tr><td><code>modal run app.py</code></td><td><code>barge run --gpu a100 --max-usd-hr 1 -- python app.py</code></td></tr>
-        <tr><td><code>gpu="A100"</code></td><td><code>--gpu a100</code> (or <code>a100,h100</code>, or <code>any</code>)</td></tr>
-        <tr><td><code>timeout=</code></td><td><code>--hours</code></td></tr>
-        <tr><td><code>modal.Volume</code></td><td><code>--persist 50Gi</code> (survives restarts of that box, not shared across boxes)</td></tr>
-        <tr><td><code>modal app logs</code></td><td><code>barge logs NAME</code></td></tr>
-        <tr><td>Dashboard billing</td><td><code>barge cost NAME</code> and the receipt</td></tr>
+        <tr><td>Best for</td><td>Training runs, experiments, batch jobs</td><td>Apps that serve users, and anything that must start instantly</td></tr>
+        <tr><td>How you use it</td><td>Ask your coding agent</td><td>Their website or code library</td></tr>
+        <tr><td>Startup time</td><td>About 2 minutes</td><td>Seconds</td></tr>
+        <tr><td>A100 price</td><td>From about $0.50 an hour</td><td>About $1.20 to $2.70 an hour</td></tr>
+        <tr><td>Who can see your data</td><td>The GPU's owner</td><td>The company, or the GPU's owner on RunPod Community Cloud</td></tr>
       </tbody>
     </table>
   </div>
-  </div>
-  <div id="t-runpod" hidden>
-  <div class="tablewrap">
-    <table>
-      <thead><tr><th>RunPod</th><th>Barge</th></tr></thead>
-      <tbody>
-        <tr><td>Deploy a pod</td><td><code>barge up NAME --gpu a100 --max-usd-hr 1</code></td></tr>
-        <tr><td>Pick a GPU type</td><td><code>--gpu a100,h100</code> takes the cheapest acceptable bid across them</td></tr>
-        <tr><td>Container disk / volume disk</td><td><code>--disk 60Gi</code> / <code>--persist 50Gi</code></td></tr>
-        <tr><td>Pod template / image</td><td><code>--image</code> (default: PyTorch with CUDA)</td></tr>
-        <tr><td>Web terminal / SSH</td><td><code>barge sh NAME 'nvidia-smi'</code> for short commands</td></tr>
-        <tr><td>Run a script and keep it going</td><td><code>barge exec NAME train --resume "python train.py"</code></td></tr>
-        <tr><td><code>runpodctl send</code> / <code>receive</code></td><td><code>barge put</code> / <code>barge get</code>, checksummed</td></tr>
-        <tr><td>Pod logs</td><td><code>barge logs NAME</code></td></tr>
-        <tr><td>Stop or terminate the pod</td><td><code>barge down NAME</code>, plus a hard <code>--hours</code> deadline so you can't forget</td></tr>
-        <tr><td>Billing page</td><td><code>barge cost NAME</code> and the receipt</td></tr>
-      </tbody>
-    </table>
-  </div>
-  </div>
-  <div class="fit">
-    <div><h3>Use Modal or RunPod when</h3><p>You need instant cold starts, autoscaling, a public inference endpoint, or an interactive dev box with SSH and Jupyter.</p></div>
-    <div><h3>Use Barge when</h3><p>You run batch jobs, training, sweeps or evals, want your agent to drive it, and want a hard cap so nothing keeps billing.</p></div>
-  </div>
 
-  <h2>What you can count on</h2>
-  <p class="lede">Each one is backed by a named test. See <a href="https://github.com/Archdiner/runbarge/blob/master/docs/GUARANTEES.md">GUARANTEES.md</a>.</p>
-  <ul class="benefits">
-    <li><b>Never leaves a GPU billing.</b><span>Every box has a hard deadline, even if your laptop dies mid-run.</span></li>
-    <li><b>Hard budget caps.</b><span>No bid above your hourly cap, and no rental whose worst case exceeds your budget.</span></li>
-    <li><b>Success means success.</b><span>Reports success only when your job actually exited cleanly. Everything else gets a named reason.</span></li>
-    <li><b>Files arrive complete or not at all.</b><span>Uploads and downloads are checksummed, so you never get half a checkpoint.</span></li>
-    <li><b>Only touches what it made.</b><span>Your other Akash deployments are never closed or changed.</span></li>
-    <li><b>Your agent can't overspend by accident.</b><span>Only two commands can rent. Everything else attaches to a box that already exists.</span></li>
-  </ul>
-
-  <h2 id="faq">FAQ</h2>
-  <details>
-    <summary id="faq-akash">What is Akash?</summary>
-    <p>An open marketplace for cloud compute. Independent providers bid to run your container, and you pay the winning bid. Barge handles the bidding, leasing, health checks and shutdown so your agent doesn't have to.</p>
-  </details>
-  <details>
-    <summary>Who can see my data?</summary>
-    <p>The provider running your box can read everything in the container. Barge's token keeps other people out, not the provider. Don't upload private data or real secrets you wouldn't hand to a stranger's server.</p>
-  </details>
-  <details>
-    <summary>What if a provider dies mid-run?</summary>
-    <p>Barge notices the box went away, tells you the job was lost rather than pretending it finished, and closes the lease. Jobs started with <code>--resume</code> are relaunched after a container restart, and files under <code>--persist</code> survive it.</p>
-  </details>
-  <details>
-    <summary>Why is it cheaper?</summary>
-    <p>Providers compete on price for each rental, and many are running hardware they already own. There is no platform markup: barge is a free, open-source client, and you pay providers through your Akash account.</p>
-  </details>
-  <details>
-    <summary>When should I not use this?</summary>
-    <p>When you need a box in seconds (startup takes about two minutes), autoscaling, a public inference endpoint, or a compliance guarantee about where your data lives. Use Modal or RunPod for those. And RunPod Community Cloud is about as cheap as Akash for H100 and A100 80GB; Barge mostly saves on A100 40GB and makes the rental safe for an agent to run.</p>
-  </details>
-  <details>
-    <summary>Does it work without a coding agent?</summary>
-    <p>Yes. It's a normal CLI and Python library, and it ships an MCP server (<code>barge mcp</code>).</p>
-  </details>
-
-  <h2>For agents</h2>
-  <p class="agents">
-    <a href="/setup.md">/setup.md</a> numbered setup and every doctor result ·
-    <a href="/SKILL.md">/SKILL.md</a> the skill file ·
-    <a href="/llms.txt">/llms.txt</a> short index
-  </p>
+  <h2 id="faq">Questions</h2>
+  <details class="faq"><summary>What is Akash?</summary>
+    <p>A marketplace for computing power. People and companies with spare GPUs list them, and you rent by the hour. The owners set their own prices, which is why they're often lower. Barge isn't made by Akash.</p></details>
+  <details class="faq"><summary>Is it really free to start?</summary>
+    <p>Barge itself is free. Akash gives new accounts a small trial credit, and Barge's test run uses a free trial GPU when one is available. For real training you add a card to your Akash account and pay Akash for the time you use. Barge never handles your money.</p></details>
+  <details class="faq"><summary>How much will it cost me?</summary>
+    <p>You pick a limit, like "$1 an hour, 3 hours max," and Barge won't rent anything that could go over it. After each run you get a receipt with the exact cost. A short A100 run costs a few cents.</p></details>
+  <details class="faq"><summary>What if I forget to turn it off?</summary>
+    <p>Every GPU Barge rents has a cutoff time and shuts down on its own, even if your laptop is closed or your agent crashes.</p></details>
+  <details class="faq"><summary>Who can see my code and data?</summary>
+    <p>Whoever owns the GPU can see what's on it. Don't upload anything private you wouldn't put on a stranger's server, and don't put passwords or secret keys in your job.</p></details>
+  <details class="faq"><summary>What if the GPU fails partway through?</summary>
+    <p>Barge notices and tells you the run didn't finish, instead of pretending it did, and turns the GPU off so you stop paying. If you asked it to, it restarts your code and picks up from your saved files.</p></details>
+  <details class="faq"><summary>Why does it take 2 minutes to start?</summary>
+    <p>Barge collects prices from GPU owners, picks one, and waits for the owner's machine to start your job. That's fine for training, but not a good fit if you need a GPU within seconds.</p></details>
+  <details class="faq" id="prices"><summary>Full price comparison</summary>
+    <div class="tablewrap" style="margin-top:.8rem">
+      <table>
+        <thead><tr><th>Per hour</th><th>Barge (Akash average)</th><th>RunPod</th><th>Modal</th></tr></thead>
+        <tbody>
+          <tr><td>A100 40GB</td><td>$0.57</td><td>not offered</td><td>$2.19</td></tr>
+          <tr><td>A100 80GB</td><td>$1.67</td><td>$1.19 to $2.19</td><td>$2.69</td></tr>
+          <tr><td>H100 80GB</td><td>$2.73</td><td>$1.99 to $4.39</td><td>$4.29</td></tr>
+          <tr><td>RTX 4090</td><td>$0.34</td><td>$0.34 to $0.89</td><td>not offered</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>From the <a href="https://akash.network/pricing/gpus">Akash</a>, <a href="https://www.runpod.io/pricing">RunPod</a> and <a href="https://modal.com/pricing">Modal</a> pricing pages on 2026-12-08. RunPod is cheaper for some cards. Akash prices change all the time, so ask your agent for a live price.</p></details>
 
   <footer>
-    <span>barge is open source and not affiliated with Akash. Compute is rented from independent Akash providers.</span>
-    <span><a href="https://github.com/Archdiner/runbarge">GitHub</a> · <a href="https://pypi.org/project/runbarge/">PyPI</a></span>
+    <span>Barge is free, open source, and not made by Akash.</span>
+    <span><a href="https://github.com/Archdiner/runbarge">GitHub</a> · <a href="/setup.md">Setup guide for agents</a> · <a href="/SKILL.md">Skill file</a></span>
   </footer>
 </main>
 <script>
@@ -319,52 +260,20 @@ barge down exp1</pre></div>
     });
   });
 
-  document.querySelectorAll(".tabs button").forEach(btn => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".tabs button").forEach(b => {
-        const on = b === btn;
-        b.setAttribute("aria-selected", on);
-        document.getElementById(b.dataset.tab).hidden = !on;
-      });
-    });
-  });
+  const openFromHash = () => { const d = document.getElementById(location.hash.slice(1)); if (d && d.tagName === "DETAILS") d.open = true; };
+  addEventListener("hashchange", openFromHash); openFromHash();
 
-  // Replay of the 2026-12-08 A100 run in the ledger: $0.5066/h, ready after 127 s, $0.0216.
-  const lines = [
-    ['<span class="c">$</span> barge run --gpu a100 --max-usd-hr 1.0 --hours 1 --put train.py --get out/ -- python train.py', 0],
-    ['<span class="d">deployment 24861733 created</span>', 900],
-    ['leased akash1q7… a100 at <span class="y">$0.51/h</span>', 700],
-    ['<span class="d">ingress https://…ingress.akash.network</span>', 900],
-    ['container ready <span class="d">after 127s · $0.018 so far</span>', 1400],
-    ['<span class="d">train.py uploaded, sha256 ok</span>', 500],
-    ['epoch 1/3  loss 0.412', 600],
-    ['epoch 2/3  loss 0.233', 500],
-    ['epoch 3/3  loss 0.187', 500],
-    ['<span class="d">out/ downloaded, sha256 ok · box closed</span>', 700],
-    ['', 200],
-    ['<span class="c">receipt</span>', 200],
-    ['gpu       a100', 80],
-    ['provider  akash1q7…', 80],
-    ['wall      154s', 80],
-    ['cost      <span class="y">$0.0216</span> at $0.507/h', 80],
-    ['outputs   1', 80],
-    ['          out/model.pt', 80],
-    ['account   0 active, 0 ours', 80],
-  ];
-  const out = document.getElementById("replay");
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  async function play() {
-    for (;;) {
-      out.innerHTML = "";
-      for (const [html, wait] of lines) {
-        if (!reduce) await new Promise(r => setTimeout(r, wait));
-        out.innerHTML += html + "\n";
-      }
-      if (reduce) return;
-      await new Promise(r => setTimeout(r, 5000));
-    }
+  const msgs = [...document.querySelectorAll("#chat .msg")];
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) {
+    msgs.forEach(m => m.classList.add("show"));
+  } else {
+    const io = new IntersectionObserver(entries => {
+      if (!entries[0].isIntersecting) return;
+      io.disconnect();
+      msgs.forEach((m, i) => setTimeout(() => m.classList.add("show"), 400 + i * 1300));
+    }, { threshold: 0.3 });
+    io.observe(document.getElementById("chat"));
   }
-  play();
 </script>
 </body>
 </html>
