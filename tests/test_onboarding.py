@@ -135,6 +135,53 @@ class VersionCheckTest(unittest.TestCase):
             self.assertIsNone(onboarding.latest_version(cfg_at(tmp)))
 
 
+class SessionNoticeTest(unittest.TestCase):
+    def test_notice_once_per_session_then_again_for_a_new_session(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(onboarding, "latest_version", return_value="9.9.9"),
+            mock.patch.object(onboarding.os, "getsid", return_value=111),
+            mock.patch.dict(
+                onboarding.os.environ,
+                {"BARGE_NO_UPDATE_CHECK": "", "BARGE_SESSION_ID": ""},
+            ),
+        ):
+            cfg = cfg_at(tmp)
+            first = onboarding.maybe_notify_update(cfg)
+            second = onboarding.maybe_notify_update(cfg)
+            self.assertIn("9.9.9", first or "")
+            self.assertIsNone(second)
+            with mock.patch.object(onboarding.os, "getsid", return_value=222):
+                third = onboarding.maybe_notify_update(cfg)
+        self.assertIn("9.9.9", third or "")
+
+    def test_no_notice_when_up_to_date_or_disabled(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(onboarding, "latest_version", return_value="0.0.1"),
+        ):
+            self.assertIsNone(onboarding.maybe_notify_update(cfg_at(tmp)))
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(onboarding, "latest_version", return_value="9.9.9"),
+            mock.patch.dict(onboarding.os.environ, {"BARGE_NO_UPDATE_CHECK": "1"}),
+        ):
+            self.assertIsNone(onboarding.maybe_notify_update(cfg_at(tmp)))
+
+    def test_explicit_session_id_is_honoured(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(onboarding, "latest_version", return_value="9.9.9"),
+            mock.patch.dict(
+                onboarding.os.environ,
+                {"BARGE_NO_UPDATE_CHECK": "", "BARGE_SESSION_ID": "agent-7"},
+            ),
+        ):
+            cfg = cfg_at(tmp)
+            self.assertIsNotNone(onboarding.maybe_notify_update(cfg))
+            self.assertIsNone(onboarding.maybe_notify_update(cfg))
+
+
 class DoctorTest(unittest.TestCase):
     def test_network_is_ok_when_the_api_replies_401(self):
         err = urllib.error.HTTPError("https://x", 401, "no", {}, None)
