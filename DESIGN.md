@@ -14,9 +14,9 @@ colors:
 typography:
   display:
     fontFamily: Departure Mono
-    fontSize: 66px
+    fontSize: 56px
     fontWeight: 400
-    lineHeight: 0.95
+    lineHeight: 0.98
     letterSpacing: -0.03em
   heading:
     fontFamily: Departure Mono
@@ -120,7 +120,7 @@ Contrast ratios calculated for the shipped pairs:
 
 ## Typography
 
-Departure Mono is used for the wordmark, headings and step names because it gives the site a recognizable terminal-harbor voice. It is licensed under the SIL Open Font License 1.1, confirmed in the upstream release before shipping. Instrument Sans is the reading face. JetBrains Mono is the command and terminal face. Type sizes follow a 1.333 scale: 14, 16, 19, 25, 33, 44 and 66 px. Body copy stays under 72 characters per line. Headings use sentence case.
+Departure Mono is used for the wordmark, headings and step names because it gives the site a recognizable terminal-harbor voice. It is licensed under the SIL Open Font License 1.1, confirmed in the upstream release before shipping. Instrument Sans is the reading face. JetBrains Mono is the command and terminal face. Type sizes follow a 1.333 scale: 14, 16, 19, 25, 33, 44 and 56 px at the hero maximum. Body copy stays under 72 characters per line. Headings use sentence case.
 
 ## Layout wireframe
 
