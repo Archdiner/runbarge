@@ -20,11 +20,14 @@ from .core.state import State
 from .errors import (
     AkashError,
     BargeError,
+    BootFailed,
     BoxError,
     BudgetError,
+    Cancelled,
     CloseFailed,
     JobLost,
     NoBid,
+    SetupFailed,
     StartFailed,
     Unreachable,
 )
@@ -274,6 +277,13 @@ def _explain(exc: BaseException) -> str:
             "close was not confirmed. Run `barge ls`, then `barge gc --yes`; "
             "do not assume it closed"
         )
+    if isinstance(exc, BootFailed):
+        return (
+            f"{exc}. Barge did not retry on another provider, because the same image would "
+            "fail there too. Check the image with `--gpus 0` on a cheap CPU box first"
+        )
+    if isinstance(exc, (SetupFailed, Cancelled)):
+        return str(exc)
     if isinstance(exc, StartFailed):
         return f"{exc}. Run `barge quote` to see bids, or retry with a larger --start-timeout"
     if isinstance(exc, BudgetError):
@@ -412,6 +422,23 @@ def main(argv: list[str] | None = None) -> int:
                         state = f"exit {info.get('exit')}"
                     print(f"  {job_name:<16} {state}")
             return 0
+
+        if args.cmd in ("down", "status", "cost") and args.name:
+            starting = _starting_record(cfg, args.name)
+            if starting is not None:
+                if args.cmd == "down":
+                    result = Box.stop_starting(args.name, cfg=cfg)
+                    if args.json:
+                        _json_out(result)
+                    else:
+                        print(
+                            f"closed {args.name} while it was {result['phase']}; "
+                            f"billed about ${result['cost_usd']:.4f}"
+                        )
+                        _print_active(cfg)
+                    return 0
+                _json_out(_starting_view(starting))
+                return 0
 
         if args.cmd in (
             "put",
@@ -691,7 +718,7 @@ def main(argv: list[str] | None = None) -> int:
 
             return serve(cfg)
 
-    except (NoBid, StartFailed, BudgetError, Unreachable) as exc:
+    except (NoBid, StartFailed, SetupFailed, Cancelled, BudgetError, Unreachable) as exc:
         print(f"barge: {_explain(exc)}", file=sys.stderr)
         return 4
     except JobLost as exc:
@@ -709,6 +736,34 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         return 130
     return 0
+
+
+def _starting_record(cfg: Config, name: str) -> dict[str, Any] | None:
+    state = State(cfg)
+    if not state.exists(name):
+        return None
+    data = state.load(name)
+    if data.get("closed") or data.get("url"):
+        return None
+    return data
+
+
+def _starting_view(data: dict[str, Any]) -> dict[str, Any]:
+    now = time.time()
+    leased = float(data.get("leased_at") or 0)
+    usd_hr = float(data.get("usd_hr") or 0)
+    return {
+        "name": data.get("name"),
+        "dseq": data.get("dseq"),
+        "state": data.get("phase", "creating"),
+        "provider": data.get("provider") or None,
+        "gpu": data.get("gpu") or None,
+        "usd_hr": usd_hr,
+        "starting_for_s": round(now - float(data.get("created") or now)),
+        "spent_usd": round(usd_hr * (now - leased) / 3600, 4) if leased else 0.0,
+        "pid": data.get("pid"),
+        "next": f"barge down {data.get('name')} stops it now",
+    }
 
 
 def _print_active(cfg: Config, json_out: bool = False) -> None:

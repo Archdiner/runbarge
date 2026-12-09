@@ -7,12 +7,21 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable
 from pathlib import Path
 
 import requests
 
-from .base import BoxSpec, BoxStatus, Handle, Offer, OwnedDeployment
+from .base import (
+    BoxSpec,
+    BoxStatus,
+    Handle,
+    Offer,
+    OnEvent,
+    OwnedDeployment,
+    Phase,
+    Progress,
+    ShouldStop,
+)
 
 AGENT = Path(__file__).resolve().parents[1] / "box" / "agent.py"
 
@@ -47,7 +56,8 @@ class FakeBackend:
         self,
         spec: BoxSpec,
         offer: Offer | None = None,
-        on_deploy: Callable[[str], None] | None = None,
+        on_event: OnEvent | None = None,
+        should_stop: ShouldStop | None = None,
     ) -> Handle:
         spec.validate()
         token = secrets.token_hex(16)
@@ -58,6 +68,7 @@ class FakeBackend:
             "BOX_ROOT": self.root,
             "BOX_TOKEN": token,
             "BOX_PORT": str(port),
+            **({"BOX_SETUP": spec.setup} if spec.setup else {}),
         }
         proc = subprocess.Popen(
             [sys.executable, str(AGENT)],
@@ -67,8 +78,8 @@ class FakeBackend:
         )
         self.procs[name] = proc
         self.ports[name] = port
-        if on_deploy is not None:
-            on_deploy(name)
+        if on_event is not None:
+            on_event(Progress(Phase.BIDDING, dseq=name))
         url = f"http://127.0.0.1:{port}"
         deadline = time.time() + 20
         while time.time() < deadline:
@@ -121,6 +132,10 @@ class FakeBackend:
                 proc.kill()
         if proc and proc.stdout:
             proc.stdout.close()
+
+    def deployment_state(self, dseq: str) -> str:
+        proc = self.procs.get(dseq)
+        return "active" if proc is not None and proc.poll() is None else "closed"
 
     def list_active(self) -> list[Handle]:
         return [

@@ -45,6 +45,12 @@ class SDLTest(unittest.TestCase):
         with open("tests/golden/sdl_gpu.yaml") as fh:
             self.assertEqual(fh.read(), sdl)
 
+    def test_boot_args_survive_kubernetes_expansion(self):
+        sdl = self.backend.sdl(BoxSpec(gpus=0, setup="pip install x"), "tok")
+        self.assertNotIn("$(", sdl, "kubernetes rewrites $(NAME) in container args")
+        self.assertIn('"BOX_SETUP=pip install x"', sdl)
+        self.assertNotIn("exec python /w", sdl)
+
     def test_no_gpu_block_for_cpu(self):
         sdl = self.backend.sdl(BoxSpec(gpus=0), "tok")
         self.assertNotIn("gpu:", sdl)
