@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import sys
+from collections import deque
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TypeVar
@@ -22,9 +23,11 @@ from barge.kernel.state import (
     TERMINAL,
     BoxEvent,
     BoxPhase,
+    BoxState,
     Effect,
     JobEvent,
     JobPhase,
+    transition,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +59,7 @@ def _render_lifecycle(
     transitions: Mapping[tuple[_Phase, _Event], _Phase],
     terminal: frozenset[_Phase],
     entry_effects: Mapping[_Phase, tuple[Effect, ...]] | None = None,
+    extra_edges: Sequence[str] = (),
 ) -> list[str]:
     lines = [f"    state {_quote(title)} as {alias} {{"]
     for phase in phases:
@@ -68,6 +72,7 @@ def _render_lifecycle(
             if target is None:
                 continue
             lines.append(f"        {source} --> {_alias(prefix, target.value)} : {event.value}")
+    lines.extend(extra_edges)
     for phase in phases:
         if phase in terminal:
             lines.append(f"        {_alias(prefix, phase.value)} --> [*]")
@@ -81,6 +86,46 @@ def _render_lifecycle(
                 f"        note right of {_alias(prefix, phase.value)} : entry effects {names}"
             )
     lines.append("    }")
+    return lines
+
+
+def _reachable_cancel_states() -> frozenset[tuple[BoxPhase, bool]]:
+    start = (BoxPhase.INTENT, False)
+    seen = {start}
+    queue: deque[tuple[BoxPhase, bool]] = deque([start])
+    while queue:
+        phase, cancel = queue.popleft()
+        for event in BOX_EVENTS:
+            target, _ = transition(BoxState(phase=phase, cancel=cancel), event)
+            key = (target.phase, target.cancel)
+            if key not in seen:
+                seen.add(key)
+                queue.append(key)
+    return frozenset(seen)
+
+
+def _compound_cancel_edges() -> list[str]:
+    """Edges that only exist when a stop was requested before a create resolved.
+
+    The reducer follows a compound transition when the attempt's cancel flag is
+    already set: ``CREATING`` plus ``deployment_created`` lands in ``CLOSING``
+    instead of ``BIDDING``. The plain transition table cannot show that, so the
+    chart derives these edges from the real ``transition`` function.
+    """
+    lines: list[str] = []
+    for phase, cancel in sorted(_reachable_cancel_states(), key=lambda item: item[0].value):
+        if not cancel:
+            continue
+        for event in BOX_EVENTS:
+            plain, _ = transition(BoxState(phase=phase, cancel=False), event)
+            compound, _ = transition(BoxState(phase=phase, cancel=True), event)
+            if compound.phase is plain.phase:
+                continue
+            lines.append(
+                f"        {_alias('box', phase.value)} --> "
+                f"{_alias('box', compound.phase.value)} : "
+                f"{event.value} (cancel=True)"
+            )
     return lines
 
 
@@ -102,6 +147,7 @@ def render_statechart() -> str:
             BOX_TRANSITIONS,
             TERMINAL,
             ENTRY_EFFECTS,
+            _compound_cancel_edges(),
         )
     )
     lines.extend(

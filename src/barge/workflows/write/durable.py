@@ -14,6 +14,7 @@ from ...akash.ops import DefinitiveError, TransientError, retry
 from ...kernel import images
 from ...kernel.accounting import AttemptCost, Rates, RunCost, attempt_spend, worst_case_spend
 from ...kernel.budget import ExecutionBudget
+from ...kernel.checkpoint import CheckpointManifest, can_accept_manifest
 from ...kernel.decisions import provider_history
 from ...kernel.failover import FailureClass, classify_failure, decide_failover, fenced_epoch_valid
 from ...kernel.ids import (
@@ -42,7 +43,6 @@ from ...kernel.outcome import (
     InvalidInput,
     JobFailed,
     JobLost,
-    Kind,
     NoOffer,
     Outcome,
     SetupFailed,
@@ -97,12 +97,15 @@ class DurableResult:
         }
 
 
-def _parse_manifest_files(raw_files: Any) -> dict[str, str]:
-    out: dict[str, str] = {}
+def _parse_manifest_entries(raw_files: Any) -> dict[str, tuple[int | None, str]]:
+    """Parse manifest files as a path to (declared size or None, sha256) map."""
+    out: dict[str, tuple[int | None, str]] = {}
     if raw_files is None:
         return out
     if isinstance(raw_files, dict):
-        items = list(raw_files.items())
+        items: list[tuple[Any, Any, Any]] = [
+            (raw_path, None, raw_sha) for raw_path, raw_sha in raw_files.items()
+        ]
     elif isinstance(raw_files, list):
         items = []
         for entry in raw_files:
@@ -110,19 +113,24 @@ def _parse_manifest_files(raw_files: Any) -> dict[str, str]:
                 raise InvalidInput("checkpoint manifest file entry must be an object")
             path = entry.get("rel_path") if entry.get("rel_path") is not None else entry.get("path")
             digest = entry.get("sha256") if entry.get("sha256") is not None else entry.get("sha")
+            size = entry.get("size")
+            if size is not None and (
+                isinstance(size, bool) or not isinstance(size, int) or size < 0
+            ):
+                raise InvalidInput("checkpoint manifest file size must be a non-negative integer")
             if not isinstance(path, str) or not isinstance(digest, str):
                 raise InvalidInput(
                     "checkpoint manifest file entry requires rel_path/path and sha256"
                 )
-            items.append((path, digest))
+            items.append((path, size, digest))
     else:
         raise InvalidInput("checkpoint manifest 'files' must be an object or list")
-    for raw_path, raw_sha in items:
+    for raw_path, size, raw_sha in items:
         if not isinstance(raw_path, str) or not isinstance(raw_sha, str):
             raise InvalidInput("checkpoint manifest file path and sha256 must be strings")
         rel = rel_remote_path(raw_path)
         sha = commit_sha(raw_sha.strip().lower())
-        out[rel] = sha
+        out[rel] = (size, sha)
     return out
 
 
@@ -134,6 +142,7 @@ class CheckpointTracker:
     latest_epoch: int | None = None
     latest_step: int | None = None
     latest_dir: Path | None = None
+    latest_run_id: str | None = None
     synced_count: int = 0
 
     def fence(self, next_epoch: int) -> None:
@@ -145,6 +154,7 @@ class CheckpointTracker:
         writer_epoch: int,
         budget: ExecutionBudget,
         on_event: EventHook | None = None,
+        expected_run_id: RunId | None = None,
     ) -> Path | None:
         if not fenced_epoch_valid(self.active_epoch, writer_epoch):
             return None
@@ -167,37 +177,64 @@ class CheckpointTracker:
         if not isinstance(step, int) or isinstance(step, bool) or step < 0:
             return None
         raw_epoch = raw.get("epoch")
-        if raw_epoch is not None:
-            if not isinstance(raw_epoch, int) or isinstance(raw_epoch, bool):
-                return None
-            manifest_epoch = raw_epoch
-        else:
-            manifest_epoch = writer_epoch
+        if not isinstance(raw_epoch, int) or isinstance(raw_epoch, bool) or raw_epoch < 0:
+            return None
+        manifest_epoch = raw_epoch
         if not fenced_epoch_valid(self.active_epoch, manifest_epoch):
             return None
-        if not fenced_epoch_valid(writer_epoch, manifest_epoch):
+        if manifest_epoch != writer_epoch:
             return None
-        if self.latest_step is not None and step <= self.latest_step:
+        raw_run = raw.get("run_id")
+        if raw_run is not None:
+            if not isinstance(raw_run, str) or not raw_run:
+                return None
+            if expected_run_id is not None and raw_run != expected_run_id:
+                return None
+        manifest_run_id = raw_run if isinstance(raw_run, str) else (expected_run_id or "checkpoint")
+        entries = _parse_manifest_entries(raw.get("files"))
+        candidate = CheckpointManifest(
+            run_id=manifest_run_id,
+            epoch=manifest_epoch,
+            step=step,
+            created_at=0.0,
+            files=(),
+        )
+        current_epoch = self.latest_epoch if self.latest_epoch is not None else -1
+        current_step = self.latest_step if self.latest_step is not None else 0
+        if not can_accept_manifest(current_epoch, current_step, candidate):
             return None
-        file_map = _parse_manifest_files(raw.get("files"))
         step_dir = self.ckpt_local_dir / f"epoch_{manifest_epoch}" / f"step_{step}"
         with staged_dir(step_dir, secrets.token_hex(6)) as stage:
-            for rel_file, expected_sha in sorted(file_map.items()):
+            files_out: list[dict[str, Any]] = []
+            for rel_file, (declared_size, expected_sha) in sorted(entries.items()):
                 target = contained(stage, rel_file)
                 remote_file = rel_remote_path(f"{self.remote_ckpt_dir}/{rel_file}")
                 fstat = client.stat(remote_file, budget)
                 if fstat is None or fstat.get("isdir"):
                     raise DownloadFailed(f"checkpoint file {rel_file} is missing on box")
-                client.get_file(remote_file, int(fstat["size"]), target, budget)
+                size = int(fstat["size"])
+                if declared_size is not None and declared_size != size:
+                    raise DownloadFailed(
+                        f"checkpoint file {rel_file} size differs from the manifest"
+                    )
+                client.get_file(remote_file, size, target, budget)
                 if sha256_file(target.path) != expected_sha:
                     raise DownloadFailed(f"checkpoint file {rel_file} failed sha256 check")
-            manifest_out = {**raw, "step": step, "epoch": manifest_epoch, "files": file_map}
+                files_out.append({"rel_path": rel_file, "size": size, "sha256": expected_sha})
+            manifest_out = {
+                "run_id": manifest_run_id,
+                "step": step,
+                "epoch": manifest_epoch,
+                "created_at": raw.get("created_at", 0.0),
+                "files": files_out,
+            }
             (stage / "manifest.json").write_text(json.dumps(manifest_out, sort_keys=True))
         if not fenced_epoch_valid(self.active_epoch, manifest_epoch):
             return None
         self.latest_epoch = manifest_epoch
         self.latest_step = step
         self.latest_dir = step_dir
+        self.latest_run_id = manifest_run_id
         self.synced_count += 1
         if on_event is not None:
             on_event(
@@ -206,7 +243,7 @@ class CheckpointTracker:
                     "epoch": manifest_epoch,
                     "step": step,
                     "path": str(step_dir),
-                    "files": sorted(file_map),
+                    "files": sorted(entries),
                 },
             )
         return step_dir
@@ -218,9 +255,16 @@ class CheckpointTracker:
         if not manifest_path.is_file():
             return False
         raw = json.loads(manifest_path.read_text())
-        file_map = _parse_manifest_files(raw.get("files"))
-        for rel_file in sorted(file_map):
+        entries = _parse_manifest_entries(raw.get("files"))
+        for rel_file in sorted(entries):
+            declared_size, expected_sha = entries[rel_file]
             local_file = contained(self.latest_dir, rel_file).path
+            if not local_file.is_file():
+                raise DownloadFailed(f"checkpoint file {rel_file} is missing locally")
+            if declared_size is not None and local_file.stat().st_size != declared_size:
+                raise DownloadFailed(f"checkpoint file {rel_file} size changed since it was synced")
+            if sha256_file(local_file) != expected_sha:
+                raise DownloadFailed(f"checkpoint file {rel_file} failed sha256 check")
             remote_file = rel_remote_path(f"{self.remote_ckpt_dir}/{rel_file}")
             client.put(local_file, remote_file, budget)
         manifest_remote = rel_remote_path(f"{self.remote_ckpt_dir}/manifest.json")
@@ -243,12 +287,55 @@ def _epoch_cmd(epoch: int, rel_ckpt: RelRemotePath, cmd: str) -> str:
     return f"{prefix}\n{cmd}"
 
 
-def _child_box_name(base: BoxName, epoch: int) -> BoxName:
-    suffix = f"-e{epoch}"
+def _child_box_name(base: BoxName, epoch: int, discriminator: str = "") -> BoxName:
+    suffix = f"-e{epoch}{discriminator}"
     trimmed = base[: 63 - len(suffix)].rstrip(".-_")
     if not trimmed:
         trimmed = "box"
     return box_name(f"{trimmed}{suffix}")
+
+
+def _name_is_live(env: WriteEnv, name: BoxName) -> bool:
+    reader = env.reader()
+    try:
+        return reader.live_box(name) is not None
+    finally:
+        reader.close()
+
+
+def _claim_run(
+    env: WriteEnv,
+    name: BoxName,
+    spec: BoxSpec,
+    created: float,
+    deadline: float,
+    note: str,
+) -> tuple[RunRecord, RunLease]:
+    """Hold the liveness lock before inserting the run, so no other process can race it."""
+    rid = run_id(env.installation, run_token(secrets.token_hex(8)))
+    lease = hold(env.root, rid)
+    if lease is None:
+        raise StartFailed(
+            f"could not take the liveness lock for {rid}",
+            ["barge ls", "barge gc --yes"],
+        )
+    record = RunRecord(
+        run=rid,
+        name=name,
+        kind="box",
+        spec=spec,
+        created=created,
+        deadline=deadline,
+        owner=this_owner(),
+        note=note,
+    )
+    try:
+        with env.writer().write_tx() as tx:
+            tx.create_run(record)
+    except BaseException:
+        lease.release()
+        raise
+    return record, lease
 
 
 def _read_run(env: WriteEnv, rid: RunId) -> RunRecord:
@@ -367,10 +454,31 @@ def _try_sync_checkpoint(
     writer_epoch: int,
     budget: ExecutionBudget,
     on_event: EventHook | None,
+    expected_run_id: RunId,
 ) -> None:
     try:
-        tracker.sync_from_client(client, writer_epoch, budget, on_event)
+        tracker.sync_from_client(
+            client, writer_epoch, budget, on_event, expected_run_id=expected_run_id
+        )
     except (AgentError, DownloadFailed, InvalidInput, ValueError, json.JSONDecodeError):
+        return
+
+
+def _stop_requested(env: WriteEnv, record: RunRecord, root_run_id: RunId) -> bool:
+    if record.cancel is not None:
+        return True
+    if record.run == root_run_id:
+        return False
+    return _read_run(env, root_run_id).cancel is not None
+
+
+def _abort_open_attempt(env: WriteEnv, active_run: RunRecord, budget: ExecutionBudget) -> None:
+    """Best-effort close of the open attempt so an unexpected abort never leaves a live box."""
+    try:
+        fresh = _close_active_attempt_if_open(env, active_run, budget, BoxEvent.CLOSE_REQUESTED)
+        if fresh.all_terminal:
+            finish_run(env, fresh.run, "durable run aborted unexpectedly")
+    except BaseException:
         return
 
 
@@ -395,15 +503,15 @@ def _create_initial_run(
     t0: float,
     deadline: float,
     budget: ExecutionBudget,
-) -> RunRecord:
+) -> tuple[RunRecord, RunLease]:
     for _ in range(4):
-        reader = env.reader()
-        try:
-            existing = reader.live_box(name)
-        finally:
-            reader.close()
-        if existing is not None:
-            if owner_running(env.root, existing.run):
+        if _name_is_live(env, name):
+            reader = env.reader()
+            try:
+                existing = reader.live_box(name)
+            finally:
+                reader.close()
+            if existing is not None and owner_running(env.root, existing.run):
                 raise InvalidInput(f"box {name} is already starting or running in another process")
             result = reconcile(env, budget.within(300), apply_changes=True)
             if name not in result.freed:
@@ -412,22 +520,35 @@ def _create_initial_run(
                     [f"barge down {name}", "barge gc --yes"],
                 )
             continue
-        record = RunRecord(
-            run=run_id(env.installation, run_token(secrets.token_hex(8))),
-            name=name,
-            kind="box",
-            spec=spec,
-            created=t0,
-            deadline=deadline,
-            owner=this_owner(),
-        )
         try:
-            with env.writer().write_tx() as tx:
-                tx.create_run(record)
-            return record
+            return _claim_run(env, name, spec, t0, deadline, "")
         except NameTaken:
             continue
     raise StartFailed(f"could not claim the name {name}; another process keeps taking it")
+
+
+def _create_child_run(
+    env: WriteEnv,
+    base: BoxName,
+    epoch: int,
+    spec: BoxSpec,
+    created: float,
+    deadline: float,
+    note: str,
+) -> tuple[RunRecord, RunLease]:
+    for attempt in range(8):
+        discriminator = "" if attempt == 0 else f"-{secrets.token_hex(2)}"
+        candidate = _child_box_name(base, epoch, discriminator)
+        if _name_is_live(env, candidate):
+            continue
+        try:
+            return _claim_run(env, candidate, spec, created, deadline, note)
+        except NameTaken:
+            continue
+    raise StartFailed(
+        f"could not claim a failover name for {base} epoch {epoch}",
+        [f"barge down {base}", "barge gc --yes"],
+    )
 
 
 def _provision_epoch(
@@ -470,6 +591,7 @@ def _watch_and_sync(
     tracker: CheckpointTracker,
     writer_epoch: int,
     run_ids: Sequence[RunId],
+    root_run_id: RunId,
     logical_spec: BoxSpec,
     logical_deadline: float,
     rates: Rates,
@@ -484,14 +606,25 @@ def _watch_and_sync(
     while True:
         record = _read_run(env, attached.record.run)
         now = env.clock.now()
-        if record.cancel is not None:
+        if _stop_requested(env, record, root_run_id):
             close_verified(env, record.run, attached.attempt.epoch, budget, BoxEvent.CANCEL)
             raise Cancelled("stopped by a stop request")
-        if now >= logical_deadline:
+        if now >= logical_deadline or now >= record.deadline:
             close_verified(
                 env, record.run, attached.attempt.epoch, budget, BoxEvent.DEADLINE_REACHED
             )
             raise DeadlineExceeded(f"the {logical_spec.hours:g}h limit ran out")
+        current = record.current
+        runtime_deadline = (
+            current.runtime_deadline if current is not None else attached.attempt.runtime_deadline
+        )
+        if now >= runtime_deadline:
+            close_verified(
+                env, record.run, attached.attempt.epoch, budget, BoxEvent.DEADLINE_REACHED
+            )
+            raise DeadlineExceeded(
+                "the attempt runtime limit ran out; spend is frozen at the runtime deadline"
+            )
         full_cost = _full_run_cost(env, run_ids, logical_spec)
         if budget_exhausted_for(full_cost, rates, now + sync_every_s):
             _emit(
@@ -518,7 +651,12 @@ def _watch_and_sync(
         try:
             _check_boot(env, attached, budget)
             _try_sync_checkpoint(
-                tracker, attached.client, writer_epoch, budget.within(poll_timeout), on_event
+                tracker,
+                attached.client,
+                writer_epoch,
+                budget.within(poll_timeout),
+                on_event,
+                attached.record.run,
             )
             info = attached.client.job(job, budget.within(poll_timeout), tail=2000)
             unreachable_since = None
@@ -549,6 +687,7 @@ def _watch_and_sync(
                         writer_epoch,
                         budget.within(poll_timeout),
                         on_event,
+                        attached.record.run,
                     )
                 except (ProviderUnreachable, TransientError, DeadlineExceeded):
                     pass
@@ -601,21 +740,29 @@ def run_durable(
         env.say(images.preflight_note(info, resolved_spec.max_usd_hr, timeout_min))
 
     deny = _deny(env, resolved_spec)
-    active_run = _create_initial_run(env, name, resolved_spec, t0, logical_deadline, budget)
+    active_run, initial_lease = _create_initial_run(
+        env, name, resolved_spec, t0, logical_deadline, budget
+    )
+    lease: RunLease | None = initial_lease
     run_ids: list[RunId] = [active_run.run]
-    lease: RunLease | None = hold(env.root, active_run.run)
-    if lease is None:
-        raise InvalidInput(f"could not take the liveness lock for {active_run.run}")
+    root_run_id = active_run.run
 
     logical_epoch = 0
     try:
         while True:
             tracker.fence(logical_epoch)
+            current_record = _read_run(env, active_run.run)
+            if _stop_requested(env, current_record, root_run_id):
+                raise Cancelled("stopped by a stop request")
             epoch_spec = replace(active_run.spec, deny_providers=tuple(sorted(deny)))
 
             failure_exc: Failure | None = None
             is_boot_or_setup = False
             dead_provider = ""
+            succeeded = False
+            ready_attempt: AttemptRecord | None = None
+            job_exit: int | None = None
+            job_log = ""
             try:
                 ready_attempt = _provision_epoch(
                     env, active_run, epoch_spec, deny, timeout_min, rates, budget, t0
@@ -644,6 +791,7 @@ def run_durable(
                     tracker,
                     logical_epoch,
                     run_ids,
+                    root_run_id,
                     resolved_spec,
                     logical_deadline,
                     rates,
@@ -655,71 +803,8 @@ def run_durable(
                 if job_log:
                     env.say(job_log.rstrip())
                 if phase is JobPhase.SUCCEEDED:
-                    outputs: list[str] = []
-                    download_errors: list[str] = []
-                    for pair in gets:
-                        remote, _, local = pair.partition(":")
-                        try:
-                            got = get_one(env, attached, remote, local or None, budget)
-                            outputs.append(got["path"])
-                            env.say(f"got {got['path']} {got['bytes']} bytes, checksum ok")
-                        except Failure as exc:
-                            download_errors.append(f"{remote}: {exc.message}")
-                    close_res = close_verified(
-                        env, active_run.run, ready_attempt.epoch, budget, BoxEvent.CLOSE_REQUESTED
-                    )
-                    if close_res.verified:
-                        finish_run(env, active_run.run, "durable run completed")
-                    now_end = env.clock.now()
-                    records = _load_runs(env, run_ids)
-                    epochs = logical_epoch + 1
-                    failovers = logical_epoch
-                    rec_data = _combined_receipt(
-                        records,
-                        rates,
-                        now_end,
-                        _funding(env, budget),
-                        outputs,
-                        epochs,
-                        failovers,
-                    )
-                    total_cost = sum(worst_case_spend(r.cost(), rates, now_end) for r in records)
-                    durable_res = DurableResult(
-                        box=name,
-                        run_id=run_ids[0],
-                        epochs=epochs,
-                        failovers=failovers,
-                        checkpoints_synced=tracker.synced_count,
-                        total_cost_usd=total_cost,
-                        receipt=rec_data,
-                        outputs=tuple(outputs),
-                    )
-                    result_data = durable_res.to_dict()
-                    if download_errors:
-                        result_data["download_errors"] = download_errors
-                    if not close_res.verified:
-                        raise CloseUnconfirmed(
-                            close_res.detail,
-                            [f"barge down {active_run.name}", "barge ls", "barge gc --yes"],
-                            result_data,
-                        )
-                    if download_errors:
-                        raise DownloadFailed(
-                            "; ".join(download_errors), [f"barge files {name}"], result_data
-                        )
-                    _emit(
-                        on_event,
-                        "completed",
-                        {
-                            "epoch": logical_epoch,
-                            "epochs": epochs,
-                            "failovers": failovers,
-                            "checkpoints_synced": tracker.synced_count,
-                            "total_cost_usd": round(total_cost, 6),
-                        },
-                    )
-                    return ok(result_data, f"durable job succeeded across {epochs} epoch(s)")
-                if phase is JobPhase.FAILED:
+                    succeeded = True
+                elif phase is JobPhase.FAILED:
                     failure_exc = JobFailed(
                         f"job {job_n} failed with exit {job_exit}", data={"job_exit": job_exit}
                     )
@@ -742,6 +827,9 @@ def run_durable(
             except Failure as exc:
                 failure_exc = exc
 
+            if succeeded:
+                break
+
             assert failure_exc is not None
             fresh_run = _read_run(env, active_run.run)
             if fresh_run.current is not None and fresh_run.current.provider:
@@ -750,13 +838,21 @@ def run_durable(
                 fresh_run = _close_active_attempt_if_open(
                     env, fresh_run, budget, BoxEvent.CLOSE_REQUESTED
                 )
+            if fresh_run.current is not None and fresh_run.current.phase is BoxPhase.CREATE_UNKNOWN:
+                raise StartFailed(
+                    f"{fresh_run.name} has a deployment from epoch {logical_epoch} whose "
+                    "creation was never confirmed; barge will not fail over because that "
+                    "deployment may still exist",
+                    [
+                        f"barge status {fresh_run.name}",
+                        "barge ls",
+                        "barge gc --yes",
+                    ],
+                )
 
             job_exit_val = failure_exc.data.get("job_exit")
-            exc_kind = (
-                Kind.START_FAILED if isinstance(failure_exc, CloseUnconfirmed) else failure_exc.kind
-            )
             failure_class = classify_failure(
-                exc_kind,
+                failure_exc.kind,
                 job_exit=job_exit_val if isinstance(job_exit_val, int) else None,
                 is_boot_or_setup=is_boot_or_setup,
             )
@@ -837,6 +933,7 @@ def run_durable(
             if fresh_run.all_terminal:
                 active_run = fresh_run
             else:
+                assert lease is not None
                 lease.release()
                 lease = None
                 child_spec = replace(
@@ -844,24 +941,88 @@ def run_durable(
                     budget_usd=decision.remaining_budget_usd,
                     deny_providers=tuple(sorted(deny)),
                 )
-                child_run = RunRecord(
-                    run=run_id(env.installation, run_token(secrets.token_hex(8))),
-                    name=_child_box_name(name, next_epoch),
-                    kind="box",
-                    spec=child_spec,
-                    created=now,
-                    deadline=logical_deadline,
-                    owner=this_owner(),
-                    note=f"failover epoch {next_epoch} from {active_run.run}",
+                child_run, lease = _create_child_run(
+                    env,
+                    name,
+                    next_epoch,
+                    child_spec,
+                    now,
+                    logical_deadline,
+                    f"failover epoch {next_epoch} from {active_run.run}",
                 )
-                with env.writer().write_tx() as tx:
-                    tx.create_run(child_run)
                 run_ids.append(child_run.run)
                 active_run = child_run
-                lease = hold(env.root, active_run.run)
-                if lease is None:
-                    raise InvalidInput(f"could not take the liveness lock for {active_run.run}")
             logical_epoch = next_epoch
+
+        assert ready_attempt is not None
+        outputs: list[str] = []
+        download_errors: list[str] = []
+        for pair in gets:
+            remote, _, local = pair.partition(":")
+            try:
+                got = get_one(env, attached, remote, local or None, budget)
+                outputs.append(got["path"])
+                env.say(f"got {got['path']} {got['bytes']} bytes, checksum ok")
+            except Failure as exc:
+                download_errors.append(f"{remote}: {exc.message}")
+        close_res = close_verified(
+            env, active_run.run, ready_attempt.epoch, budget, BoxEvent.CLOSE_REQUESTED
+        )
+        if close_res.verified:
+            finish_run(env, active_run.run, "durable run completed")
+        now_end = env.clock.now()
+        records = _load_runs(env, run_ids)
+        epochs = logical_epoch + 1
+        failovers = logical_epoch
+        rec_data = _combined_receipt(
+            records,
+            rates,
+            now_end,
+            _funding(env, budget),
+            outputs,
+            epochs,
+            failovers,
+        )
+        total_cost = sum(worst_case_spend(r.cost(), rates, now_end) for r in records)
+        durable_res = DurableResult(
+            box=name,
+            run_id=run_ids[0],
+            epochs=epochs,
+            failovers=failovers,
+            checkpoints_synced=tracker.synced_count,
+            total_cost_usd=total_cost,
+            receipt=rec_data,
+            outputs=tuple(outputs),
+        )
+        result_data = durable_res.to_dict()
+        if download_errors:
+            result_data["download_errors"] = download_errors
+        if not close_res.verified:
+            raise CloseUnconfirmed(
+                close_res.detail,
+                [f"barge down {active_run.name}", "barge ls", "barge gc --yes"],
+                result_data,
+            )
+        if download_errors:
+            raise DownloadFailed("; ".join(download_errors), [f"barge files {name}"], result_data)
+        _emit(
+            on_event,
+            "completed",
+            {
+                "epoch": logical_epoch,
+                "epochs": epochs,
+                "failovers": failovers,
+                "checkpoints_synced": tracker.synced_count,
+                "total_cost_usd": round(total_cost, 6),
+            },
+        )
+        return ok(result_data, f"durable job succeeded across {epochs} epoch(s)")
+    except AgentError:
+        _abort_open_attempt(env, active_run, budget)
+        raise
+    except BaseException:
+        _abort_open_attempt(env, active_run, budget)
+        raise
     finally:
         if lease is not None:
             lease.release()

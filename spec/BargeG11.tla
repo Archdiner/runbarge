@@ -15,7 +15,9 @@ VARIABLES
     lostWork,
     failures,
     maxWrittenEpoch,
-    splitBrain
+    splitBrain,
+    jobSucceeded,
+    successEpoch
 
 vars == <<
     activeEpoch,
@@ -29,7 +31,9 @@ vars == <<
     lostWork,
     failures,
     maxWrittenEpoch,
-    splitBrain
+    splitBrain,
+    jobSucceeded,
+    successEpoch
 >>
 
 Init ==
@@ -46,6 +50,8 @@ Init ==
     /\ failures = 0
     /\ maxWrittenEpoch = 0
     /\ splitBrain = FALSE
+    /\ jobSucceeded = FALSE
+    /\ successEpoch = 0
 
 TypeOK ==
     /\ activeEpoch \in 0..MaxEpoch
@@ -60,20 +66,24 @@ TypeOK ==
     /\ failures \in 0..(MaxEpoch + 1)
     /\ maxWrittenEpoch \in 0..MaxEpoch
     /\ splitBrain \in BOOLEAN
+    /\ jobSucceeded \in BOOLEAN
+    /\ successEpoch \in 0..MaxEpoch
 
 DoWork ==
     /\ ~done
+    /\ ~jobSucceeded
     /\ liveStep = ckptStep
     /\ liveStep < MaxStep
     /\ liveStep' = liveStep + 1
     /\ UNCHANGED <<
         activeEpoch, zombieEpochs, ckptEpoch, ckptStep,
         spent, reservedZombie, done, lostWork, failures,
-        maxWrittenEpoch, splitBrain
+        maxWrittenEpoch, splitBrain, jobSucceeded, successEpoch
        >>
 
 WriteCkpt(e) ==
     /\ ~done
+    /\ ~jobSucceeded
     /\ e = activeEpoch
     /\ ckptStep < liveStep
     /\ ckptEpoch' = e
@@ -81,10 +91,12 @@ WriteCkpt(e) ==
     /\ maxWrittenEpoch' = IF e > maxWrittenEpoch THEN e ELSE maxWrittenEpoch
     /\ UNCHANGED <<
         activeEpoch, zombieEpochs, liveStep, spent,
-        reservedZombie, done, lostWork, failures, splitBrain
+        reservedZombie, done, lostWork, failures, splitBrain,
+        jobSucceeded, successEpoch
        >>
 
 ZombieWriteAttempt(e) ==
+    /\ ~jobSucceeded
     /\ e \in zombieEpochs
     /\ e < activeEpoch
     \* Epoch fence rejects late writes from zombie epochs (e # activeEpoch).
@@ -92,6 +104,7 @@ ZombieWriteAttempt(e) ==
 
 ProviderFailCloseConfirmed(c) ==
     /\ ~done
+    /\ ~jobSucceeded
     /\ c \in 1..NextEpochWorst
     /\ LET newSpent == spent + c
        IN /\ spent' = newSpent
@@ -103,10 +116,12 @@ ProviderFailCloseConfirmed(c) ==
                   /\ done' = FALSE
              ELSE /\ activeEpoch' = activeEpoch
                   /\ done' = TRUE
-          /\ UNCHANGED <<zombieEpochs, ckptEpoch, ckptStep, reservedZombie, maxWrittenEpoch, splitBrain>>
+          /\ UNCHANGED <<zombieEpochs, ckptEpoch, ckptStep, reservedZombie, maxWrittenEpoch,
+                         splitBrain, jobSucceeded, successEpoch>>
 
 ProviderFailZombieUnconfirmed ==
     /\ ~done
+    /\ ~jobSucceeded
     /\ LET newReserved == reservedZombie + NextEpochWorst
        IN /\ reservedZombie' = newReserved
           /\ zombieEpochs' = zombieEpochs \union {activeEpoch}
@@ -118,17 +133,51 @@ ProviderFailZombieUnconfirmed ==
                   /\ done' = FALSE
              ELSE /\ activeEpoch' = activeEpoch
                   /\ done' = TRUE
-          /\ UNCHANGED <<ckptEpoch, ckptStep, spent, maxWrittenEpoch, splitBrain>>
+          /\ UNCHANGED <<ckptEpoch, ckptStep, spent, maxWrittenEpoch, splitBrain,
+                         jobSucceeded, successEpoch>>
 
 Complete(c) ==
     /\ ~done
+    /\ ~jobSucceeded
     /\ c \in 1..NextEpochWorst
     /\ spent' = spent + c
     /\ done' = TRUE
     /\ UNCHANGED <<
         activeEpoch, zombieEpochs, ckptEpoch, ckptStep,
         liveStep, reservedZombie, lostWork, failures,
+        maxWrittenEpoch, splitBrain, jobSucceeded, successEpoch
+       >>
+
+\* The job exits zero, but the close that follows is not confirmed. A completed
+\* job must never be re-run on another epoch, so the only moves left are retrying
+\* and confirming the close.
+JobSucceededCloseUnconfirmed(c) ==
+    /\ ~done
+    /\ ~jobSucceeded
+    /\ c \in 1..NextEpochWorst
+    /\ spent + reservedZombie + c <= Budget
+    /\ spent' = spent + c
+    /\ jobSucceeded' = TRUE
+    /\ successEpoch' = activeEpoch
+    /\ UNCHANGED <<
+        activeEpoch, zombieEpochs, ckptEpoch, ckptStep,
+        liveStep, reservedZombie, done, lostWork, failures,
         maxWrittenEpoch, splitBrain
+       >>
+
+PostSuccessCloseRetry ==
+    /\ ~done
+    /\ jobSucceeded
+    /\ UNCHANGED vars
+
+PostSuccessCloseConfirmed ==
+    /\ ~done
+    /\ jobSucceeded
+    /\ done' = TRUE
+    /\ UNCHANGED <<
+        activeEpoch, zombieEpochs, ckptEpoch, ckptStep,
+        liveStep, spent, reservedZombie, lostWork, failures,
+        maxWrittenEpoch, splitBrain, jobSucceeded, successEpoch
        >>
 
 Done ==
@@ -142,6 +191,9 @@ Next ==
     \/ \E c \in 1..NextEpochWorst : ProviderFailCloseConfirmed(c)
     \/ ProviderFailZombieUnconfirmed
     \/ \E c \in 1..NextEpochWorst : Complete(c)
+    \/ \E c \in 1..NextEpochWorst : JobSucceededCloseUnconfirmed(c)
+    \/ PostSuccessCloseRetry
+    \/ PostSuccessCloseConfirmed
     \/ Done
 
 Spec == Init /\ [][Next]_vars
@@ -157,5 +209,10 @@ BudgetNeverExceeded ==
 BoundedWorkLoss ==
     /\ (liveStep - ckptStep) <= 1
     /\ lostWork <= failures
+
+\* Once a job has succeeded, no action may advance the epoch, even when the
+\* post-success close is unconfirmed and the box may still be billing.
+NoPostSuccessFailover ==
+    jobSucceeded => activeEpoch = successEpoch
 
 ====

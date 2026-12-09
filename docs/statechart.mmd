@@ -58,6 +58,8 @@ stateDiagram-v2
         box_close_unconfirmed --> box_closing : cancel
         box_close_unconfirmed --> box_closing : close_requested
         box_close_unconfirmed --> box_closed : chain_closed
+        box_create_unknown --> box_closing : deployment_created (cancel=True)
+        box_creating --> box_closing : deployment_created (cancel=True)
         box_closed --> [*]
         box_abandoned --> [*]
         note right of box_creating : entry effects post_deployment
