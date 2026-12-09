@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
@@ -57,12 +58,26 @@ def file_sha(path: str) -> str:
     return digest.hexdigest()
 
 
-def proc_start(pid: int) -> str:
+def _proc_stat_fields(pid: int) -> list[str]:
+    """Return the /proc/{pid}/stat fields after the command name, or [] when absent."""
     try:
         with open(f"/proc/{pid}/stat") as fh:
-            return fh.read().rsplit(")", 1)[1].split()[19]
-    except (OSError, IndexError):
-        pass
+            raw = fh.read()
+    except OSError:
+        return []
+    rparen = raw.rfind(")")
+    if rparen == -1:
+        return []
+    return raw[rparen + 2 :].split()
+
+
+def proc_start(pid: int) -> str:
+    rest = _proc_stat_fields(pid)
+    if rest:
+        if rest[0] in ("Z", "X", "x"):
+            return ""
+        if len(rest) > 19:
+            return rest[19]
     try:
         return subprocess.run(
             ["ps", "-o", "lstart=", "-p", str(pid)],
@@ -74,6 +89,11 @@ def proc_start(pid: int) -> str:
         return ""
 
 
+def _is_proc_zombie(pid: int) -> bool:
+    rest = _proc_stat_fields(pid)
+    return bool(rest) and rest[0] in ("Z", "X", "x")
+
+
 def pid_alive(pid: int | None, start: str) -> bool:
     if not pid:
         return False
@@ -83,8 +103,12 @@ def pid_alive(pid: int | None, start: str) -> bool:
         return False
     except PermissionError:
         pass
-    found = proc_start(int(pid))
-    return bool(found) and found == start
+    if _is_proc_zombie(int(pid)):
+        return False
+    if start:
+        found = proc_start(int(pid))
+        return bool(found) and found == start
+    return True
 
 
 def job_name(raw: str) -> str:
@@ -109,6 +133,7 @@ class Agent:
         self.setup = setup
         self.shell = shutil.which("bash") or "/bin/sh"
         self.lock = threading.Lock()
+        self.committed: OrderedDict[str, None] = OrderedDict()
         self.jobs_dir = os.path.join(self.root, "jobs")
         os.makedirs(self.jobs_dir, exist_ok=True)
         os.makedirs(runtime, exist_ok=True)
@@ -138,8 +163,8 @@ class Agent:
             if self.setup and self._load("setup") is None:
                 self._launch("setup", self.setup, False, "setup", restarts=0)
 
-    def path(self, raw: str, *, allow_root: bool = False) -> str:
-        text = unquote(raw).strip()
+    def raw_path(self, rel: str, *, allow_root: bool = False) -> str:
+        text = rel.strip()
         if text in ("", ".", "/", "/w", "/w/"):
             text = ""
         elif text.startswith("/w/"):
@@ -157,6 +182,9 @@ class Agent:
         if real != self.root and not real.startswith(self.root + os.sep):
             raise BadRequest(400, "path escapes the box root")
         return full
+
+    def path(self, raw: str, *, allow_root: bool = False) -> str:
+        return self.raw_path(unquote(raw), allow_root=allow_root)
 
     def _job_path(self, name: str, ext: str) -> str:
         return os.path.join(self.jobs_dir, f"{name}.{ext}")
@@ -334,32 +362,44 @@ class Agent:
         return {"state": "killing", "already": False}
 
     def commit(self, req: dict[str, Any]) -> dict[str, Any]:
-        target = self.path(str(req.get("path") or ""))
-        upload = str(req.get("upload") or "")
-        want = str(req.get("sha") or "")
-        if not UPLOAD.fullmatch(upload):
-            raise BadRequest(400, "upload id must be 16 to 32 lowercase hex characters")
-        if not SHA.fullmatch(want):
-            raise BadRequest(400, "sha must be 64 lowercase hex characters")
-        part = target + PART + upload
-        if not os.path.exists(part):
-            if os.path.isfile(target) and file_sha(target) == want:
-                return {"size": os.path.getsize(target), "already": True}
-            raise BadRequest(404, "no upload with that id")
-        got = file_sha(part)
-        if got != want:
-            os.remove(part)
-            raise BadRequest(422, f"sha256 mismatch, got {got}")
-        if os.path.islink(target) or os.path.isdir(target):
-            raise BadRequest(409, "target is a folder or a link")
-        os.replace(part, target)
-        return {"size": os.path.getsize(target), "already": False}
+        with self.lock:
+            target = self.raw_path(str(req.get("path") or ""))
+            upload = str(req.get("upload") or "")
+            want = str(req.get("sha") or "")
+            if not UPLOAD.fullmatch(upload):
+                raise BadRequest(400, "upload id must be 16 to 32 lowercase hex characters")
+            if not SHA.fullmatch(want):
+                raise BadRequest(400, "sha must be 64 lowercase hex characters")
+            part = target + PART + upload
+            if not os.path.exists(part):
+                if os.path.isfile(target) and file_sha(target) == want:
+                    self._note_committed(upload)
+                    return {"size": os.path.getsize(target), "already": True}
+                raise BadRequest(404, "no upload with that id")
+            got = file_sha(part)
+            if got != want:
+                os.remove(part)
+                raise BadRequest(422, f"sha256 mismatch, got {got}")
+            if os.path.islink(target) or os.path.isdir(target):
+                raise BadRequest(409, "target is a folder or a link")
+            os.replace(part, target)
+            self._note_committed(upload)
+            return {"size": os.path.getsize(target), "already": False}
+
+    def _note_committed(self, upload: str) -> None:
+        # Bound memory: remember only the most recent 1024 committed upload ids.
+        self.committed[upload] = None
+        while len(self.committed) > 1024:
+            self.committed.popitem(last=False)
 
     def put(self, rest: str, q: dict[str, str], data: bytes) -> dict[str, Any]:
         target = self.path(rest)
         upload = q.get("upload", "")
         if not UPLOAD.fullmatch(upload):
             raise BadRequest(400, "upload id must be 16 to 32 lowercase hex characters")
+        with self.lock:
+            if upload in self.committed:
+                raise BadRequest(409, "upload already committed")
         offset = int(q.get("offset", "0"))
         total = int(q.get("total", "-1"))
         if offset < 0 or (total >= 0 and offset + len(data) > total):
@@ -543,8 +583,7 @@ class Agent:
                     with agent.lock:
                         return self.reply(200, agent.kill(rest))
                 if kind == "commit":
-                    with agent.lock:
-                        return self.reply(200, agent.commit(req))
+                    return self.reply(200, agent.commit(req))
                 if kind == "sh":
                     cmd = req.get("cmd")
                     if not isinstance(cmd, str):

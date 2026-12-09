@@ -27,11 +27,7 @@ def put(
 def get_one(
     env: ReadEnv, box: Attached, remote: str, local: str | None, budget: ExecutionBudget
 ) -> dict[str, Any]:
-    rel = (
-        rel_remote_dir(remote)
-        if remote.strip().strip("/") in ("", ".")
-        else rel_remote_path(remote)
-    )
+    rel = rel_remote_dir(remote)
     info = box.client.stat(rel, budget)
     if info is None:
         raise NotFound(

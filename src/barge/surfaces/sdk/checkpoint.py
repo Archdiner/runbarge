@@ -64,8 +64,10 @@ def _contained_dest(base: Path, rel_path: str) -> Path:
     clean = validate_rel_path(rel_path)
     base_resolved = base.resolve()
     candidate = base_resolved.joinpath(*clean.split("/"))
-    parent = candidate.parent.resolve() if candidate.parent.exists() else candidate.parent
-    if parent != base_resolved and base_resolved not in parent.parents:
+    # Resolve unconditionally: resolve() follows existing symlink ancestors even
+    # when the leaf subdirectories do not exist yet.
+    resolved = candidate.resolve()
+    if not resolved.is_relative_to(base_resolved):
         raise InvalidInput(f"{rel_path!r} escapes checkpoint directory {base}")
     if candidate.is_symlink():
         raise InvalidInput(f"{candidate} is a symlink; refusing to write through it")

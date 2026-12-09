@@ -16,9 +16,9 @@ from ..kernel.checkpoint import (
     CheckpointManifest,
     PresignedGrant,
     SyncPolicy,
-    can_accept_manifest,
     should_use_local_pull,
 )
+from ..kernel.failover import fenced_epoch_valid
 from ..kernel.ids import RelRemotePath, rel_remote_dir, rel_remote_path
 from ..kernel.outcome import CorruptState, DownloadFailed, InvalidInput
 from .client import BoxClient
@@ -61,10 +61,21 @@ def _read_manifest_file(path: Path) -> CheckpointManifest | None:
         raise CorruptState(f"corrupt checkpoint manifest at {path}: {exc}") from None
 
 
-def _fencing_cursor(existing: CheckpointManifest | None, active_epoch: int) -> tuple[int, int]:
-    if existing is not None and existing.epoch >= active_epoch:
-        return existing.epoch, existing.step
-    return active_epoch, -1
+def _check_run_id(
+    manifest: CheckpointManifest,
+    existing: CheckpointManifest | None,
+    expected_run_id: str | None,
+) -> None:
+    if expected_run_id is not None and manifest.run_id != expected_run_id:
+        raise InvalidInput(
+            f"refusing checkpoint from run_id={manifest.run_id!r}; "
+            f"expected run_id={expected_run_id!r}"
+        )
+    if existing is not None and existing.run_id != manifest.run_id:
+        raise InvalidInput(
+            f"refusing checkpoint from run_id={manifest.run_id!r}; "
+            f"stored run_id={existing.run_id!r}"
+        )
 
 
 def pull_checkpoint_local(
@@ -74,6 +85,7 @@ def pull_checkpoint_local(
     active_epoch: int,
     budget: ExecutionBudget,
     policy: SyncPolicy = DEFAULT_SYNC_POLICY,
+    expected_run_id: str | None = None,
 ) -> CheckpointManifest | None:
     """Pull a verified checkpoint from a box agent into an epoch-fenced local store."""
     manifest_remote = _remote_join(remote_ckpt_dir, "manifest.json")
@@ -90,18 +102,22 @@ def pull_checkpoint_local(
             raise DownloadFailed(f"remote manifest.json is invalid JSON: {exc}") from None
         manifest = CheckpointManifest.from_dict(raw)
 
+    if not fenced_epoch_valid(active_epoch, manifest.epoch):
+        raise InvalidInput(
+            f"refusing checkpoint from epoch={manifest.epoch}; active epoch is {active_epoch}"
+        )
+    existing = _read_manifest_file(local_store_dir / "latest.json")
+    _check_run_id(manifest, existing, expected_run_id)
+    if existing is not None:
+        if existing.epoch > manifest.epoch:
+            raise InvalidInput(
+                f"refusing stale checkpoint epoch={manifest.epoch}; stored epoch={existing.epoch}"
+            )
+        if existing.epoch == manifest.epoch and existing.step >= manifest.step:
+            return None
+
     if not should_use_local_pull(manifest, policy):
         return None
-
-    existing = _read_manifest_file(local_store_dir / "latest.json")
-    cur_epoch, cur_step = _fencing_cursor(existing, active_epoch)
-    if not can_accept_manifest(cur_epoch, cur_step, manifest):
-        if manifest.epoch == cur_epoch and manifest.step == cur_step:
-            return None
-        raise InvalidInput(
-            f"refusing stale checkpoint epoch={manifest.epoch} step={manifest.step}; "
-            f"current cursor is epoch={cur_epoch} step={cur_step}"
-        )
 
     dest_dir = local_store_dir / f"epoch_{manifest.epoch}" / f"step_{manifest.step}"
     dest_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -159,12 +175,38 @@ def restore_checkpoint_local(
 
 
 def _validate_grant(
-    grant: PresignedGrant, manifest: CheckpointManifest, now: float, label: str
+    grant: PresignedGrant,
+    manifest: CheckpointManifest,
+    now: float,
+    expected_rel_path: str,
+    active_epoch: int,
+    expected_run_id: str | None,
+    label: str,
 ) -> None:
+    if grant.step != manifest.step:
+        raise InvalidInput(
+            f"refusing mismatched step presigned grant for {label}: "
+            f"grant.step={grant.step}, manifest.step={manifest.step}"
+        )
+    if grant.rel_path != expected_rel_path:
+        raise InvalidInput(
+            f"refusing mismatched rel_path presigned grant for {label}: "
+            f"grant.rel_path={grant.rel_path}, expected={expected_rel_path}"
+        )
+    if grant.epoch != active_epoch:
+        raise InvalidInput(
+            f"refusing cross-epoch presigned grant for {label}: "
+            f"grant.epoch={grant.epoch}, active_epoch={active_epoch}"
+        )
     if grant.epoch != manifest.epoch:
         raise InvalidInput(
             f"refusing cross-epoch presigned grant for {label}: "
             f"grant.epoch={grant.epoch}, manifest.epoch={manifest.epoch}"
+        )
+    if expected_run_id is not None and manifest.run_id != expected_run_id:
+        raise InvalidInput(
+            f"refusing foreign run_id presigned grant for {label}: "
+            f"manifest.run_id={manifest.run_id}, expected={expected_run_id}"
         )
     if grant.expires_at <= now:
         raise InvalidInput(
@@ -181,16 +223,24 @@ def push_checkpoint_presigned(
     manifest_grant: PresignedGrant,
     now: float,
     budget: ExecutionBudget,
+    *,
+    active_epoch: int | None = None,
+    expected_run_id: str | None = None,
 ) -> int:
     """Upload checkpoint files then manifest.json last using epoch-scoped presigned PUT URLs."""
-    _validate_grant(manifest_grant, manifest, now, "manifest.json")
+    ref_epoch = manifest.epoch if active_epoch is None else active_epoch
+    _validate_grant(
+        manifest_grant, manifest, now, "manifest.json", ref_epoch, expected_run_id, "manifest.json"
+    )
 
     uploads: list[tuple[Path, str, str]] = []
     for entry in manifest.files:
         grant = grants.get(entry.rel_path)
         if grant is None:
             raise InvalidInput(f"missing presigned grant for {entry.rel_path}")
-        _validate_grant(grant, manifest, now, entry.rel_path)
+        _validate_grant(
+            grant, manifest, now, entry.rel_path, ref_epoch, expected_run_id, entry.rel_path
+        )
         local_path = contained(local_dir, entry.rel_path).path
         if not local_path.is_file():
             raise InvalidInput(f"checkpoint file {local_path} does not exist")
@@ -220,6 +270,12 @@ def push_checkpoint_presigned(
 
         retry(IdempotentOp(f"put {local_path.name}", put_file), budget)
 
+    if budget.now() >= manifest_grant.expires_at:
+        raise InvalidInput(
+            f"manifest presigned grant expired before upload: "
+            f"expires_at={manifest_grant.expires_at} <= now={budget.now()}"
+        )
+
     manifest_bytes = json.dumps(manifest.to_dict(), sort_keys=True, indent=2).encode("utf-8")
     manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
 
@@ -247,6 +303,7 @@ def pull_checkpoint_presigned(
     dest_dir: Path,
     active_epoch: int,
     budget: ExecutionBudget,
+    expected_run_id: str | None = None,
 ) -> CheckpointManifest:
     """Download manifest and files via presigned GET URLs and swap atomically."""
 
@@ -261,14 +318,22 @@ def pull_checkpoint_presigned(
         raise DownloadFailed(f"presigned manifest.json is invalid JSON: {exc}") from None
     manifest = CheckpointManifest.from_dict(parsed)
 
+    if not fenced_epoch_valid(active_epoch, manifest.epoch):
+        raise InvalidInput(
+            f"refusing checkpoint from epoch={manifest.epoch}; active epoch is {active_epoch}"
+        )
     existing = _read_manifest_file(dest_dir / "manifest.json") or _read_manifest_file(
         dest_dir / "latest.json"
     )
-    cur_epoch, cur_step = _fencing_cursor(existing, active_epoch)
-    if not can_accept_manifest(cur_epoch, cur_step, manifest):
+    _check_run_id(manifest, existing, expected_run_id)
+    if existing is not None and existing.epoch > manifest.epoch:
+        raise InvalidInput(
+            f"refusing stale checkpoint epoch={manifest.epoch}; stored epoch={existing.epoch}"
+        )
+    if existing is not None and existing.epoch == manifest.epoch and manifest.step <= existing.step:
         raise InvalidInput(
             f"refusing stale checkpoint epoch={manifest.epoch} step={manifest.step}; "
-            f"current cursor is epoch={cur_epoch} step={cur_step}"
+            f"stored step={existing.step}"
         )
 
     for entry in manifest.files:

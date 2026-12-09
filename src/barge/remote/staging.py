@@ -26,8 +26,11 @@ def contained(root: Path, rel: str) -> ContainedLocalPath:
     if not parts or any(p in (".", "..") for p in parts):
         raise InvalidInput(f"{rel!r} would land outside {root}")
     candidate = base.joinpath(*parts)
-    parent = candidate.parent.resolve() if candidate.parent.exists() else candidate.parent
-    if parent != base and base not in parent.parents:
+    # Resolve even when the leaf parent does not exist yet: resolve() follows
+    # every existing symlink ancestor, so root/link/new/deep escapes only if
+    # the resolved path leaves base.
+    resolved = candidate.resolve()
+    if not resolved.is_relative_to(base):
         raise InvalidInput(f"{rel!r} would land outside {root}")
     if candidate.is_symlink():
         raise InvalidInput(f"{candidate} is a symlink; barge will not write through it")
@@ -81,6 +84,9 @@ def staged_dir(dest: Path, token: str) -> Iterator[Path]:
     dest = dest.absolute()
     if dest.is_symlink():
         raise InvalidInput(f"{dest} is a symlink; barge will not replace it")
+    resolved = dest.resolve()
+    if resolved == Path("/") or resolved == Path.cwd().resolve():
+        raise InvalidInput(f"{dest} is the filesystem root or the current directory; pick a folder")
     stage = dest.with_name(f".{dest.name}.barge-get.{token}")
     old = dest.with_name(f".{dest.name}.barge-old.{token}")
     if stage.exists():
@@ -92,7 +98,11 @@ def staged_dir(dest: Path, token: str) -> Iterator[Path]:
         shutil.rmtree(stage, ignore_errors=True)
         raise
     if dest.exists():
-        os.replace(dest, old)
+        try:
+            os.replace(dest, old)
+        except OSError:
+            shutil.rmtree(stage, ignore_errors=True)
+            raise
     try:
         os.replace(stage, dest)
     except OSError:
@@ -100,8 +110,9 @@ def staged_dir(dest: Path, token: str) -> Iterator[Path]:
             os.replace(old, dest)
         shutil.rmtree(stage, ignore_errors=True)
         raise
-    if old.exists():
-        if old.is_dir():
-            shutil.rmtree(old)
-        else:
-            old.unlink()
+    if old.is_symlink():
+        old.unlink()
+    elif old.is_dir():
+        shutil.rmtree(old)
+    elif old.exists():
+        old.unlink()
