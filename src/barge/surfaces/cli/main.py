@@ -7,6 +7,7 @@ from typing import Any
 
 from ... import __version__
 from ...kernel.outcome import EXIT_CODES, Failure, InvalidInput, Kind, Outcome
+from ...kernel.settings import EXPERIMENTAL_ENV, experimental_enabled
 from ..registry import COMMAND_REGISTRY, NOTICE_EXEMPT, Arg, Command
 from . import io
 
@@ -22,10 +23,11 @@ class Parser(argparse.ArgumentParser):
         raise ArgumentError(f"{self.prog}: {message}")
 
 
-def _add(p: argparse.ArgumentParser, arg: Arg) -> None:
+def _add(p: argparse.ArgumentParser, arg: Arg, *, include_experimental: bool = False) -> None:
     kinds: dict[str, type] = {"str": str, "int": int, "float": float}
+    help_text = argparse.SUPPRESS if (arg.experimental and not include_experimental) else arg.help
     if arg.rest:
-        p.add_argument(arg.name, nargs=argparse.REMAINDER, help=arg.help)
+        p.add_argument(arg.name, nargs=argparse.REMAINDER, help=help_text)
         return
     if arg.flag is None:
         p.add_argument(
@@ -33,14 +35,14 @@ def _add(p: argparse.ArgumentParser, arg: Arg) -> None:
             nargs=None if arg.required else "?",
             default=arg.default,
             type=kinds.get(arg.kind, str),
-            help=arg.help,
+            help=help_text,
         )
         return
     dest = arg.name
     if arg.kind == "bool":
-        p.add_argument(arg.flag, dest=dest, action="store_true", help=arg.help)
+        p.add_argument(arg.flag, dest=dest, action="store_true", help=help_text)
     elif arg.many:
-        p.add_argument(arg.flag, dest=dest, action="append", default=[], help=arg.help)
+        p.add_argument(arg.flag, dest=dest, action="append", default=[], help=help_text)
     else:
         p.add_argument(
             arg.flag,
@@ -48,30 +50,69 @@ def _add(p: argparse.ArgumentParser, arg: Arg) -> None:
             type=kinds[arg.kind],
             default=arg.default,
             required=arg.required,
-            help=arg.help,
+            help=help_text,
         )
 
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser(*, include_experimental: bool | None = None) -> argparse.ArgumentParser:
+    if include_experimental is None:
+        include_experimental = experimental_enabled(os.environ)
     p = Parser(prog="barge", description="Rent Akash GPUs from an agent session.")
     p.add_argument("--version", action="version", version=f"barge {__version__}")
     p.add_argument("--json", action="store_true", help="one JSON document on stdout")
+    p.add_argument(
+        "--experimental",
+        action="store_true",
+        help="enable experimental commands and flags"
+        if include_experimental
+        else argparse.SUPPRESS,
+    )
     sub = p.add_subparsers(dest="verb", required=True, parser_class=Parser)
     for command in COMMAND_REGISTRY.values():
+        if command.experimental and not include_experimental:
+            continue
         sp = sub.add_parser(command.verb, help=command.help, description=command.help)
         for arg in command.args:
-            _add(sp, arg)
+            _add(sp, arg, include_experimental=include_experimental)
     return p
 
 
-def parse(argv: list[str]) -> tuple[str, dict[str, Any], bool]:
-    wants_json = "--json" in argv and ("--" not in argv or argv.index("--json") < argv.index("--"))
-    if wants_json:
-        cut = argv.index("--") if "--" in argv else len(argv)
-        argv = [a for a in argv[:cut] if a != "--json"] + argv[cut:]
-    ns = build_parser().parse_args(argv)
-    values = {k: v for k, v in vars(ns).items() if k not in ("verb", "json")}
-    return str(ns.verb), values, bool(ns.json or wants_json)
+def _first_verb(argv: list[str]) -> str | None:
+    cut = argv.index("--") if "--" in argv else len(argv)
+    for token in argv[:cut]:
+        if not token.startswith("-"):
+            return token
+    return None
+
+
+def parse(
+    argv: list[str], env_vars: Mapping[str, str] | None = None
+) -> tuple[str, dict[str, Any], bool, bool]:
+    env = os.environ if env_vars is None else env_vars
+    cut = argv.index("--") if "--" in argv else len(argv)
+    head, tail = argv[:cut], argv[cut:]
+    wants_json = "--json" in head
+    wants_experimental = "--experimental" in head
+    cleaned = [a for a in head if a not in ("--json", "--experimental")] + tail
+    allow_exp = experimental_enabled(env, flag=wants_experimental)
+    first = _first_verb(cleaned)
+    if (
+        first is not None
+        and first in COMMAND_REGISTRY
+        and COMMAND_REGISTRY[first].experimental
+        and not allow_exp
+    ):
+        raise InvalidInput(
+            f"{first} is experimental; pass --experimental or set {EXPERIMENTAL_ENV}=1"
+        )
+    ns = build_parser(include_experimental=allow_exp).parse_args(cleaned)
+    values = {k: v for k, v in vars(ns).items() if k not in ("verb", "json", "experimental")}
+    return (
+        str(ns.verb),
+        values,
+        bool(ns.json or wants_json),
+        bool(ns.experimental or wants_experimental),
+    )
 
 
 def deliver(verb: str, outcome: Outcome, as_json: bool) -> int:
@@ -185,12 +226,17 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(argv if argv is not None else [])
     as_json = "--json" in argv
     try:
-        verb, values, as_json = parse(argv)
+        verb, values, as_json, wants_experimental = parse(argv, os.environ)
     except ArgumentError as exc:
         return deliver("", invalid(str(exc)), as_json)
+    except InvalidInput as exc:
+        return deliver("", exc.outcome(), as_json)
+    run_env: Mapping[str, str] = (
+        {**os.environ, EXPERIMENTAL_ENV: "1"} if wants_experimental else os.environ
+    )
     with io.signals():
         try:
-            outcome = execute(verb, values, os.environ)
+            outcome = execute(verb, values, run_env)
         except io.Interrupted as exc:
             io.err(f"barge: stopped by signal {exc.signum}")
             return exc.exit_code

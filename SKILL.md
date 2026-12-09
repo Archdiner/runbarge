@@ -83,28 +83,32 @@ boxes; they report them.
   VRAM size (`model:ram`). `barge quote` reports `ram_gi` when providers
   advertise VRAM.
 
-## JSON output and exit codes
+## JSON output and exit codes (breaking changes in 0.2.0)
 
 Pass `--json` on any verb (for example `barge job exp1 train --json` or
 `barge ls --json`) to receive **one single JSON document on stdout**:
 `{"outcome": "...", "exit_code": 0, "message": "...", "next": [...], ...}`.
 Progress lines, logs, and notices go to stderr so stdout stays machine-parseable.
 
-Every outcome maps to a distinct exit code (`0` through `15`), plus `128 + sig`
-when terminated by an OS signal (for example `143` for `SIGTERM`, `130` for
-`SIGINT`):
+**Breaking change from 0.1.x:** In 0.2.0, `barge` no longer passes raw remote
+process exit codes straight through as CLI exit codes. Every outcome kind maps
+to a fixed, non-colliding exit code (`0` through `15`), including `1` for any
+non-zero remote job failure (`job_failed`, with the raw remote code in
+`job_exit` and the error message) and new code `15` (`unexpected_spend`) for
+`barge canary`. Termination by an OS signal exits `128 + sig` (for example
+`143` for `SIGTERM`, `130` for `SIGINT`):
 
 | Exit | Outcome | Meaning |
 |---|---|---|
 | `0` | `ok` | Command succeeded |
-| `1` | `job_failed` | Remote job exited non-zero (names job and exit code) |
-| `2` | `invalid_input` | Bad CLI flags, arguments, or names |
+| `1` | `job_failed` | Remote job exited non-zero (names job and raw `job_exit` code) |
+| `2` | `invalid_input` | Bad CLI flags, arguments, config, or names |
 | `3` | `job_lost` | Job lost to container restart or closed deployment |
 | `4` | `box_unreachable` | Box stopped answering for `--unreachable-min` (default 20) |
 | `5` | `close_unconfirmed` | Akash did not confirm close; inspect `barge ls` and `barge gc --yes` |
 | `6` | `budget_exceeded` | Hard `--budget` or daily `budget_usd_per_day` cap reached |
 | `7` | `download_failed` | `get` or SHA-256 verification failed |
-| `8` | `partial_inventory` | `jobs`, `cost`, `ls`, or `doctor` saw partial results |
+| `8` | `partial_inventory` | `jobs`, `cost`, `ls`, `status`, or `doctor` saw partial results |
 | `9` | `corrupt_state` | Damaged `store.db` or `installation.id`; run `barge doctor --repair` |
 | `10` | `no_offer` | No acceptable bids under cap or filters |
 | `11` | `start_failed` | Boot, setup, or `/health` timed out |
@@ -114,64 +118,6 @@ when terminated by an OS signal (for example `143` for `SIGTERM`, `130` for
 | `15` | `unexpected_spend` | `barge canary` found unexpected or still-billing deployments |
 
 Do not parse log markers; the exit code is written to disk by a wrapper.
-
-## Durable runs and checkpoint failover
-
-Use `barge run --durable --ckpt-dir ...` for long training runs so provider
-deaths automatically fail over to another provider from the last verified
-checkpoint:
-
-```bash
-barge run --durable --ckpt-dir ./ckpts --max-epochs 3 --every 60 \
-  --gpu a100:80Gi --max-usd-hr 1.0 --hours 3 --budget 2.50 \
-  --put train.py --get out/:/tmp/out -- python3 train.py
-```
-
-- Inside the container, `barge` exports `$BARGE_CKPT` (directory for
-  checkpoints) and `$BARGE_EPOCH` (`0`, `1`, ...).
-- `barge` periodically syncs `$BARGE_CKPT` to local `--ckpt-dir`, verifies
-  every file's SHA-256 against `manifest.json`, and enforces monotonic epoch
-  fencing.
-- On provider death (`job_lost`, `box_unreachable`, or `start_failed`), `barge`
-  denies the dead provider, provisions epoch `N + 1` within remaining budget,
-  restores the latest verified checkpoint to `$BARGE_CKPT`, and restarts the job.
-- User script errors (non-zero job exit) and image/setup failures do NOT trigger
-  failover; the box closes and fails fast (`job_failed` exit `1`, or
-  `start_failed` exit `11`).
-- Write checkpoint files under `$BARGE_CKPT` and atomically rename
-  `$BARGE_CKPT/manifest.json` with `step`, `epoch`, and a `files` map of
-  relative path to SHA-256 hex digest:
-
-```python
-import hashlib, json, os, pathlib
-
-ckpt = pathlib.Path(os.environ["BARGE_CKPT"])
-ckpt.mkdir(parents=True, exist_ok=True)
-epoch = int(os.environ["BARGE_EPOCH"])
-payload = b"weights-bytes"
-(ckpt / "weights.bin").write_bytes(payload)
-sha = hashlib.sha256(payload).hexdigest()
-tmp = ckpt / "manifest.json.tmp"
-tmp.write_text(json.dumps({"step": 1, "epoch": epoch, "files": {"weights.bin": sha}}))
-tmp.replace(ckpt / "manifest.json")
-```
-
-- For local/SDK checkpoint staging when `runbarge` is installed, you can also
-  use `barge.checkpoint(step, {"weights.bin": "weights.bin"})` and
-  `barge.latest_checkpoint()`.
-
-## Headless watching and webhooks
-
-For detached monitoring with optional HMAC-SHA256 webhook notifications
-(`X-Barge-Signature`):
-
-```bash
-barge watch exp1 train --every 30 --unreachable-min 20 \
-  --webhook https://example.com/hook --webhook-secret "$SECRET" --down
-```
-
-`barge run --durable` also accepts `--webhook URL` to emit `checkpoint`,
-`failover`, `budget_halted`, and `completed` events.
 
 ## Containers are disposable
 

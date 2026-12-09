@@ -8,6 +8,7 @@
         "unexpected",
         "closed_but_active"
       ],
+      "experimental": false,
       "mcp_tool": "canary",
       "mode": "read",
       "outcomes": [
@@ -23,6 +24,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -35,6 +37,7 @@
         "today_usd",
         "week_usd"
       ],
+      "experimental": false,
       "mcp_tool": "cost",
       "mode": "read",
       "outcomes": [
@@ -53,6 +56,7 @@
         "output",
         "receipt"
       ],
+      "experimental": false,
       "mcp_tool": null,
       "mode": "write",
       "outcomes": [
@@ -80,6 +84,7 @@
       "args": [
         {
           "default": false,
+          "experimental": false,
           "flag": "--repair",
           "kind": "bool",
           "many": false,
@@ -89,6 +94,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--install-id",
           "kind": "str",
           "many": false,
@@ -102,6 +108,7 @@
         "key_valid",
         "installation"
       ],
+      "experimental": false,
       "mcp_tool": "doctor",
       "mode": "read",
       "outcomes": [
@@ -117,6 +124,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -129,6 +137,7 @@
         "closed",
         "cost_usd"
       ],
+      "experimental": false,
       "mcp_tool": "down",
       "mode": "write",
       "outcomes": [
@@ -144,6 +153,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -153,6 +163,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -162,6 +173,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -171,6 +183,7 @@
         },
         {
           "default": false,
+          "experimental": false,
           "flag": "--resume",
           "kind": "bool",
           "many": false,
@@ -184,6 +197,7 @@
         "box",
         "existing"
       ],
+      "experimental": false,
       "mcp_tool": "run_job",
       "mode": "write",
       "outcomes": [
@@ -200,6 +214,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -209,6 +224,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -222,6 +238,7 @@
         "total",
         "truncated"
       ],
+      "experimental": false,
       "mcp_tool": "files",
       "mode": "read",
       "outcomes": [
@@ -238,6 +255,7 @@
       "args": [
         {
           "default": false,
+          "experimental": false,
           "flag": "--yes",
           "kind": "bool",
           "many": false,
@@ -251,6 +269,7 @@
         "would_close",
         "foreign"
       ],
+      "experimental": false,
       "mcp_tool": "gc",
       "mode": "write",
       "outcomes": [
@@ -266,6 +285,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -275,6 +295,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -284,6 +305,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -297,6 +319,7 @@
         "bytes",
         "files"
       ],
+      "experimental": false,
       "mcp_tool": "get",
       "mode": "write",
       "outcomes": [
@@ -314,6 +337,7 @@
       "args": [
         {
           "default": 10.0,
+          "experimental": false,
           "flag": "--budget-per-day",
           "kind": "float",
           "many": false,
@@ -323,6 +347,7 @@
         },
         {
           "default": false,
+          "experimental": false,
           "flag": "--require-pilot",
           "kind": "bool",
           "many": false,
@@ -332,6 +357,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--deny",
           "kind": "str",
           "many": false,
@@ -341,6 +367,7 @@
         },
         {
           "default": false,
+          "experimental": false,
           "flag": "--force",
           "kind": "bool",
           "many": false,
@@ -350,6 +377,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--config-path",
           "kind": "str",
           "many": false,
@@ -363,6 +391,7 @@
         "budget_usd_per_day",
         "require_pilot"
       ],
+      "experimental": false,
       "mcp_tool": null,
       "mode": "write",
       "outcomes": [
@@ -376,6 +405,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -385,6 +415,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -394,6 +425,7 @@
         },
         {
           "default": 4000,
+          "experimental": false,
           "flag": "--tail",
           "kind": "int",
           "many": false,
@@ -407,6 +439,7 @@
         "exit",
         "log"
       ],
+      "experimental": false,
       "mcp_tool": "job_status",
       "mode": "read",
       "outcomes": [
@@ -423,6 +456,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -436,6 +470,7 @@
         "unreachable_boxes",
         "starting_boxes"
       ],
+      "experimental": false,
       "mcp_tool": "jobs",
       "mode": "read",
       "outcomes": [
@@ -451,6 +486,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -460,6 +496,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -472,6 +509,7 @@
         "state",
         "already"
       ],
+      "experimental": false,
       "mcp_tool": "kill",
       "mode": "write",
       "outcomes": [
@@ -488,6 +526,7 @@
       "args": [
         {
           "default": false,
+          "experimental": false,
           "flag": "--providers",
           "kind": "bool",
           "many": false,
@@ -499,6 +538,7 @@
       "data_keys": [
         "rows"
       ],
+      "experimental": false,
       "mcp_tool": "ledger",
       "mode": "read",
       "outcomes": [
@@ -515,6 +555,7 @@
         "stored",
         "valid"
       ],
+      "experimental": false,
       "mcp_tool": null,
       "mode": "write",
       "outcomes": [
@@ -529,6 +570,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -538,6 +580,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -547,6 +590,7 @@
         },
         {
           "default": 4000,
+          "experimental": false,
           "flag": "--tail",
           "kind": "int",
           "many": false,
@@ -558,6 +602,7 @@
       "data_keys": [
         "log"
       ],
+      "experimental": false,
       "mcp_tool": null,
       "mode": "read",
       "outcomes": [
@@ -577,6 +622,7 @@
         "ours_open",
         "untracked_active_dseq"
       ],
+      "experimental": false,
       "mcp_tool": "list_active",
       "mode": "read",
       "outcomes": [
@@ -590,6 +636,7 @@
     {
       "args": [],
       "data_keys": [],
+      "experimental": false,
       "mcp_tool": null,
       "mode": "write",
       "outcomes": [
@@ -602,6 +649,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -611,6 +659,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -620,6 +669,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -632,6 +682,7 @@
         "path",
         "bytes"
       ],
+      "experimental": false,
       "mcp_tool": "put",
       "mode": "write",
       "outcomes": [
@@ -648,6 +699,7 @@
       "args": [
         {
           "default": "a100,h100,rtx4090,l40s,a6000,rtx3090",
+          "experimental": false,
           "flag": "--gpu",
           "kind": "str",
           "many": false,
@@ -657,6 +709,7 @@
         },
         {
           "default": 1,
+          "experimental": false,
           "flag": "--gpus",
           "kind": "int",
           "many": false,
@@ -666,6 +719,7 @@
         },
         {
           "default": 8.0,
+          "experimental": false,
           "flag": "--cpu",
           "kind": "float",
           "many": false,
@@ -675,6 +729,7 @@
         },
         {
           "default": "48Gi",
+          "experimental": false,
           "flag": "--mem",
           "kind": "str",
           "many": false,
@@ -684,6 +739,7 @@
         },
         {
           "default": "60Gi",
+          "experimental": false,
           "flag": "--disk",
           "kind": "str",
           "many": false,
@@ -693,6 +749,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--persist",
           "kind": "str",
           "many": false,
@@ -702,6 +759,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--image",
           "kind": "str",
           "many": false,
@@ -711,6 +769,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--preset",
           "kind": "str",
           "many": false,
@@ -720,6 +779,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--setup",
           "kind": "str",
           "many": false,
@@ -729,6 +789,7 @@
         },
         {
           "default": 3.0,
+          "experimental": false,
           "flag": "--hours",
           "kind": "float",
           "many": false,
@@ -738,6 +799,7 @@
         },
         {
           "default": 0,
+          "experimental": false,
           "flag": "--max-uact",
           "kind": "int",
           "many": false,
@@ -747,6 +809,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--deny",
           "kind": "str",
           "many": false,
@@ -756,6 +819,7 @@
         },
         {
           "default": 2,
+          "experimental": false,
           "flag": "--retries",
           "kind": "int",
           "many": false,
@@ -765,6 +829,7 @@
         },
         {
           "default": 0.0,
+          "experimental": false,
           "flag": "--start-timeout",
           "kind": "float",
           "many": false,
@@ -774,6 +839,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": "--budget",
           "kind": "float",
           "many": false,
@@ -783,6 +849,7 @@
         },
         {
           "default": false,
+          "experimental": false,
           "flag": "--require-pilot",
           "kind": "bool",
           "many": false,
@@ -792,6 +859,7 @@
         },
         {
           "default": 1.0,
+          "experimental": false,
           "flag": "--max-usd-hr",
           "kind": "float",
           "many": false,
@@ -803,6 +871,7 @@
       "data_keys": [
         "bids"
       ],
+      "experimental": false,
       "mcp_tool": "quote",
       "mode": "write",
       "outcomes": [
@@ -819,6 +888,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -832,6 +902,7 @@
         "attempts",
         "closed_verified"
       ],
+      "experimental": false,
       "mcp_tool": "receipt",
       "mode": "read",
       "outcomes": [
@@ -846,6 +917,7 @@
       "args": [
         {
           "default": "",
+          "experimental": false,
           "flag": "--name",
           "kind": "str",
           "many": false,
@@ -855,6 +927,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": "--put",
           "kind": "str",
           "many": true,
@@ -864,6 +937,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": "--get",
           "kind": "str",
           "many": true,
@@ -873,6 +947,7 @@
         },
         {
           "default": 60.0,
+          "experimental": false,
           "flag": "--every",
           "kind": "float",
           "many": false,
@@ -882,6 +957,7 @@
         },
         {
           "default": 20.0,
+          "experimental": false,
           "flag": "--unreachable-min",
           "kind": "float",
           "many": false,
@@ -891,6 +967,7 @@
         },
         {
           "default": false,
+          "experimental": false,
           "flag": "--resume",
           "kind": "bool",
           "many": false,
@@ -900,6 +977,7 @@
         },
         {
           "default": false,
+          "experimental": true,
           "flag": "--durable",
           "kind": "bool",
           "many": false,
@@ -909,6 +987,7 @@
         },
         {
           "default": "",
+          "experimental": true,
           "flag": "--ckpt-dir",
           "kind": "str",
           "many": false,
@@ -918,6 +997,7 @@
         },
         {
           "default": 3,
+          "experimental": true,
           "flag": "--max-epochs",
           "kind": "int",
           "many": false,
@@ -927,6 +1007,7 @@
         },
         {
           "default": "",
+          "experimental": true,
           "flag": "--webhook",
           "kind": "str",
           "many": false,
@@ -936,6 +1017,7 @@
         },
         {
           "default": "a100,h100,rtx4090,l40s,a6000,rtx3090",
+          "experimental": false,
           "flag": "--gpu",
           "kind": "str",
           "many": false,
@@ -945,6 +1027,7 @@
         },
         {
           "default": 1,
+          "experimental": false,
           "flag": "--gpus",
           "kind": "int",
           "many": false,
@@ -954,6 +1037,7 @@
         },
         {
           "default": 8.0,
+          "experimental": false,
           "flag": "--cpu",
           "kind": "float",
           "many": false,
@@ -963,6 +1047,7 @@
         },
         {
           "default": "48Gi",
+          "experimental": false,
           "flag": "--mem",
           "kind": "str",
           "many": false,
@@ -972,6 +1057,7 @@
         },
         {
           "default": "60Gi",
+          "experimental": false,
           "flag": "--disk",
           "kind": "str",
           "many": false,
@@ -981,6 +1067,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--persist",
           "kind": "str",
           "many": false,
@@ -990,6 +1077,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--image",
           "kind": "str",
           "many": false,
@@ -999,6 +1087,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--preset",
           "kind": "str",
           "many": false,
@@ -1008,6 +1097,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--setup",
           "kind": "str",
           "many": false,
@@ -1017,6 +1107,7 @@
         },
         {
           "default": 3.0,
+          "experimental": false,
           "flag": "--hours",
           "kind": "float",
           "many": false,
@@ -1026,6 +1117,7 @@
         },
         {
           "default": 0,
+          "experimental": false,
           "flag": "--max-uact",
           "kind": "int",
           "many": false,
@@ -1035,6 +1127,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--deny",
           "kind": "str",
           "many": false,
@@ -1044,6 +1137,7 @@
         },
         {
           "default": 2,
+          "experimental": false,
           "flag": "--retries",
           "kind": "int",
           "many": false,
@@ -1053,6 +1147,7 @@
         },
         {
           "default": 0.0,
+          "experimental": false,
           "flag": "--start-timeout",
           "kind": "float",
           "many": false,
@@ -1062,6 +1157,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": "--budget",
           "kind": "float",
           "many": false,
@@ -1071,6 +1167,7 @@
         },
         {
           "default": false,
+          "experimental": false,
           "flag": "--require-pilot",
           "kind": "bool",
           "many": false,
@@ -1080,6 +1177,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": "--max-usd-hr",
           "kind": "float",
           "many": false,
@@ -1089,6 +1187,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -1102,6 +1201,7 @@
         "job_exit",
         "receipt"
       ],
+      "experimental": false,
       "mcp_tool": null,
       "mode": "write",
       "outcomes": [
@@ -1129,6 +1229,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -1138,6 +1239,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -1147,6 +1249,7 @@
         },
         {
           "default": 50.0,
+          "experimental": false,
           "flag": "--timeout",
           "kind": "float",
           "many": false,
@@ -1160,6 +1263,7 @@
         "out",
         "err"
       ],
+      "experimental": false,
       "mcp_tool": "sh",
       "mode": "write",
       "outcomes": [
@@ -1177,6 +1281,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -1186,6 +1291,7 @@
         },
         {
           "default": ".",
+          "experimental": false,
           "flag": "--path",
           "kind": "str",
           "many": false,
@@ -1195,6 +1301,7 @@
         },
         {
           "default": false,
+          "experimental": false,
           "flag": "--force",
           "kind": "bool",
           "many": false,
@@ -1207,6 +1314,7 @@
         "skill",
         "agents"
       ],
+      "experimental": false,
       "mcp_tool": null,
       "mode": "write",
       "outcomes": [
@@ -1220,6 +1328,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -1233,6 +1342,7 @@
         "dseq",
         "url"
       ],
+      "experimental": false,
       "mcp_tool": "status",
       "mode": "read",
       "outcomes": [
@@ -1247,6 +1357,7 @@
       "args": [
         {
           "default": false,
+          "experimental": false,
           "flag": "--yes",
           "kind": "bool",
           "many": false,
@@ -1256,6 +1367,7 @@
         },
         {
           "default": false,
+          "experimental": false,
           "flag": "--purge",
           "kind": "bool",
           "many": false,
@@ -1268,6 +1380,7 @@
         "keyring_removed",
         "state_removed"
       ],
+      "experimental": false,
       "mcp_tool": null,
       "mode": "write",
       "outcomes": [
@@ -1281,6 +1394,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -1290,6 +1404,7 @@
         },
         {
           "default": "a100,h100,rtx4090,l40s,a6000,rtx3090",
+          "experimental": false,
           "flag": "--gpu",
           "kind": "str",
           "many": false,
@@ -1299,6 +1414,7 @@
         },
         {
           "default": 1,
+          "experimental": false,
           "flag": "--gpus",
           "kind": "int",
           "many": false,
@@ -1308,6 +1424,7 @@
         },
         {
           "default": 8.0,
+          "experimental": false,
           "flag": "--cpu",
           "kind": "float",
           "many": false,
@@ -1317,6 +1434,7 @@
         },
         {
           "default": "48Gi",
+          "experimental": false,
           "flag": "--mem",
           "kind": "str",
           "many": false,
@@ -1326,6 +1444,7 @@
         },
         {
           "default": "60Gi",
+          "experimental": false,
           "flag": "--disk",
           "kind": "str",
           "many": false,
@@ -1335,6 +1454,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--persist",
           "kind": "str",
           "many": false,
@@ -1344,6 +1464,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--image",
           "kind": "str",
           "many": false,
@@ -1353,6 +1474,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--preset",
           "kind": "str",
           "many": false,
@@ -1362,6 +1484,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--setup",
           "kind": "str",
           "many": false,
@@ -1371,6 +1494,7 @@
         },
         {
           "default": 3.0,
+          "experimental": false,
           "flag": "--hours",
           "kind": "float",
           "many": false,
@@ -1380,6 +1504,7 @@
         },
         {
           "default": 0,
+          "experimental": false,
           "flag": "--max-uact",
           "kind": "int",
           "many": false,
@@ -1389,6 +1514,7 @@
         },
         {
           "default": "",
+          "experimental": false,
           "flag": "--deny",
           "kind": "str",
           "many": false,
@@ -1398,6 +1524,7 @@
         },
         {
           "default": 2,
+          "experimental": false,
           "flag": "--retries",
           "kind": "int",
           "many": false,
@@ -1407,6 +1534,7 @@
         },
         {
           "default": 0.0,
+          "experimental": false,
           "flag": "--start-timeout",
           "kind": "float",
           "many": false,
@@ -1416,6 +1544,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": "--budget",
           "kind": "float",
           "many": false,
@@ -1425,6 +1554,7 @@
         },
         {
           "default": false,
+          "experimental": false,
           "flag": "--require-pilot",
           "kind": "bool",
           "many": false,
@@ -1434,6 +1564,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": "--max-usd-hr",
           "kind": "float",
           "many": false,
@@ -1443,6 +1574,7 @@
         },
         {
           "default": false,
+          "experimental": false,
           "flag": "--dry-run",
           "kind": "bool",
           "many": false,
@@ -1461,6 +1593,7 @@
         "hours",
         "run_id"
       ],
+      "experimental": false,
       "mcp_tool": "up",
       "mode": "write",
       "outcomes": [
@@ -1482,6 +1615,7 @@
       "args": [
         {
           "default": false,
+          "experimental": false,
           "flag": "--check",
           "kind": "bool",
           "many": false,
@@ -1495,6 +1629,7 @@
         "latest",
         "update_available"
       ],
+      "experimental": false,
       "mcp_tool": null,
       "mode": "write",
       "outcomes": [
@@ -1508,6 +1643,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -1517,6 +1653,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -1526,6 +1663,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": "--get",
           "kind": "str",
           "many": true,
@@ -1535,6 +1673,7 @@
         },
         {
           "default": 60.0,
+          "experimental": false,
           "flag": "--every",
           "kind": "float",
           "many": false,
@@ -1544,6 +1683,7 @@
         },
         {
           "default": 20.0,
+          "experimental": false,
           "flag": "--unreachable-min",
           "kind": "float",
           "many": false,
@@ -1553,6 +1693,7 @@
         },
         {
           "default": false,
+          "experimental": false,
           "flag": "--down",
           "kind": "bool",
           "many": false,
@@ -1566,6 +1707,7 @@
         "job_exit",
         "outputs"
       ],
+      "experimental": false,
       "mcp_tool": "wait_job",
       "mode": "write",
       "outcomes": [
@@ -1588,6 +1730,7 @@
       "args": [
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -1597,6 +1740,7 @@
         },
         {
           "default": null,
+          "experimental": false,
           "flag": null,
           "kind": "str",
           "many": false,
@@ -1606,6 +1750,7 @@
         },
         {
           "default": 30.0,
+          "experimental": false,
           "flag": "--every",
           "kind": "float",
           "many": false,
@@ -1615,6 +1760,7 @@
         },
         {
           "default": 20.0,
+          "experimental": false,
           "flag": "--unreachable-min",
           "kind": "float",
           "many": false,
@@ -1624,6 +1770,7 @@
         },
         {
           "default": "",
+          "experimental": true,
           "flag": "--webhook",
           "kind": "str",
           "many": false,
@@ -1633,6 +1780,7 @@
         },
         {
           "default": "",
+          "experimental": true,
           "flag": "--webhook-secret",
           "kind": "str",
           "many": false,
@@ -1642,6 +1790,7 @@
         },
         {
           "default": false,
+          "experimental": false,
           "flag": "--down",
           "kind": "bool",
           "many": false,
@@ -1654,6 +1803,7 @@
         "job_phase",
         "job_exit"
       ],
+      "experimental": true,
       "mcp_tool": null,
       "mode": "write",
       "outcomes": [

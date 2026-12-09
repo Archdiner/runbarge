@@ -58,6 +58,16 @@ FILE_NUMBERS = tuple(ENV_NUMBERS.values())
 CONFIG_FILE_KEYS: frozenset[str] = frozenset(
     (*FILE_NUMBERS, "api_key", "state_dir", "deny", "require_pilot")
 )
+EXPERIMENTAL_ENV = "BARGE_EXPERIMENTAL"
+
+
+def experimental_enabled(env: Mapping[str, str] | None = None, *, flag: bool = False) -> bool:
+    """Return True only when experimental features are explicitly opted into."""
+    if flag:
+        return True
+    if env is None:
+        return False
+    return (env.get(EXPERIMENTAL_ENV) or "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _number(raw: Any, name: str) -> float:

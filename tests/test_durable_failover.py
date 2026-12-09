@@ -4,6 +4,7 @@ import hashlib
 import json
 import sys
 import unittest
+import unittest.mock
 from typing import Any
 
 from fakes import Provider, world
@@ -118,6 +119,13 @@ class FailoverKernelUnitTest(unittest.TestCase):
 
 
 class DurableFailoverTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._exp = unittest.mock.patch.dict("os.environ", {"BARGE_EXPERIMENTAL": "1"})
+        self._exp.start()
+
+    def tearDown(self) -> None:
+        self._exp.stop()
+
     def test_provider_death_fails_over_and_restores_checkpoint(self) -> None:
         with world() as w:
             w.akash.providers = [

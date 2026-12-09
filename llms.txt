@@ -4,40 +4,67 @@ Cheap, restart-tolerant GPU boxes on Akash. HTTPS on 443 only.
 
 ## Install
 
-pip install -e .
+pipx install runbarge
 export AKASH_API_KEY=...   # console.akash.network -> Settings -> API Keys
+barge init
 
 ## Commands
 
 barge quote --gpu a100,h100 --max-usd-hr 1.0
-barge up NAME --gpu a100,h100 --hours 3 --max-usd-hr 1.0 --persist 50Gi
+barge up NAME --gpu a100:80Gi --preset pytorch --hours 3 --max-usd-hr 1.0 --budget 2.50 --persist 50Gi
 barge put NAME local [remote]
 barge get NAME remote [local]
+barge files NAME [path] --json
 barge sh NAME "short command"
 barge exec NAME JOB --resume "long command"
-barge job NAME JOB
-barge jobs NAME
+barge job NAME JOB --json
+barge jobs [NAME] --json
 barge kill NAME JOB
 barge wait NAME JOB --get out/:./out --down
-barge cost NAME
+barge cost [NAME]
 barge status NAME
+barge receipt NAME
 barge down NAME
-barge ls
+barge ls --json
+barge canary --json
 barge gc --yes
 barge ledger --providers
+barge doctor --json
 barge mcp
+
+## Exit codes (breaking changes in 0.2.0)
+
+Every outcome kind has a fixed, non-colliding exit code (0 through 15), plus
+128 + sig on OS signal termination (130 SIGINT, 143 SIGTERM). Raw remote job
+exit codes are reported in JSON (`job_exit`) and messages; any non-zero job
+exit returns CLI code 1 (`job_failed`). Code 15 (`unexpected_spend`) is new in
+0.2.0 for `barge canary`.
+
+- 0: ok
+- 1: job_failed (remote job exited non-zero; raw code in `job_exit`)
+- 2: invalid_input (bad CLI flags, arguments, config, or names)
+- 3: job_lost (lost to container restart or closed deployment)
+- 4: box_unreachable (box stopped answering)
+- 5: close_unconfirmed (Akash did not confirm close; run `barge ls` and `barge gc --yes`)
+- 6: budget_exceeded (hard `--budget` or daily cap reached)
+- 7: download_failed (`get` or SHA-256 verification failed)
+- 8: partial_inventory (partial results on unreachable box or Console outage)
+- 9: corrupt_state (damaged `store.db` or `installation.id`; run `barge doctor --repair`)
+- 10: no_offer (no usable bids under cap or filters)
+- 11: start_failed (boot, setup, or `/health` timed out)
+- 12: cancelled (stopped by user or runtime deadline)
+- 13: akash_rejected (Console API rejected request or key)
+- 14: not_found (box, job, or remote path does not exist)
+- 15: unexpected_spend (`barge canary` found unexpected or still-billing deployments)
 
 ## Rules
 
 - Always pass --hours and --max-usd-hr to up or run. Prefer --budget for a hard total.
-- up and run rent. exec, put, get, sh, logs, job, jobs, kill, wait, cost,
-  status and down only attach and never spend.
-- Pin GPU models. --gpu any can take an 8 GB card.
+- up and run rent. exec, put, get, files, sh, job, jobs, kill, wait, cost,
+  status, receipt, and down only attach and never spend.
+- Pin GPU models (for example `--gpu a100:80Gi`). `--gpu any` can take an 8 GB card.
 - Use --persist for anything over a few minutes. /w survives restarts.
-- run --resume reruns the same command after a restart; the job must
-  resume from its own checkpoint.
-- wait returns the job's exit code, 3 if lost to a restart, 4 if unreachable.
-- Start wait --get --down in the background right after run. The GPU stops
-  billing when outputs are safe.
-- Run ls after teardown before saying nothing is running.
+- Port 8000 belongs to the box agent. Serve user models on 8081.
+- Directory `get` replaces the target directory atomically; always pass a dedicated subfolder, not `.` or `$HOME`.
+- Run `barge canary --json` after teardown and verify `ours == 0` (and `active == 0` on a dedicated account).
 - The provider can read the container and the SDL. Do not upload secrets.

@@ -102,11 +102,6 @@ class ColdAgentEvalTest(unittest.TestCase):
             "active == 0",
             "barge init",
             "config.toml",
-            "barge watch",
-            "--durable",
-            "--ckpt-dir",
-            "$BARGE_CKPT",
-            "barge.checkpoint(",
             "--preset vllm|pytorch|whisper",
             "--gpu a100:80Gi",
             "barge doctor --repair",
@@ -115,11 +110,22 @@ class ColdAgentEvalTest(unittest.TestCase):
             "--json",
             "128 + sig",
             "0` through `15`",
+            "Breaking change from 0.1.x",
         )
         for token in required_tokens:
             self.assertIn(token, text, f"SKILL.md missing {token!r}")
         for code in range(16):
             self.assertIn(f"| `{code}` |", text, f"SKILL.md missing exit code {code}")
+        forbidden_experimental = (
+            "barge watch",
+            "--durable",
+            "--ckpt-dir",
+            "$BARGE_CKPT",
+            "barge.checkpoint(",
+            "--webhook",
+        )
+        for token in forbidden_experimental:
+            self.assertNotIn(token, text, f"SKILL.md leaked experimental token {token!r}")
 
 
 if __name__ == "__main__":

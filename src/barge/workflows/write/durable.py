@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import shlex
 from collections.abc import Callable, Sequence
@@ -50,6 +51,7 @@ from ...kernel.outcome import (
     ok,
 )
 from ...kernel.records import AttemptRecord, RunRecord
+from ...kernel.settings import EXPERIMENTAL_ENV, experimental_enabled
 from ...kernel.spec import BoxSpec
 from ...kernel.state import (
     JOB_TERMINAL,
@@ -718,8 +720,15 @@ def run_durable(
     unreachable_min: float = 0.5,
     budget: ExecutionBudget,
     on_event: EventHook | None = None,
+    experimental: bool | None = None,
 ) -> Outcome:
     """Run a job with automatic checkpoint sync, epoch fencing, and provider-death failover."""
+    enabled = experimental if experimental is not None else experimental_enabled(os.environ)
+    if not enabled:
+        raise InvalidInput(
+            "durable failover and $BARGE_CKPT sync are experimental; "
+            f"pass --experimental or set {EXPERIMENTAL_ENV}=1"
+        )
     if max_epochs < 1:
         raise InvalidInput("max_epochs must be 1 or more")
     if sync_every_s <= 0:

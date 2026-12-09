@@ -21,10 +21,19 @@ from ..kernel.checkpoint import (
 from ..kernel.failover import fenced_epoch_valid
 from ..kernel.ids import RelRemotePath, rel_remote_dir, rel_remote_path
 from ..kernel.outcome import CorruptState, DownloadFailed, InvalidInput
+from ..kernel.settings import EXPERIMENTAL_ENV, experimental_enabled
 from .client import BoxClient
 from .staging import contained, local_target, sha256_file, staged_dir
 
 DEFAULT_SYNC_POLICY = SyncPolicy()
+
+
+def _require_experimental(experimental: bool | None) -> None:
+    enabled = experimental if experimental is not None else experimental_enabled(os.environ)
+    if not enabled:
+        raise InvalidInput(
+            f"$BARGE_CKPT sync is experimental; pass --experimental or set {EXPERIMENTAL_ENV}=1"
+        )
 
 
 def _remote_join(base: str, rel: str) -> RelRemotePath:
@@ -86,8 +95,11 @@ def pull_checkpoint_local(
     budget: ExecutionBudget,
     policy: SyncPolicy = DEFAULT_SYNC_POLICY,
     expected_run_id: str | None = None,
+    *,
+    experimental: bool | None = None,
 ) -> CheckpointManifest | None:
     """Pull a verified checkpoint from a box agent into an epoch-fenced local store."""
+    _require_experimental(experimental)
     manifest_remote = _remote_join(remote_ckpt_dir, "manifest.json")
     stat = client.stat(manifest_remote, budget)
     if stat is None or stat.get("isdir"):
@@ -145,8 +157,11 @@ def restore_checkpoint_local(
     local_store_dir: Path,
     remote_ckpt_dir: str,
     budget: ExecutionBudget,
+    *,
+    experimental: bool | None = None,
 ) -> CheckpointManifest | None:
     """Restore the latest verified local checkpoint to a remote box, manifest last."""
+    _require_experimental(experimental)
     manifest = _read_manifest_file(local_store_dir / "latest.json")
     if manifest is None:
         return None
@@ -226,8 +241,10 @@ def push_checkpoint_presigned(
     *,
     active_epoch: int | None = None,
     expected_run_id: str | None = None,
+    experimental: bool | None = None,
 ) -> int:
     """Upload checkpoint files then manifest.json last using epoch-scoped presigned PUT URLs."""
+    _require_experimental(experimental)
     ref_epoch = manifest.epoch if active_epoch is None else active_epoch
     _validate_grant(
         manifest_grant, manifest, now, "manifest.json", ref_epoch, expected_run_id, "manifest.json"
@@ -304,8 +321,11 @@ def pull_checkpoint_presigned(
     active_epoch: int,
     budget: ExecutionBudget,
     expected_run_id: str | None = None,
+    *,
+    experimental: bool | None = None,
 ) -> CheckpointManifest:
     """Download manifest and files via presigned GET URLs and swap atomically."""
+    _require_experimental(experimental)
 
     def fetch_manifest(timeout: float) -> bytes:
         resp = transport.send("GET", manifest_url, timeout=timeout)

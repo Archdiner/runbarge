@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from ...kernel.outcome import (
     InvalidInput,
     Outcome,
 )
+from ...kernel.settings import EXPERIMENTAL_ENV, experimental_enabled
 from ...store.files import write_json
 from ..attach import attach
 from ..env import WriteEnv
@@ -25,12 +27,30 @@ from . import jobs
 
 
 class WebhookNotifier:
-    """Best-effort HTTP webhook emitter with optional HMAC-SHA256 signatures."""
+    """Best-effort HTTP webhook emitter with optional HMAC-SHA256 signatures.
 
-    def __init__(self, transport: Transport, url: str, secret: str = "") -> None:
+    Webhooks are experimental and completely inert unless opted in via
+    ``BARGE_EXPERIMENTAL=1`` or ``experimental=True``.
+    """
+
+    def __init__(
+        self,
+        transport: Transport,
+        url: str,
+        secret: str = "",
+        *,
+        experimental: bool | None = None,
+    ) -> None:
+        self.experimental = (
+            experimental if experimental is not None else experimental_enabled(os.environ)
+        )
         self.transport = transport
-        self.url = url.strip()
-        self.secret = secret
+        if not self.experimental:
+            self.url = ""
+            self.secret = ""
+        else:
+            self.url = url.strip()
+            self.secret = secret
 
     def notify(
         self,
@@ -39,7 +59,7 @@ class WebhookNotifier:
         timeout: float = 10.0,
     ) -> bool:
         """Send an event JSON payload via Transport, returning False on delivery error."""
-        if not self.url:
+        if not self.experimental or not self.url:
             return False
         body = json.dumps(
             {"event": event, "payload": dict(payload)},
@@ -252,8 +272,14 @@ def watch_detached(
     webhook_url: str = "",
     webhook_secret: str = "",
     close_on_done: bool = True,
+    experimental: bool | None = None,
 ) -> Outcome:
     """Watch a running job headlessly, emit webhook events, and persist status atomically."""
+    enabled = experimental if experimental is not None else experimental_enabled(os.environ)
+    if not enabled:
+        raise InvalidInput(
+            f"watch is experimental; pass --experimental or set {EXPERIMENTAL_ENV}=1"
+        )
     try:
         attach(env, name)
     except Failure as exc:
@@ -261,7 +287,9 @@ def watch_detached(
 
     status_path = _status_path(env, name)
     notifier = (
-        WebhookNotifier(env.transport, webhook_url, webhook_secret) if webhook_url.strip() else None
+        WebhookNotifier(env.transport, webhook_url, webhook_secret, experimental=True)
+        if webhook_url.strip()
+        else None
     )
     started_at = env.clock.now()
     events: list[dict[str, Any]] = []

@@ -40,6 +40,12 @@ from barge.surfaces.sdk.checkpoint import (
     latest_checkpoint,
 )
 
+
+@pytest.fixture(autouse=True)
+def _enable_experimental(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BARGE_EXPERIMENTAL", "1")
+
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 

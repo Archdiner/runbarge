@@ -649,6 +649,7 @@ def _scenario_3_mid_run_provider_death_failover(
         )
         proc, doc = sb.run_cli(
             "run",
+            "--experimental",
             "--durable",
             "--ckpt-dir",
             str(ckpt_dir),
@@ -719,6 +720,7 @@ def _scenario_4_broken_user_script_fast_fail(
     if runner_cmd is None:
         proc, doc = sb.run_cli(
             "run",
+            "--experimental",
             "--durable",
             "--ckpt-dir",
             str(sb.workspace / "ckpts"),

@@ -32,6 +32,11 @@ from barge.surfaces.sdk.checkpoint import checkpoint
 from barge.workflows.write.transfer import get_one
 
 
+@pytest.fixture(autouse=True)
+def _enable_experimental(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BARGE_EXPERIMENTAL", "1")
+
+
 def _budget(seconds: float = 30.0) -> ExecutionBudget:
     clock = SystemClock()
     return ExecutionBudget(deadline=clock.now() + seconds, clock=clock)

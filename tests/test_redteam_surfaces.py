@@ -134,7 +134,12 @@ class TestServeRecipeHealthProbe:
 class TestDurableRunSurface:
     def test_handler_adds_job_phase_and_exit_to_durable_data(self) -> None:
         with world() as w:
-            ctx = Context(w.env, "AKASH_API_KEY", {"AKASH_API_KEY": KEY}, lambda: KEY)
+            ctx = Context(
+                w.env,
+                "AKASH_API_KEY",
+                {"AKASH_API_KEY": KEY, "BARGE_EXPERIMENTAL": "1"},
+                lambda: KEY,
+            )
             values: dict[str, Any] = {
                 "name": "dr1",
                 "gpu": "rtx4090",
@@ -175,6 +180,7 @@ class TestDurableRunSurface:
                 w.env,
                 [
                     "run",
+                    "--experimental",
                     "--name",
                     "dr1",
                     "--gpu",
@@ -205,6 +211,7 @@ class TestDurableRunSurface:
                 w.env,
                 [
                     "run",
+                    "--experimental",
                     "--name",
                     "dr1",
                     "--gpu",
@@ -234,6 +241,7 @@ class TestDurableRunSurface:
                 w.env,
                 [
                     "run",
+                    "--experimental",
                     "--json",
                     "--name",
                     "dr1",

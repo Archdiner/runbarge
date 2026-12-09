@@ -18,6 +18,7 @@ class Arg:
     help: str = ""
     many: bool = False
     rest: bool = False
+    experimental: bool = False
 
     @property
     def positional(self) -> bool:
@@ -46,10 +47,12 @@ class Command:
     mcp: str | None = None
     data_keys: tuple[str, ...] = ()
     interactive: bool = False
+    experimental: bool = False
 
-    def input_schema(self) -> dict[str, Any]:
-        props = {a.name: a.schema() for a in self.args}
-        required = [a.name for a in self.args if a.required]
+    def input_schema(self, *, include_experimental: bool = False) -> dict[str, Any]:
+        visible = [a for a in self.args if include_experimental or not a.experimental]
+        props = {a.name: a.schema() for a in visible}
+        required = [a.name for a in visible if a.required]
         return {"type": "object", "properties": props, "required": required}
 
 
@@ -153,10 +156,30 @@ _COMMANDS: tuple[Command, ...] = (
                 "--durable",
                 default=False,
                 help="enable multi-epoch checkpoint failover under $BARGE_CKPT",
+                experimental=True,
             ),
-            Arg("ckpt_dir", flag="--ckpt-dir", default="", help="local checkpoint sync directory"),
-            Arg("max_epochs", "int", "--max-epochs", default=3, help="max failover epochs"),
-            Arg("webhook", flag="--webhook", default="", help="webhook URL for lifecycle events"),
+            Arg(
+                "ckpt_dir",
+                flag="--ckpt-dir",
+                default="",
+                help="local checkpoint sync directory",
+                experimental=True,
+            ),
+            Arg(
+                "max_epochs",
+                "int",
+                "--max-epochs",
+                default=3,
+                help="max failover epochs",
+                experimental=True,
+            ),
+            Arg(
+                "webhook",
+                flag="--webhook",
+                default="",
+                help="webhook URL for lifecycle events",
+                experimental=True,
+            ),
             *BOX_SPEC,
             CAP_REQUIRED,
             Arg("command", rest=True, required=True, help="command after --"),
@@ -420,12 +443,19 @@ _COMMANDS: tuple[Command, ...] = (
             JOB,
             Arg("every", "float", "--every", default=30.0),
             Arg("unreachable_min", "float", "--unreachable-min", default=20.0),
-            Arg("webhook", flag="--webhook", default="", help="webhook URL for lifecycle events"),
-            Arg("webhook_secret", flag="--webhook-secret", default=""),
+            Arg(
+                "webhook",
+                flag="--webhook",
+                default="",
+                help="webhook URL for lifecycle events",
+                experimental=True,
+            ),
+            Arg("webhook_secret", flag="--webhook-secret", default="", experimental=True),
             Arg("down", "bool", "--down", default=False),
         ),
         (Kind.OK, *JOB_ENDINGS, *ATTACH_FAILURES),
         data_keys=("job_phase", "job_exit"),
+        experimental=True,
     ),
     Command(
         "init",
@@ -448,18 +478,23 @@ COMMAND_REGISTRY: Mapping[str, Command] = {c.verb: c for c in _COMMANDS}
 
 NOTICE_EXEMPT = frozenset({"update", "doctor", "mcp"})
 
-GLOBAL_FLAGS = ("--json", "--version", "--help")
+GLOBAL_FLAGS = ("--json", "--version", "--help", "--experimental")
 
 
 def verbs() -> frozenset[str]:
     return frozenset(COMMAND_REGISTRY)
 
 
-def mcp_tools() -> list[dict[str, Any]]:
+def mcp_tools(*, include_experimental: bool = False) -> list[dict[str, Any]]:
     return [
-        {"name": c.mcp, "description": c.help, "inputSchema": c.input_schema(), "verb": c.verb}
+        {
+            "name": c.mcp,
+            "description": c.help,
+            "inputSchema": c.input_schema(include_experimental=include_experimental),
+            "verb": c.verb,
+        }
         for c in _COMMANDS
-        if c.mcp
+        if c.mcp and (include_experimental or not c.experimental)
     ]
 
 

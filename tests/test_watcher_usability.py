@@ -178,6 +178,10 @@ class TestPresetsAndRiskMetrics:
 
 
 class TestWebhookAndWatcher:
+    @pytest.fixture(autouse=True)
+    def _enable_experimental(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("BARGE_EXPERIMENTAL", "1")
+
     def test_webhook_notifier_hmac_and_error_handling(self) -> None:
         secret = "top-secret-key"
         transport = RequestsTransport()

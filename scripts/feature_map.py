@@ -34,6 +34,7 @@ def _arg_row(arg: Any) -> dict[str, Any]:
         "default": arg.default,
         "many": arg.many,
         "rest": arg.rest,
+        "experimental": arg.experimental,
     }
 
 
@@ -44,6 +45,7 @@ def build() -> dict[str, Any]:
             "verb": command.verb,
             "mode": command.mode,
             "rents": command.rents,
+            "experimental": command.experimental,
             "mcp_tool": command.mcp,
             "args": [_arg_row(arg) for arg in command.args],
             "outcomes": [kind.value for kind in command.outcomes],

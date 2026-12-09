@@ -11,6 +11,7 @@ from ..kernel.ids import BoxName, box_name, install_id, job_name
 from ..kernel.outcome import BudgetExceeded, InvalidInput, Outcome, ok
 from ..kernel.presets import apply_preset
 from ..kernel.sdl import render
+from ..kernel.settings import EXPERIMENTAL_ENV, experimental_enabled
 from ..kernel.spec import DEFAULT_IMAGE, BoxSpec, parse_list, parse_models
 from ..store.config import config_path
 from ..workflows.env import WriteEnv
@@ -115,18 +116,27 @@ def h_up(ctx: Context, v: Values) -> Outcome:
 
 
 def h_run(ctx: Context, v: Values) -> Outcome:
+    ckpt_dir_raw = str(v.get("ckpt_dir") or "").strip()
+    webhook = str(v.get("webhook") or "").strip()
+    wants_durable = bool(v.get("durable")) or bool(ckpt_dir_raw)
+    wants_experimental = wants_durable or bool(webhook) or int(v.get("max_epochs", 3)) != 3
+    if wants_experimental and not experimental_enabled(ctx.env_vars):
+        raise InvalidInput(
+            "durable failover, checkpoint sync, and webhooks are experimental; "
+            f"pass --experimental or set {EXPERIMENTAL_ENV}=1"
+        )
     spec = spec_from(v)
     cmd = job_command(list(v.get("command") or []))
     _check_spend(ctx, spec, bool(v.get("require_pilot")))
     name = box_name(str(v.get("name") or "") or "run-" + secrets.token_hex(4))
     env = _with_timeout(ctx, v).env
-    ckpt_dir_raw = str(v.get("ckpt_dir") or "").strip()
-    if bool(v.get("durable")) or ckpt_dir_raw:
+    if wants_durable:
         ckpt_dir = (
             Path(ckpt_dir_raw).expanduser() if ckpt_dir_raw else env.root / "checkpoints" / name
         )
-        webhook = str(v.get("webhook") or "").strip()
-        notifier = watcher.WebhookNotifier(env.transport, webhook) if webhook else None
+        notifier = (
+            watcher.WebhookNotifier(env.transport, webhook, experimental=True) if webhook else None
+        )
 
         def _on_event(event: str, payload: dict[str, Any]) -> None:
             if notifier is not None:
@@ -145,6 +155,7 @@ def h_run(ctx: Context, v: Values) -> Outcome:
             unreachable_min=float(v.get("unreachable_min", 20.0)),
             budget=_budget_for(ctx, spec),
             on_event=_on_event if notifier is not None else None,
+            experimental=True,
         )
         if not outcome.ok:
             return outcome
@@ -298,6 +309,10 @@ def h_uninstall(ctx: Context, v: Values) -> Outcome:
 
 
 def h_watch(ctx: Context, v: Values) -> Outcome:
+    if not experimental_enabled(ctx.env_vars):
+        raise InvalidInput(
+            f"watch is experimental; pass --experimental or set {EXPERIMENTAL_ENV}=1"
+        )
     return watcher.watch_detached(
         ctx.env,
         _name(v),
@@ -308,6 +323,7 @@ def h_watch(ctx: Context, v: Values) -> Outcome:
         webhook_url=str(v.get("webhook") or ""),
         webhook_secret=str(v.get("webhook_secret") or ""),
         close_on_done=bool(v.get("down")),
+        experimental=True,
     )
 
 

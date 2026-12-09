@@ -39,6 +39,12 @@ from barge.workflows.write.durable import CheckpointTracker, run_durable
 
 pytestmark = pytest.mark.timeout(120)
 
+
+@pytest.fixture(autouse=True)
+def _enable_experimental(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BARGE_EXPERIMENTAL", "1")
+
+
 IMG = "pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime"
 
 GPU = BoxSpec(
