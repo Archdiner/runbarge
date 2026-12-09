@@ -39,12 +39,16 @@ def offline_env(extra: dict[str, str] | None = None) -> dict[str, str]:
 
 
 def run(
-    cmd: list[str], *, timeout: int = 120, env: dict[str, str] | None = None
+    cmd: list[str],
+    *,
+    timeout: int = 120,
+    env: dict[str, str] | None = None,
+    cwd: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     try:
         return subprocess.run(
             cmd,
-            cwd=REPO,
+            cwd=cwd or REPO,
             env=offline_env(env),
             capture_output=True,
             text=True,
@@ -60,7 +64,7 @@ def check_git_clean() -> tuple[bool, dict[str, Any]]:
     branch = run(["git", "branch", "--show-current"], timeout=10).stdout.strip()
     status = run(["git", "status", "--porcelain"], timeout=10).stdout.strip()
     head = run(["git", "rev-parse", "--short", "HEAD"], timeout=10).stdout.strip()
-    ok = branch == "refactor/high-trust-020" and status == ""
+    ok = branch in ("refactor/high-trust-020", "refactor/high-trust-030") and status == ""
     return ok, {
         "branch": branch,
         "head": head,
@@ -69,13 +73,13 @@ def check_git_clean() -> tuple[bool, dict[str, Any]]:
 
 
 def check_static_gates() -> tuple[bool, dict[str, Any]]:
-    ruff_check = run([RUFF, "check", "src", "tests", "scripts"], timeout=60)
-    ruff_fmt = run([RUFF, "format", "--check", "src", "tests", "scripts"], timeout=60)
+    ruff_check = run([RUFF, "check", "src", "tests", "scripts", "recipes"], timeout=60)
+    ruff_fmt = run([RUFF, "format", "--check", "src", "tests", "scripts", "recipes"], timeout=60)
     arch_lint = run([PYTHON, "scripts/lint.py"], timeout=60)
     mypy_res = run([MYPY, "--strict", "src/barge"], timeout=120)
 
     suppressions = 0
-    for folder in (REPO / "src", REPO / "tests", REPO / "scripts"):
+    for folder in (REPO / "src", REPO / "tests", REPO / "scripts", REPO / "recipes"):
         for path in folder.rglob("*.py"):
             suppressions += len(SUPPRESSION_RE.findall(path.read_text(errors="replace")))
 
