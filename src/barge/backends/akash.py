@@ -616,14 +616,11 @@ deployment:
         out: dict[str, list[str]] = {"closed": [], "orphans": [], "foreign": []}
         for handle in self.list_active():
             try:
-                dep = self.api("GET", f"/deployments/{handle.dseq}")["data"]
+                tag = self.tag(handle.dseq)
             except AkashError:
                 continue
-            sdl = (dep.get("consoleSettings") or {}).get("sdl") or ""
-            match = re.search(rf"{re.escape(RUN_ID_ENV)}=([^\s\"']+)", sdl)
-            if not match:
+            if not tag:
                 continue
-            tag = match.group(1)
             if not tag.startswith(f"{installation_id}:"):
                 out["foreign"].append(f"{handle.dseq}:{tag}")
                 continue
@@ -638,6 +635,12 @@ deployment:
             self._close_verified(handle.dseq)
             out["closed"].append(handle.dseq)
         return out
+
+    def tag(self, dseq: str) -> str:
+        dep = self.api("GET", f"/deployments/{dseq}")["data"]
+        sdl = (dep.get("consoleSettings") or {}).get("sdl") or ""
+        match = re.search(rf"{re.escape(RUN_ID_ENV)}=([^\s\"']+)", sdl)
+        return match.group(1) if match else ""
 
     def list_active(self) -> list[Handle]:
         out = []

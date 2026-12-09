@@ -15,6 +15,7 @@ from .backends.akash import AkashBackend
 from .backends.base import DEFAULT_GPU_MODELS, BoxSpec
 from .config import Config, load_config
 from .core import ledger as ledger_mod
+from .core.inventory import inventory
 from .core.job import Box, Job
 from .core.state import State
 from .errors import (
@@ -817,47 +818,51 @@ def _starting_view(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _print_active(cfg: Config, json_out: bool = False) -> None:
-    tracked = State(cfg).all()
-    tracked_dseqs = {str(d.get("dseq")) for d in tracked if not d.get("closed")}
-    active = []
+    state = State(cfg)
+    records = state.all()
+    open_records = [d for d in records if not d.get("closed")]
+    backend = AkashBackend(cfg)
+    chain: dict[str, str] = {}
+    tags: dict[str, str] = {}
     try:
-        active = AkashBackend(cfg).list_active()
+        for data in open_records:
+            dseq = str(data.get("dseq") or "")
+            if dseq:
+                chain[dseq] = backend.deployment_state(dseq)
+        ours = {str(d.get("dseq")) for d in open_records}
+        for handle in backend.list_active():
+            if handle.dseq not in ours:
+                tags[handle.dseq] = backend.tag(handle.dseq)
     except Exception as exc:
-        print(f"could not list deployments: {exc}", file=sys.stderr)
-    untracked = [h.dseq for h in active if h.dseq not in tracked_dseqs]
+        print(f"could not check Akash, showing local records only: {exc}", file=sys.stderr)
+    live = {
+        str(d.get("run_id"))
+        for d in open_records
+        if d.get("run_id") and state.lock_held(str(d.get("run_id")))
+    }
+    found = inventory(open_records, chain, tags, cfg.installation_id, live, time.time())
+    for name in found.close_locally:
+        state.close(name, closed=time.time(), note="closed on Akash")
+    rows = found.rows
     if json_out:
         _json_out(
             {
-                "tracked": [
-                    {
-                        "name": d.get("name"),
-                        "dseq": d.get("dseq"),
-                        "state": "closed"
-                        if d.get("closed")
-                        else ("starting" if not d.get("url") else "open"),
-                        "url": d.get("url"),
-                    }
-                    for d in tracked
-                ],
-                "untracked_active_dseq": untracked,
+                "boxes": [row.__dict__ for row in rows],
+                "fixed_stale_records": found.close_locally,
+                "ours_open": sum(1 for r in rows if r.name),
+                "untracked_active_dseq": [r.dseq for r in rows if not r.name],
             }
         )
         return
-    if not tracked and not active:
-        print("no boxes")
+    for name in found.close_locally:
+        print(f"{name}: Akash says it is closed; marked closed here, the name is free")
+    if not rows:
+        print("no open boxes")
         return
-    for d in tracked:
-        if d.get("closed"):
-            state = "closed"
-        elif not d.get("url"):
-            state = "starting"
-        else:
-            state = "open"
-        print(f"{d.get('name')!s:16s} dseq={d.get('dseq')!s:16s} {state:8s} {d.get('url') or ''}")
-    if untracked:
-        print("untracked active deployments (not touched by gc):")
-        for dseq in untracked:
-            print(f"  dseq={dseq}")
+    for row in rows:
+        label = row.name or "-"
+        money = f"${row.usd_hr:.3f}/h ${row.spent_usd:.4f} so far" if row.usd_hr else ""
+        print(f"{label:16s} {row.dseq:16s} {row.phase:9s} {row.gpu:8s} {money:28s} {row.owner}")
 
 
 if __name__ == "__main__":
