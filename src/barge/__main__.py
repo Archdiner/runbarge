@@ -1,4 +1,3 @@
-from .cli import main
+from .surfaces.cli.main import entry
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+entry()

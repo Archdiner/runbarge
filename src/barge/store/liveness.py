@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+import fcntl
+import os
+import socket
+import subprocess
+from pathlib import Path
+
+from ..kernel.ids import RunId
+from ..kernel.records import Owner
+
+LOCKS = "locks"
+
+
+def proc_start(pid: int) -> str:
+    try:
+        return subprocess.check_output(
+            ["ps", "-o", "lstart=", "-p", str(pid)], text=True, timeout=5
+        ).strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def this_owner() -> Owner:
+    pid = os.getpid()
+    return Owner(pid, proc_start(pid), socket.gethostname())
+
+
+def pid_alive(owner: Owner) -> bool:
+    if owner.host and owner.host != socket.gethostname():
+        return True
+    try:
+        os.kill(owner.pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return not owner.start or proc_start(owner.pid) == owner.start
+
+
+def _lock_path(root: Path, run: RunId) -> Path:
+    folder = root / LOCKS
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / (run.replace(":", "-") + ".lock")
+
+
+class RunLease:
+    def __init__(self, fd: int) -> None:
+        self._fd: int | None = fd
+
+    def release(self) -> None:
+        if self._fd is None:
+            return
+        try:
+            fcntl.flock(self._fd, fcntl.LOCK_UN)
+        finally:
+            os.close(self._fd)
+            self._fd = None
+
+
+def hold(root: Path, run: RunId) -> RunLease | None:
+    fd = os.open(_lock_path(root, run), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return None
+    return RunLease(fd)
+
+
+def owner_running(root: Path, run: RunId) -> bool:
+    lease = hold(root, run)
+    if lease is None:
+        return True
+    lease.release()
+    return False
