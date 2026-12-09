@@ -24,7 +24,7 @@ Status: `fixed` (test and replay), `fixed, no replay` (test only), `open`.
 | 12 | 2026-12 | `barge run -- "a && b"` ran the whole string as one program | fixed |
 | 13 | 2026-12 | no-offer advice suggested a smaller, cheaper GPU than asked for | fixed, no replay |
 | 14 | 2026-12 | image whose only python is in a venv off PATH could not boot | fixed |
-| 15 | 2026-12-09 | own box shown as "another barge install"; tags unreadable | fixed, no replay |
+| 15 | 2026-12-09 | own box shown as "another barge install"; tags unreadable | fixed |
 | 16 | 2026-12-09 | `status` on a box closed while starting says "still starting" | fixed |
 | 17 | 2026-12-09 | fresh-agent friction list; six items fixed, rest open | open |
 | 18 | 2026-12-09 | live booting box stopped with "stopped by `barge down`" nobody ran | open |
@@ -176,7 +176,9 @@ Status: `fixed` (test and replay), `fixed, no replay` (test only), `open`.
   "barge, owner unknown" by `ls`; it is never closed automatically.
 - Check: `test_sdl_carries_the_tag_in_the_placement_name`,
   `test_unknown_tag_is_reported_not_closed`, `test_redacted_env_falls_back_to_the_placement`.
-- Gap: no live replay yet. Deployments made before this fix stay unknown.
+- Replay: a live CPU box stored `BARGE_RUN_ID=ac-secret://s0_e2` and a
+  visible `dcloud-3d8420b91bc7f1fb-451fa4a1ab75b1e1` placement; `tag()` returned
+  the installation and run. Deployments made before this fix stay unknown.
 
 ## 16. Closed while starting reads as still starting
 
