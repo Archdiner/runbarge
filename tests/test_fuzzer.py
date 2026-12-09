@@ -469,12 +469,16 @@ class FuzzMachine(RuleBasedStateMachine):
         live = self._live()
         if not live:
             return
+        active_on_chain = {d.dseq for d in self.akash.active()}
         dseqs = {
             attempt.dseq
             for record in live
             for attempt in record.attempts
             if attempt.dseq is not None
+            and (fault == "close_missing" or attempt.dseq in active_on_chain)
         }
+        if not dseqs:
+            return
         setattr(self.akash.faults, fault, True)
         with contextlib.suppress(Failure):
             fleet.gc(self.env, True, self.env.budget(120))

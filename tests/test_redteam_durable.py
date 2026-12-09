@@ -52,18 +52,19 @@ GPU = BoxSpec(
     image=IMG,
 )
 
-# 0.0018 USD at 0.05 USD/h is a 129.6s runtime deadline. At the uact ceiling the
-# worst-case spend stops at 0.0017928, below the budget, so spend is frozen and
-# only a runtime deadline check can end the run.
+# 0.049 USD at 0.05 USD/h gives 0.98h -> Akash runtimeLimitHours=1 (3600s),
+# while logical hours=2.0 (7200s). With a provider at 80 uact/block ($0.048/h),
+# spend freezes at $0.048 < $0.049 at the 1h runtime_deadline while the 2h
+# logical deadline has not fired yet, so only the runtime deadline check ends it.
 FROZEN_SPEND_SPEC = BoxSpec(
     gpu_models=("rtx4090",),
     gpus=1,
     cpu=4,
     mem="16Gi",
     disk="20Gi",
-    hours=1.0,
+    hours=2.0,
     max_usd_hr=0.05,
-    budget_usd=0.0018,
+    budget_usd=0.049,
     image=IMG,
 )
 
@@ -161,6 +162,7 @@ def _script(bodies: Sequence[str]) -> str:
 def test_runtime_deadline_halts_run_whose_spend_is_frozen() -> None:
     """A-2: a run past attempt.runtime_deadline must stop even when spend freezes below budget."""
     with world() as w:
+        w.akash.providers = [Provider("akash1provideraaaaaaaa", uact=80.0)]
         script = _script(["import time; time.sleep(30)"])
         events: list[tuple[str, dict[str, Any]]] = []
         with pytest.raises(DeadlineExceeded) as ctx:
@@ -171,9 +173,9 @@ def test_runtime_deadline_halts_run_whose_spend_is_frozen() -> None:
                 script,
                 ckpt_local_dir=w.root / "ckpts",
                 max_epochs=1,
-                sync_every_s=0.2,
+                sync_every_s=30.0,
                 unreachable_min=0.5,
-                budget=w.env.budget(600),
+                budget=w.env.budget(4500),
                 on_event=lambda kind, payload: events.append((kind, payload)),
             )
         assert "runtime limit" in ctx.value.message

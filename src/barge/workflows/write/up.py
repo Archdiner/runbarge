@@ -421,7 +421,10 @@ def _attempt(
             and not attempt_now.terminal
             and attempt_now.phase not in (BoxPhase.CLOSING, BoxPhase.CLOSE_UNCONFIRMED)
         ):
-            close_verified(s.env, record.run, epoch, s.budget, BoxEvent.CANCEL)
+            close_budget = (
+                s.env.budget(s.env.settings.close_verify_s) if s.budget.expired() else s.budget
+            )
+            close_verified(s.env, record.run, epoch, close_budget, BoxEvent.CANCEL)
         raise
     except BaseException as exc:
         attempt_now = s.fresh().attempts[epoch]
@@ -433,7 +436,10 @@ def _attempt(
                 BoxEvent.START_FAILED,
                 AttemptUpdate(cause="client", reason=type(exc).__name__),
             )
-            close_verified(s.env, record.run, epoch, s.budget, BoxEvent.CANCEL)
+            close_budget = (
+                s.env.budget(s.env.settings.close_verify_s) if s.budget.expired() else s.budget
+            )
+            close_verified(s.env, record.run, epoch, close_budget, BoxEvent.CANCEL)
         raise
 
 
