@@ -201,7 +201,10 @@ class BoxClient:
                 "POST", "/sh", max(timeout, timeout_s + 20), {"cmd": cmd, "timeout": timeout_s}
             ).json()
 
-        data = once(MutatingOp("sh", call), budget)
+        try:
+            data = once(MutatingOp("sh", call), budget)
+        except (TransientError, DeadlineExceeded) as exc:
+            raise ProviderUnreachable(ProviderObs.TIMEOUT, f"box did not answer: {exc}") from None
         if not isinstance(data, dict):
             raise AgentError(200, "sh answered with a non-object")
         return data
@@ -225,7 +228,12 @@ class BoxClient:
             retry(IdempotentOp(f"put {remote}@{offset}", call), budget)
 
         with ThreadPoolExecutor(PARALLEL) as pool:
-            list(pool.map(chunk, list(range(0, size, CHUNK)) or [0]))
+            try:
+                list(pool.map(chunk, list(range(0, size, CHUNK)) or [0]))
+            except (DeadlineExceeded, TransientError) as exc:
+                raise ProviderUnreachable(
+                    ProviderObs.TIMEOUT, f"box did not answer during upload: {exc}"
+                ) from None
         self._write("commit", "/commit", {"path": remote, "upload": upload, "sha": digest}, budget)
         return size
 

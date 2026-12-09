@@ -160,7 +160,17 @@ class Agent:
         self.boots = len(seen)
         with self.lock:
             self._recover()
-            if self.setup and self._load("setup") is None:
+            existing_setup = self._load("setup")
+            stale_boot = existing_setup is None or existing_setup.get("boot_id") != self.boot_id
+            stale_box = bool(
+                self.box_id
+                and existing_setup is not None
+                and existing_setup.get("box_id")
+                and existing_setup.get("box_id") != self.box_id
+            )
+            if self.setup and (stale_boot or stale_box):
+                # /w can outlive the container, so a setup record from an older
+                # boot (or another box) does not mean setup ran in this boot.
                 self._launch("setup", self.setup, False, "setup", restarts=0)
 
     def raw_path(self, rel: str, *, allow_root: bool = False) -> str:
@@ -196,6 +206,17 @@ class Agent:
         except (OSError, ValueError):
             return None
         return data if isinstance(data, dict) else None
+
+    def _foreign(self, job: dict[str, Any] | None) -> bool:
+        """True when a record belongs to a different box sharing this /w."""
+        if job is None:
+            return False
+        other = job.get("box_id")
+        return bool(other) and bool(self.box_id) and other != self.box_id
+
+    def _load_for_box(self, name: str) -> dict[str, Any] | None:
+        job = self._load(name)
+        return None if self._foreign(job) else job
 
     def _save(self, job: dict[str, Any]) -> None:
         write_atomic(self._job_path(job["name"], "json"), json.dumps(job, sort_keys=True).encode())
@@ -250,6 +271,10 @@ class Agent:
     def _settle(self, job: dict[str, Any]) -> dict[str, Any]:
         if job["state"] in TERMINAL:
             return job
+        if self._foreign(job):
+            job["state"] = "lost"
+            self._save(job)
+            return job
         code = self._exit_code(job["name"])
         if code is not None:
             killed = bool(job.get("kill_requested")) and code != 0
@@ -264,10 +289,10 @@ class Agent:
         code = self._exit_code(job["name"])
         if code is not None:
             return self._settle(job)
+        # A resume job from an older boot would have been relaunched by
+        # _recover() with the current boot id; anything else is gone.
         if job.get("kill_requested"):
             job["state"] = "killed"
-        elif job.get("resume") and job.get("boot_id") != self.boot_id:
-            return job
         else:
             job["state"] = "lost"
         self._save(job)
@@ -280,7 +305,7 @@ class Agent:
             job = self._load(filename[:-5])
             if job is None or job.get("state") in TERMINAL:
                 continue
-            if job.get("box_id") and self.box_id and job["box_id"] != self.box_id:
+            if self._foreign(job):
                 continue
             if self._exit_code(job["name"]) is not None:
                 self._settle(job)
@@ -305,7 +330,7 @@ class Agent:
             self._save(job)
 
     def job_view(self, name: str, tail: int) -> dict[str, Any]:
-        job = self._load(name)
+        job = self._load_for_box(name)
         if job is None:
             raise BadRequest(404, "no such job")
         job = self._settle(job)
@@ -337,7 +362,7 @@ class Agent:
             raise BadRequest(400, "cmd must be a non-empty string")
         key = str(req.get("key") or "")
         digest = hashlib.sha256(cmd.encode()).hexdigest()
-        existing = self._load(name)
+        existing = self._load_for_box(name)
         if existing is not None:
             if existing.get("command_sha256") != digest:
                 raise BadRequest(409, "a job with this name exists with another command")
@@ -347,12 +372,18 @@ class Agent:
         return {"job_id": job["job_id"], "pid": job["pid"], "existing": False}
 
     def kill(self, name: str) -> dict[str, Any]:
-        job = self._load(job_name(name))
+        job = self._load_for_box(job_name(name))
         if job is None:
             raise BadRequest(404, "no such job")
         job = self._settle(job)
         if job["state"] in TERMINAL:
             return {"state": job["state"], "already": True}
+        if job.get("boot_id") != self.boot_id:
+            # The recorded pid belongs to an older container; killing it here
+            # could hit an unrelated process that reused the number.
+            job["state"] = "lost"
+            self._save(job)
+            return {"state": "lost", "already": True}
         job["kill_requested"] = True
         self._save(job)
         try:
@@ -565,12 +596,8 @@ class Agent:
                         )
                         views = {}
                         for job_file in names:
-                            job = agent._load(job_file)
-                            if job and (
-                                not job.get("box_id")
-                                or not agent.box_id
-                                or job["box_id"] == agent.box_id
-                            ):
+                            job = agent._load_for_box(job_file)
+                            if job:
                                 views[job_file] = agent.job_view(job_file, 0)
                         return self.reply(200, {"jobs": views})
                 raise BadRequest(404, "unknown route")
