@@ -222,6 +222,10 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("command")
     x.add_argument("--timeout", type=float, default=50.0)
 
+    x = sub.add_parser("files", help="list files on a box")
+    x.add_argument("name")
+    x.add_argument("path", nargs="?", default="")
+
     x = sub.add_parser("logs")
     x.add_argument("name")
     x.add_argument("job")
@@ -317,10 +321,24 @@ def _explain(exc: BaseException) -> str:
     return str(exc)
 
 
+def strip_json(raw: list[str]) -> tuple[list[str], bool]:
+    out: list[str] = []
+    wants = False
+    after_dashdash = False
+    for item in raw:
+        if item == "--" and not after_dashdash:
+            after_dashdash = True
+            out.append(item)
+            continue
+        if item == "--json" and not after_dashdash:
+            wants = True
+            continue
+        out.append(item)
+    return out, wants
+
+
 def main(argv: list[str] | None = None) -> int:
-    raw = list(sys.argv[1:] if argv is None else argv)
-    wants_json = "--json" in raw
-    raw = [item for item in raw if item != "--json"]
+    raw, wants_json = strip_json(list(sys.argv[1:] if argv is None else argv))
     args = build_parser().parse_args(raw)
     args.json = bool(getattr(args, "json", False) or wants_json)
     cfg = load_config()
@@ -425,30 +443,33 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.cmd == "jobs" and not args.name:
             out: dict[str, Any] = {}
+            errors: dict[str, str] = {}
             for data in State(cfg).all():
                 if data.get("closed") or not data.get("url"):
                     continue
+                name = str(data.get("name"))
                 try:
-                    out[str(data.get("name"))] = Box.attach(str(data.get("name")), cfg=cfg).jobs()
-                except (BargeError, KeyError):
-                    continue
+                    out[name] = Box.attach(name, cfg=cfg).jobs()
+                except (BargeError, KeyError) as exc:
+                    errors[name] = str(exc)
             if args.json:
-                _json_out(out)
-                return 0
-            if not out:
-                print("no open boxes")
-                return 0
-            for box_name, jobs in out.items():
-                print(box_name)
-                for job_name, info in jobs.items():
-                    if info.get("running"):
-                        state = "running"
-                    elif info.get("lost") or info.get("unknown"):
-                        state = "lost"
-                    else:
-                        state = f"exit {info.get('exit')}"
-                    print(f"  {job_name:<16} {state}")
-            return 0
+                _json_out({"boxes": out, "errors": errors})
+            else:
+                if not out and not errors:
+                    print("no open boxes")
+                for box_name, jobs in out.items():
+                    print(box_name)
+                    for job_name, info in jobs.items():
+                        if info.get("running"):
+                            state = "running"
+                        elif info.get("lost") or info.get("unknown"):
+                            state = "lost"
+                        else:
+                            state = f"exit {info.get('exit')}"
+                        print(f"  {job_name:<16} {state}")
+                for box_name, message in errors.items():
+                    print(f"{box_name}: unreachable, {message}", file=sys.stderr)
+            return 6 if errors else 0
 
         if args.cmd == "cost" and not args.name:
             summary = _spend(cfg)
@@ -481,7 +502,15 @@ def main(argv: list[str] | None = None) -> int:
                     "restarts": int(closed.get("restarts") or 0),
                     "note": closed.get("note") or "",
                 }
-                _json_out(view)
+                if args.json:
+                    _json_out(view)
+                else:
+                    print(f"box       {view['name']}")
+                    print(f"dseq      {view['dseq']}")
+                    print(f"state     {view['state']}")
+                    print(f"gpu       {view['gpu'] or 'cpu'}")
+                    print(f"url       {view['url'] or ''}")
+                    print(f"note      {view['note']}")
                 return 0
             starting = _starting_record(cfg, args.name)
             if starting is not None:
@@ -503,6 +532,7 @@ def main(argv: list[str] | None = None) -> int:
             "put",
             "get",
             "sh",
+            "files",
             "logs",
             "job",
             "jobs",
@@ -546,15 +576,35 @@ def main(argv: list[str] | None = None) -> int:
                     _json_out({"log": text})
                 else:
                     print(text)
+            elif args.cmd == "files":
+                items = box.files(args.path)
+                if args.json:
+                    _json_out(
+                        {
+                            "path": args.path,
+                            "files": [{"path": p, "bytes": s} for p, s in items],
+                        }
+                    )
+                else:
+                    for path, size in items:
+                        print(f"{size:>12} {path}")
             elif args.cmd == "job":
                 info = box.job(args.job, tail=args.tail)
-                log = info.pop("log", "")
-                _json_out(info)
-                print(log)
+                if args.json:
+                    _json_out(info)
+                else:
+                    if info.get("log"):
+                        print(info["log"])
+                    state = "running" if info.get("running") else f"exit {info.get('exit')}"
+                    print(f"job {args.job} {state}")
             elif args.cmd == "jobs":
                 _json_out(box.jobs())
             elif args.cmd == "kill":
-                print(box.kill(args.job))
+                box.kill(args.job)
+                if args.json:
+                    _json_out({"job": args.job, "killed": True})
+                else:
+                    print(f"killed {args.job} on {box.name}")
             elif args.cmd == "wait":
                 job = Job(box, args.job)
                 rc = job.wait(
@@ -584,19 +634,29 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"restarts  {cost['restarts']}")
             elif args.cmd == "status":
                 st = box.status()
-                _json_out(
-                    {
-                        "name": box.name,
-                        "dseq": box.handle.dseq,
-                        "state": st.state,
-                        "url": box.handle.url,
-                        "gpu": box.handle.gpu,
-                        "usd_hr": box.handle.usd_hr,
-                        "age_h": st.age_h,
-                        "spent_usd": st.spent_usd,
-                        "restarts": box.restarts,
-                    }
-                )
+                view = {
+                    "name": box.name,
+                    "dseq": box.handle.dseq,
+                    "state": st.state,
+                    "url": box.handle.url,
+                    "gpu": box.handle.gpu,
+                    "usd_hr": box.handle.usd_hr,
+                    "age_h": st.age_h,
+                    "spent_usd": st.spent_usd,
+                    "restarts": box.restarts,
+                }
+                if args.json:
+                    _json_out(view)
+                else:
+                    print(f"box       {view['name']}")
+                    print(f"dseq      {view['dseq']}")
+                    print(f"state     {view['state']}")
+                    print(f"gpu       {view['gpu'] or 'cpu'}")
+                    print(f"url       {view['url'] or ''}")
+                    print(f"price     ${view['usd_hr']:.3f}/h")
+                    print(f"age       {view['age_h']:.2f}h")
+                    print(f"spent     ${view['spent_usd']:.4f}")
+                    print(f"restarts  {view['restarts']}")
             elif args.cmd == "down":
                 box.down()
                 if args.json:
@@ -670,7 +730,7 @@ def main(argv: list[str] | None = None) -> int:
                 extra = " and local state" if args.purge else ""
                 print("this removes the keychain entry" + extra)
                 print("rerun with --yes")
-                return 0
+                return 2
             result = onboarding.uninstall(cfg, args.purge)
             if args.json:
                 _json_out(result)
@@ -698,14 +758,15 @@ def main(argv: list[str] | None = None) -> int:
                 if not d.get("closed") and d.get("run_id")
             }
             result = backend.reconcile(cfg.installation_id, owned, intents, apply=args.yes)
+            say = (lambda *a: print(*a, file=sys.stderr)) if args.json else print
             for dseq in result["closed"]:
-                print(f"closed orphan {dseq}")
+                say(f"closed orphan {dseq}")
             for dseq in result["orphans"]:
-                print(f"would close orphan {dseq}")
+                say(f"would close orphan {dseq}")
             for dseq in result["unknown"]:
-                print(f"barge deployment {dseq} has a redacted tag, owner unknown; not closing")
+                say(f"barge deployment {dseq} has a redacted tag, owner unknown; not closing")
             for tag in result["foreign"]:
-                print(f"foreign {tag}")
+                say(f"foreign {tag}")
             now = time.time()
             victims = [
                 d
@@ -809,6 +870,12 @@ def main(argv: list[str] | None = None) -> int:
     except JobLost as exc:
         print(f"barge: {_explain(exc)}", file=sys.stderr)
         return 3
+    except CloseFailed as exc:
+        print(f"barge: {_explain(exc)}", file=sys.stderr)
+        return 5
+    except OSError as exc:
+        print(f"barge: {exc}", file=sys.stderr)
+        return 2
     except (AkashError, BoxError, BargeError) as exc:
         print(f"barge: {_explain(exc)}", file=sys.stderr)
         return 2
@@ -905,10 +972,10 @@ def _print_active(cfg: Config, json_out: bool = False) -> None:
     state = State(cfg)
     records = state.all()
     open_records = [d for d in records if not d.get("closed")]
-    backend = AkashBackend(cfg)
     chain: dict[str, str] = {}
     tags: dict[str, str] = {}
     try:
+        backend = AkashBackend(cfg)
         for data in open_records:
             dseq = str(data.get("dseq") or "")
             if dseq:

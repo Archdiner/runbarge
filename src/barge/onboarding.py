@@ -34,7 +34,7 @@ description: Rent Akash GPUs and run jobs with the barge CLI.
 # barge
 
 `barge up` and `barge run` rent a box and require `--max-usd-hr`. `exec`,
-`put`, `get`, `sh`, `logs`, `job`, `jobs`, `kill`, `wait`, `cost`, `status`
+`put`, `get`, `files`, `sh`, `logs`, `job`, `jobs`, `kill`, `wait`, `cost`, `status`
 and `down` attach to an existing box and never spend.
 
 ```bash
@@ -125,7 +125,12 @@ def login(cfg: Config, key: str | None = None) -> dict[str, Any]:
             "valid": True,
             "balance_usd": balance,
         }
-    key = key or getpass.getpass("Akash API key (hidden): ").strip()
+    try:
+        key = key or getpass.getpass("Akash API key (hidden): ").strip()
+    except EOFError:
+        raise BargeError(
+            "login needs a terminal. Set AKASH_API_KEY, or have the human run `barge login`"
+        ) from None
     if not key:
         raise BargeError("no key entered")
     ok, message, balance = validate(key, cfg)
