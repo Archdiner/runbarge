@@ -11,10 +11,12 @@ cd "$(dirname "$0")/.."
 cp docs/setup.md site/setup.md
 cp SKILL.md site/SKILL.md
 
-npx --yes wrangler@latest pages project create runbarge \
-  --production-branch main >/dev/null 2>&1 || true
-npx --yes wrangler@latest pages deploy site \
-  --project-name runbarge --branch main
+# wrangler 4 delegates new Pages projects to Workers unless --force is set.
+# Create from /tmp so the repo's wrangler.jsonc is not picked up.
+(cd /tmp && npx --yes wrangler@latest pages project create runbarge \
+  --production-branch main --force >/dev/null 2>&1 || true)
+(cd site && npx --yes wrangler@latest pages deploy . \
+  --project-name runbarge --branch main)
 
 api="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}"
 auth=(-H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json")
