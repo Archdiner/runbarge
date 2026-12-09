@@ -128,15 +128,15 @@ project saw 18 restarts in 45 minutes, even with an idle container.
 
 ## Serving a model on the box
 
-The box agent owns the ingress port, but a job can listen on localhost inside
-the container and other jobs can reach it. There is no public proxy to a
-second port in v1.
+The box agent owns ingress and port 8000, but a job can listen on localhost on
+another port inside the container and other jobs can reach it. There is no
+public proxy to a second port in v1.
 
 ```bash
-barge exec serve1 serve --resume 'vllm serve org/model --port 8000'
+barge exec serve1 serve --resume 'vllm serve org/model --port 8081'
 barge job serve1 serve                      # running, not exited
-barge sh serve1 'curl -sf localhost:8000/health && echo up'
-barge exec serve1 eval 'python client.py --base http://localhost:8000'
+barge sh serve1 'curl -sf localhost:8081/health && echo up'
+barge exec serve1 eval 'python client.py --base http://localhost:8081'
 barge kill serve1 serve                     # stop the server before down
 barge down serve1
 ```

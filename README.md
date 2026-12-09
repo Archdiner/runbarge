@@ -22,7 +22,7 @@ is taken there. `docs/SPEC.md` is the original spec and predates the name.
 |---|---|
 | CPU box: probe, up, put/get with sha256, job, wait with download, down, ls | passed 2026-12-08, ~$0.0002 |
 | A100-SXM4-40GB: `torch.cuda` true, `nvidia-smi` clean | passed 2026-12-08, $0.0209 |
-| Fake backend and job outcomes: files, restarts, lost, non-zero, 503 retries | 57 tests (1 live skipped) |
+| Fake backend and job outcomes: files, restarts, lost, non-zero, 503 retries | 66 tests (1 live skipped) |
 | Onboarding: doctor, env login, skill install, demo on trial V100 | demo 2m25, $0.0076 |
 | TLC model: G1 liveness with fairness only on the runtime limit | 361 states, no error |
 | Ownership simulator: crash after create, close failure, foreign deployments | 2,000 seeds in `scripts/simulate.py` |
@@ -50,7 +50,14 @@ claim gets tested instead of repeated.
 Agent setup: `docs/setup.md`, served at https://runbarge.com/setup.md.
 
 ```bash
-cd barge
+pipx install runbarge
+barge login                     # hidden prompt; key goes to the OS keychain
+barge doctor
+```
+
+For a checkout:
+
+```bash
 python3 -m pip install -e .
 export AKASH_API_KEY=...        # console.akash.network -> Settings -> API Keys
 ```
@@ -176,14 +183,15 @@ barge jobs exp1
 barge wait exp1 "lr_3e-4" --get out/3e-4.json:./3e-4.json
 ```
 
-Serve on localhost inside the box. There is still no public proxy to a second
-port, so clients must run inside the box too.
+Serve on localhost inside the box on a port other than 8000: the box agent owns
+8000. There is still no public proxy to a second port, so clients must run
+inside the box too.
 
 ```bash
-barge exec exp1 serve --resume "vllm serve org/model --port 8000"
+barge exec exp1 serve --resume "vllm serve org/model --port 8081"
 barge job exp1 serve
-barge sh exp1 'curl -sf localhost:8000/health && echo up'
-barge exec exp1 eval 'python client.py --base http://localhost:8000'
+barge sh exp1 'curl -sf localhost:8081/health && echo up'
+barge exec exp1 eval 'python client.py --base http://localhost:8081'
 barge kill exp1 serve
 barge down exp1
 ```

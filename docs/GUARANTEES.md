@@ -95,3 +95,21 @@ callers that check `kind`. Re-run with `mutmut run`; the configuration is in
 `pyproject.toml`. A later local re-run reported `segfault` for every mutant in
 both the 3.14 and 3.12 venvs, so treat the score as historical until it runs
 clean again.
+
+## Development invariants
+
+These stop the same bug from coming back. Each row is a test or a CI gate.
+
+| Invariant | Enforced by |
+|---|---|
+| Version matches between `pyproject.toml` and the package | `tests/test_invariants.py` |
+| Project URLs point at `Archdiner/runbarge`, never the old name | same |
+| Docs never put a job on port 8000, which the box agent owns | same |
+| Every GPU SDL has a vendor and at least one model | same, plus golden files in `tests/golden/` |
+| `barge jobs` works without a box name | same |
+| `quote` writes an intent and closes it, even on failure | `QuoteIntentTest` |
+| `gc` without `--yes` closes nothing | `test_g1_dry_run_does_not_close_orphan` |
+| A missing key is never reported as a dead network | `DoctorTest` |
+| `barge update` works when the environment has no pip | `UpdateTest` |
+| The wheel contains the box agent and the `barge` entry point | `ci.yml` `package` job |
+| A release tag matches the version | `publish.yml` |

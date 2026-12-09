@@ -23,6 +23,20 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python scripts/simulate.py --seeds 2000
 
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install build
+      - run: python -m build
+      - run: pip install dist/*.whl
+      - run: barge --version
+      - run: |
+          python -c "from pathlib import Path; import barge; p=Path(barge.__file__).parent/'box'/'agent.py'; assert p.exists() and p.stat().st_size > 1000, p"
+
   tlc:
     runs-on: ubuntu-latest
     steps:

@@ -47,8 +47,8 @@ job must be safe to rerun. Use `wait --get --down` so the box closes as soon
 as outputs are safe. Run `ls` before saying nothing is running. Never close a
 deployment barge did not create.
 
-Serving: `barge exec NAME serve --resume "vllm serve ... --port 8000"`, then
-`barge job NAME serve`, `barge sh NAME 'curl -sf localhost:8000/health'`, run
+Serving: `barge exec NAME serve --resume "vllm serve ... --port 8081"`, then
+`barge job NAME serve`, `barge sh NAME 'curl -sf localhost:8081/health'`, run
 clients with `exec`, `barge kill NAME serve`, then `down`. A server never
 exits, so do not `wait` on it.
 """

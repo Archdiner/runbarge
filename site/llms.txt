@@ -5,6 +5,6 @@
 - Setup, step by step: https://runbarge.com/setup.md
 - Agent skill: https://runbarge.com/SKILL.md
 - Source: https://github.com/Archdiner/runbarge
-- Install: pipx install runbarge (not on PyPI yet; install from source)
+- Install: pipx install runbarge, then barge login
 - Commands that spend: up, run. Everything else attaches to an existing box.
 - Always pass --hours and --max-usd-hr. Run `barge ls` after cleanup.
