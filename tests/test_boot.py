@@ -46,7 +46,7 @@ class BootScriptTest(unittest.TestCase):
             proc.wait(timeout=5)
         self.tmp.cleanup()
 
-    def boot(self, bin_dir: Path, setup: str = "") -> subprocess.Popen:
+    def boot(self, bin_dir: Path, setup: str = "", venv: str = "") -> subprocess.Popen:
         script = boot_script(base64.b64encode(AGENT.read_bytes()).decode())
         env = {
             "PATH": str(bin_dir),
@@ -56,6 +56,8 @@ class BootScriptTest(unittest.TestCase):
         }
         if setup:
             env["BOX_SETUP"] = setup
+        if venv:
+            env["VIRTUAL_ENV"] = venv
         proc = subprocess.Popen(
             ["/bin/sh", "-c", script], env=env, stderr=subprocess.PIPE, stdout=subprocess.DEVNULL
         )
@@ -81,6 +83,18 @@ class BootScriptTest(unittest.TestCase):
     def test_image_with_only_python3_boots(self):
         self.boot(path_dir(self.root, ("python3",)))
         self.assertIsNotNone(self.healthy(), "agent must start when only python3 exists")
+
+    def test_python_only_in_a_venv_off_path_boots(self):
+        venv = self.root / "venv"
+        (venv / "bin").mkdir(parents=True)
+        os.symlink(sys.executable, venv / "bin" / "python")
+        self.boot(path_dir(self.root, ()), venv=str(venv))
+        self.assertIsNotNone(self.healthy(), "agent must find a venv python that is not on PATH")
+
+    def test_common_venv_locations_are_probed(self):
+        script = boot_script("eA==")
+        for place in ("/opt/venv", "/app/.venv", "/opt/conda"):
+            self.assertIn(place, script)
 
     def test_image_without_python_stays_up_and_says_why(self):
         proc = self.boot(path_dir(self.root, ()))

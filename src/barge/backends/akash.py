@@ -41,14 +41,21 @@ UA = {"User-Agent": "barge/0.1"}
 AGENT = Path(__file__).resolve().parents[1] / "box" / "agent.py"
 
 
+VENV_DIRS = ("/opt/venv", "/venv", "/.venv", "/app/.venv", "/opt/conda")
+
+
 def boot_script(agent_b64: str) -> str:
+    dirs = " ".join(VENV_DIRS)
     return (
+        "findpy() { command -v python3 || command -v python || "
+        f'for d in "${{VIRTUAL_ENV:-/nonexistent}}" {dirs}; do for n in python3 python; do '
+        '[ -x "$d/bin/$n" ] && echo "$d/bin/$n" && return; done; done; }; '
         'R=${BOX_ROOT:-/w}; mkdir -p "$R" 2>/dev/null; [ -w "$R" ] || R=/tmp/w; '
         'mkdir -p "$R" && cd "$R" && '
         f"echo {agent_b64} | base64 -d > box_server.py; "
-        "PY=`command -v python3 || command -v python`; "
+        "PY=`findpy`; "
         'if [ -z "$PY" ] && [ -n "$BOX_SETUP" ]; then sh -c "$BOX_SETUP"; BOX_SETUP_DONE=1; '
-        "export BOX_SETUP_DONE; PY=`command -v python3 || command -v python`; fi; "
+        "export BOX_SETUP_DONE; PY=`findpy`; fi; "
         'if [ -z "$PY" ]; then echo "barge: no python3 or python in this image" >&2; '
         "exec sleep 2147483647; fi; "
         'BOX_ROOT="$R" exec "$PY" box_server.py'
