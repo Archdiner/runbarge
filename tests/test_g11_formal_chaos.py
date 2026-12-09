@@ -99,8 +99,10 @@ class G11BfsState:
     zombie_mask: int
     live_step: int
     done: bool
+    job_succeeded: bool
+    success_epoch: int
 
-    def core_tuple(self) -> tuple[int, int, int, int, int, int]:
+    def core_tuple(self) -> tuple[int, int, int, int, int, int, int, int]:
         return (
             self.active_epoch,
             self.ckpt_epoch,
@@ -108,6 +110,8 @@ class G11BfsState:
             self.budget_cents,
             self.reserved_cents,
             self.zombie_mask,
+            int(self.job_succeeded),
+            self.success_epoch,
         )
 
 
@@ -152,6 +156,8 @@ def _explore_g11_bfs() -> tuple[frozenset[G11BfsState], int]:
         zombie_mask=0,
         live_step=0,
         done=False,
+        job_succeeded=False,
+        success_epoch=0,
     )
     seen: set[G11BfsState] = {start}
     queue: deque[G11BfsState] = deque([start])
@@ -187,6 +193,9 @@ def _explore_g11_bfs() -> tuple[frozenset[G11BfsState], int]:
         # 3. BoundedWorkLoss: at most 1 sync interval ahead of durable checkpoint
         assert 0 <= s.live_step - s.ckpt_step <= 1, s
 
+        # 4. NoPostSuccessFailover: a succeeded job never advances the epoch
+        assert (not s.job_succeeded) or s.active_epoch == s.success_epoch, s
+
         # Check zombie write attempts from every recorded zombie epoch (< active_epoch).
         for ze in range(BFS_MAX_EPOCHS):
             if not (s.zombie_mask & (1 << ze)):
@@ -198,7 +207,7 @@ def _explore_g11_bfs() -> tuple[frozenset[G11BfsState], int]:
                 if s.ckpt_epoch == s.active_epoch and not s.done:
                     assert not can_accept_manifest(s.ckpt_epoch, s.ckpt_step, zm), (s, zm)
 
-        if s.done:
+        if s.done or s.job_succeeded:
             continue
 
         # Transition 1: DoWork (advance 1 sync interval)
@@ -298,6 +307,23 @@ def _explore_g11_bfs() -> tuple[frozenset[G11BfsState], int]:
                 new_budget = s.budget_cents - cost_cents
                 push(replace(s, budget_cents=new_budget, done=True))
 
+        # Transition 7: JobSucceededCloseUnconfirmed. The job exited zero but the
+        # close is unconfirmed; record the success epoch and allow no failover.
+        if s.live_step == s.ckpt_step:
+            for raw_cost in BFS_CONFIRMED_COSTS:
+                cost_cents = min(raw_cost, epoch_alloc_cents)
+                if cost_cents > s.budget_cents - s.reserved_cents:
+                    continue
+                push(
+                    replace(
+                        s,
+                        budget_cents=s.budget_cents - cost_cents,
+                        live_step=s.ckpt_step,
+                        job_succeeded=True,
+                        success_epoch=s.active_epoch,
+                    )
+                )
+
     return frozenset(seen), edges
 
 
@@ -312,6 +338,28 @@ def test_g11_bfs_exhaustive() -> None:
     assert any(s.active_epoch == BFS_MAX_EPOCHS - 1 for s in BFS_STATES)
     assert any(s.reserved_cents > 0 and s.done for s in BFS_STATES)
     assert any(s.ckpt_step == BFS_MAX_STEP for s in BFS_STATES)
+    assert any(s.job_succeeded for s in BFS_STATES)
+
+
+def test_g11_post_success_close_unconfirmed_never_fails_over() -> None:
+    spec = (ROOT / "spec" / "BargeG11.tla").read_text(encoding="utf-8")
+    assert "JobSucceededCloseUnconfirmed" in spec
+    assert "NoPostSuccessFailover" in spec
+    cfg = (ROOT / "spec" / "BargeG11.cfg").read_text(encoding="utf-8")
+    assert "NoPostSuccessFailover" in cfg
+
+    succeeded = [state for state in BFS_STATES if state.job_succeeded]
+    assert succeeded
+    for state in succeeded:
+        assert state.active_epoch == state.success_epoch
+
+    now = 1_800_000_000.0
+    fc = classify_failure(Kind.CLOSE_UNCONFIRMED)
+    assert fc is not FailureClass.PROVIDER_DEATH
+    run = _bfs_run_cost(BFS_CONFIRMED_COSTS[0], 0)
+    dec = decide_failover(run, BFS_RATES, now, now + 3600.0, fc, 0, BFS_MAX_EPOCHS)
+    assert not dec.should_failover
+    assert dec.next_epoch is None
 
 
 def test_g11_tlc_passes_and_broken_fails(tmp_path: Path) -> None:
