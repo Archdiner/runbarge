@@ -190,10 +190,12 @@ def canary(env: ReadEnv, budget: ExecutionBudget) -> Outcome:
                 closed[attempt.dseq] = record
             elif record.ended is None:
                 expected[attempt.dseq] = record
+    matched_ours = 0
     unexpected: list[dict[str, Any]] = []
     still_billing: list[dict[str, Any]] = []
     for item in active:
         if item.dseq in expected:
+            matched_ours += 1
             continue
         if item.dseq in closed:
             still_billing.append({"dseq": item.dseq, "box": closed[item.dseq].name})
@@ -210,7 +212,8 @@ def canary(env: ReadEnv, budget: ExecutionBudget) -> Outcome:
         balance = None
     data = {
         "active": len(active),
-        "ours": len(expected),
+        "ours": matched_ours,
+        "ours_unconfirmed": len(expected) - matched_ours,
         "unexpected": unexpected,
         "closed_but_active": still_billing,
         "balance_usd": balance,

@@ -215,6 +215,12 @@ class OwnershipAndFaultTest(unittest.TestCase):
             finally:
                 reader.close()
 
+            # Canary conservation law: ours + unexpected + closed_but_active == active.
+            can = read_boxes.canary(w.env, w.env.budget(60))
+            self.assertEqual(0, can.data["active"])
+            self.assertEqual(0, can.data["ours"])
+            self.assertEqual(1, can.data["ours_unconfirmed"])
+
     def test_close_stuck_returns_close_unconfirmed_and_canary_flags_it(self) -> None:
         with world() as w:
             up.start_box(w.env, box_name("stuck"), GPU, w.env.budget(600))
