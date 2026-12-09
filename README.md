@@ -22,7 +22,7 @@ is taken there. `docs/SPEC.md` is the original spec and predates the name.
 |---|---|
 | CPU box: probe, up, put/get with sha256, job, wait with download, down, ls | passed 2026-12-08, ~$0.0002 |
 | A100-SXM4-40GB: `torch.cuda` true, `nvidia-smi` clean | passed 2026-12-08, $0.0209 |
-| Fake backend and job outcomes: files, restarts, lost, non-zero, 503 retries | 75 tests (1 live skipped) |
+| Fake backend and job outcomes: files, restarts, lost, non-zero, 503 retries | 78 tests (1 live skipped) |
 | Onboarding: doctor, env login, skill install, demo on trial V100 | demo 2m25, $0.0076 |
 | Update flow: pip 0.1.5 to 0.1.6, visible installer output, pinned uv refusal | passed 2026-12-08 |
 | TLC model: G1 liveness with fairness only on the runtime limit | 361 states, no error |
@@ -73,9 +73,11 @@ barge update           # runs the right installer and shows its progress
 barge --version
 ```
 
-`barge doctor` also shows when a newer release exists. The check is cached for
-six hours; set `BARGE_NO_UPDATE_CHECK=1` to skip it, for example in CI or
-offline.
+`barge doctor` also shows when a newer release exists, and the first command
+you run in a shell session prints a one-line notice if an update is available.
+The check is cached for six hours; set `BARGE_NO_UPDATE_CHECK=1` to skip it,
+for example in CI or offline. Set `BARGE_SESSION_ID` if your agent multiplexes
+commands and you want one notice per logical session.
 
 `barge update` picks the installer that owns the environment: pip inside a
 venv, `pipx upgrade` for pipx, or `uv tool upgrade` for uv tools. If neither

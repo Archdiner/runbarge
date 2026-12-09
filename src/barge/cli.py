@@ -311,6 +311,11 @@ def main(argv: list[str] | None = None) -> int:
         cfg.start_timeout_min = args.start_timeout
         cfg.gpu_start_timeout_min = args.start_timeout
 
+    if args.cmd and args.cmd not in ("update", "doctor", "mcp"):
+        notice = onboarding.maybe_notify_update(cfg)
+        if notice:
+            print(notice, file=sys.stderr)
+
     try:
         if args.cmd == "quote":
             spec = _spec(args)

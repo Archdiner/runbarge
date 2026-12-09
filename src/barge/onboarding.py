@@ -148,7 +148,7 @@ def network_ok() -> bool:
         return False
 
 
-def latest_version(cfg: Config, ttl: float = 6 * 3600) -> str | None:
+def latest_version(cfg: Config, ttl: float = 6 * 3600, timeout: float = 3.0) -> str | None:
     if os.environ.get("BARGE_NO_UPDATE_CHECK"):
         return None
     cache_path = cfg.state_dir / "update-check.json"
@@ -165,7 +165,7 @@ def latest_version(cfg: Config, ttl: float = 6 * 3600) -> str | None:
         headers={"User-Agent": f"barge/{__version__}"},
     )
     try:
-        with urllib.request.urlopen(request, timeout=3) as resp:
+        with urllib.request.urlopen(request, timeout=timeout) as resp:
             latest = str(json.load(resp)["info"]["version"])
     except Exception:
         return cached
@@ -175,6 +175,49 @@ def latest_version(cfg: Config, ttl: float = 6 * 3600) -> str | None:
     except Exception:
         pass
     return latest
+
+
+def session_key() -> str:
+    explicit = os.environ.get("BARGE_SESSION_ID")
+    if explicit:
+        return explicit
+    try:
+        return f"sid:{os.getsid(0)}"
+    except Exception:
+        return f"ppid:{os.getppid()}"
+
+
+def maybe_notify_update(cfg: Config) -> str | None:
+    if os.environ.get("BARGE_NO_UPDATE_CHECK"):
+        return None
+    latest = latest_version(cfg, timeout=1.5)
+    if not latest or not is_newer(latest, __version__):
+        return None
+    path = cfg.state_dir / "update-seen.json"
+    seen: dict[str, Any] = {}
+    try:
+        loaded = json.loads(path.read_text())
+        if isinstance(loaded, dict):
+            seen = loaded
+    except Exception:
+        pass
+    key = session_key()
+    current = seen.get(key)
+    if isinstance(current, dict) and current.get("version") == latest:
+        return None
+    now = time.time()
+    seen = {
+        name: entry
+        for name, entry in seen.items()
+        if isinstance(entry, dict) and now - float(entry.get("at") or 0) < 7 * 86400
+    }
+    seen[key] = {"at": now, "version": latest}
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(seen, sort_keys=True))
+    except Exception:
+        pass
+    return f"barge {__version__}: {latest} is available. Run `barge update`"
 
 
 def doctor(cfg: Config) -> dict[str, Any]:
