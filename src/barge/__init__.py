@@ -6,10 +6,24 @@ __version__ = "0.2.0"
 
 if TYPE_CHECKING:
     from .kernel.outcome import Failure, Kind, Outcome
+    from .kernel.presets import IMAGE_PRESETS
     from .kernel.spec import BoxSpec
     from .surfaces.sdk.api import Box, Job, run
+    from .surfaces.sdk.checkpoint import checkpoint, latest_checkpoint
 
-__all__ = ["Box", "BoxSpec", "Failure", "Job", "Kind", "Outcome", "__version__", "run"]
+__all__ = [
+    "IMAGE_PRESETS",
+    "Box",
+    "BoxSpec",
+    "Failure",
+    "Job",
+    "Kind",
+    "Outcome",
+    "__version__",
+    "checkpoint",
+    "latest_checkpoint",
+    "run",
+]
 
 
 def __getattr__(name: str) -> Any:
@@ -25,6 +39,18 @@ def __getattr__(name: str) -> Any:
         from .surfaces.sdk.api import run
 
         return run
+    if name == "checkpoint":
+        from .surfaces.sdk.checkpoint import checkpoint
+
+        return checkpoint
+    if name == "latest_checkpoint":
+        from .surfaces.sdk.checkpoint import latest_checkpoint
+
+        return latest_checkpoint
+    if name == "IMAGE_PRESETS":
+        from .kernel.presets import IMAGE_PRESETS
+
+        return IMAGE_PRESETS
     if name == "BoxSpec":
         from .kernel.spec import BoxSpec
 

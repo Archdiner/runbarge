@@ -9,12 +9,24 @@ from typing import Any
 
 from ..kernel.ids import BoxName, box_name, install_id, job_name
 from ..kernel.outcome import BudgetExceeded, InvalidInput, Outcome, ok
+from ..kernel.presets import apply_preset
 from ..kernel.sdl import render
 from ..kernel.spec import DEFAULT_IMAGE, BoxSpec, parse_list, parse_models
+from ..store.config import CONFIG_PATH
 from ..workflows.env import WriteEnv
 from ..workflows.read import boxes, doctor, remote
 from ..workflows.views import box_view
-from ..workflows.write import account, down, fleet, jobs, transfer, up
+from ..workflows.write import (
+    account,
+    down,
+    durable,
+    fleet,
+    init_cmd,
+    jobs,
+    transfer,
+    up,
+    watcher,
+)
 
 Values = Mapping[str, Any]
 
@@ -30,7 +42,7 @@ class Context:
 def spec_from(values: Values) -> BoxSpec:
     budget = values.get("budget")
     persist = str(values.get("persist") or "") or None
-    return BoxSpec(
+    spec = BoxSpec(
         gpu_models=parse_models(str(values.get("gpu") or "")) or parse_models(None),
         gpus=int(values.get("gpus", 1)),
         cpu=float(values.get("cpu", 8.0)),
@@ -46,6 +58,8 @@ def spec_from(values: Values) -> BoxSpec:
         budget_usd=float(budget) if budget is not None else None,
         retries=int(values.get("retries", 2)),
     )
+    preset = str(values.get("preset") or "").strip()
+    return apply_preset(spec, preset) if preset else spec
 
 
 def _name(values: Values) -> BoxName:
@@ -106,6 +120,32 @@ def h_run(ctx: Context, v: Values) -> Outcome:
     _check_spend(ctx, spec, bool(v.get("require_pilot")))
     name = box_name(str(v.get("name") or "") or "run-" + secrets.token_hex(4))
     env = _with_timeout(ctx, v).env
+    ckpt_dir_raw = str(v.get("ckpt_dir") or "").strip()
+    if bool(v.get("durable")) or ckpt_dir_raw:
+        ckpt_dir = (
+            Path(ckpt_dir_raw).expanduser() if ckpt_dir_raw else env.root / "checkpoints" / name
+        )
+        webhook = str(v.get("webhook") or "").strip()
+        notifier = watcher.WebhookNotifier(env.transport, webhook) if webhook else None
+
+        def _on_event(event: str, payload: dict[str, Any]) -> None:
+            if notifier is not None:
+                notifier.notify(event, payload)
+
+        return durable.run_durable(
+            env,
+            name,
+            spec,
+            cmd,
+            puts=list(v.get("put") or []),
+            gets=list(v.get("get") or []),
+            ckpt_local_dir=ckpt_dir,
+            max_epochs=int(v.get("max_epochs", 3)),
+            sync_every_s=float(v.get("every", 60.0)),
+            unreachable_min=float(v.get("unreachable_min", 20.0)),
+            budget=_budget_for(ctx, spec),
+            on_event=_on_event if notifier is not None else None,
+        )
     return fleet.run(
         env,
         name,
@@ -254,6 +294,33 @@ def h_uninstall(ctx: Context, v: Values) -> Outcome:
     return account.uninstall(ctx.env.root, bool(v.get("purge")))
 
 
+def h_watch(ctx: Context, v: Values) -> Outcome:
+    return watcher.watch_detached(
+        ctx.env,
+        _name(v),
+        job_name(str(v["job"])),
+        ctx.env.budget(30 * 86400),
+        every=float(v.get("every", 30.0)),
+        unreachable_min=float(v.get("unreachable_min", 20.0)),
+        webhook_url=str(v.get("webhook") or ""),
+        webhook_secret=str(v.get("webhook_secret") or ""),
+        close_on_done=bool(v.get("down")),
+    )
+
+
+def h_init(ctx: Context, v: Values) -> Outcome:
+    raw_path = str(v.get("config_path") or "").strip()
+    target = Path(raw_path).expanduser() if raw_path else CONFIG_PATH
+    budget = v.get("budget_per_day")
+    return init_cmd.init_config(
+        target,
+        budget_usd_per_day=float(budget) if budget is not None else 10.0,
+        require_pilot=bool(v.get("require_pilot")),
+        deny=parse_list(str(v.get("deny") or "")),
+        force=bool(v.get("force")),
+    )
+
+
 HANDLERS: Mapping[str, Callable[[Context, Values], Outcome]] = {
     "quote": h_quote,
     "up": h_up,
@@ -282,4 +349,6 @@ HANDLERS: Mapping[str, Callable[[Context, Values], Outcome]] = {
     "demo": h_demo,
     "update": h_update,
     "uninstall": h_uninstall,
+    "watch": h_watch,
+    "init": h_init,
 }

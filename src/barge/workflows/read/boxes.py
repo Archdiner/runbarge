@@ -17,9 +17,11 @@ from ...kernel.outcome import (
     Outcome,
     ok,
 )
+from ...kernel.presets import status_risk_metrics
 from ...kernel.records import RunRecord
 from ...kernel.state import BoxPhase
 from ...kernel.tags import Owner, Tag, read_tag
+from ...store.files import read_json
 from ...store.liveness import owner_running, pid_alive
 from ..attach import find
 from ..env import ReadEnv
@@ -87,9 +89,24 @@ def ls(env: ReadEnv, budget: ExecutionBudget) -> Outcome:
 
 def status(env: ReadEnv, name: BoxName, budget: ExecutionBudget) -> Outcome:
     record = find(env, name)
-    view = box_view(record, env.rates(), env.clock.now())
+    now = env.clock.now()
+    view = box_view(record, env.rates(), now)
     steps: list[str] = []
     cur = record.current
+    active_epoch = cur.epoch if cur is not None else 0
+    ckpt_meta = read_json(env.root / "checkpoints" / name / "latest.json")
+    last_ckpt_at: float | None = None
+    if isinstance(ckpt_meta, dict) and ckpt_meta.get("created_at") is not None:
+        last_ckpt_at = float(ckpt_meta["created_at"])
+    view.update(
+        status_risk_metrics(
+            active_epoch=active_epoch,
+            spent_usd=float(view.get("spent_usd") or 0.0),
+            now=now,
+            last_checkpoint_at=last_ckpt_at,
+            sync_interval_s=300.0,
+        )
+    )
     if record.ended is None and cur is not None and cur.phase is not BoxPhase.READY:
         alive = owner_running(env.root, record.run) or (
             cur.phase is not BoxPhase.INTENT and pid_alive(record.owner)

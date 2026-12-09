@@ -313,6 +313,68 @@
     {
       "args": [
         {
+          "default": 10.0,
+          "flag": "--budget-per-day",
+          "kind": "float",
+          "many": false,
+          "name": "budget_per_day",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": false,
+          "flag": "--require-pilot",
+          "kind": "bool",
+          "many": false,
+          "name": "require_pilot",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--deny",
+          "kind": "str",
+          "many": false,
+          "name": "deny",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": false,
+          "flag": "--force",
+          "kind": "bool",
+          "many": false,
+          "name": "force",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--config-path",
+          "kind": "str",
+          "many": false,
+          "name": "config_path",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "path",
+        "budget_usd_per_day",
+        "require_pilot"
+      ],
+      "mcp_tool": null,
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "invalid_input"
+      ],
+      "rents": false,
+      "verb": "init"
+    },
+    {
+      "args": [
+        {
           "default": null,
           "flag": null,
           "kind": "str",
@@ -649,6 +711,15 @@
         },
         {
           "default": "",
+          "flag": "--preset",
+          "kind": "str",
+          "many": false,
+          "name": "preset",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
           "flag": "--setup",
           "kind": "str",
           "many": false,
@@ -828,6 +899,42 @@
           "rest": false
         },
         {
+          "default": false,
+          "flag": "--durable",
+          "kind": "bool",
+          "many": false,
+          "name": "durable",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--ckpt-dir",
+          "kind": "str",
+          "many": false,
+          "name": "ckpt_dir",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 3,
+          "flag": "--max-epochs",
+          "kind": "int",
+          "many": false,
+          "name": "max_epochs",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--webhook",
+          "kind": "str",
+          "many": false,
+          "name": "webhook",
+          "required": false,
+          "rest": false
+        },
+        {
           "default": "a100,h100,rtx4090,l40s,a6000,rtx3090",
           "flag": "--gpu",
           "kind": "str",
@@ -887,6 +994,15 @@
           "kind": "str",
           "many": false,
           "name": "image",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--preset",
+          "kind": "str",
+          "many": false,
+          "name": "preset",
           "required": false,
           "rest": false
         },
@@ -1237,6 +1353,15 @@
         },
         {
           "default": "",
+          "flag": "--preset",
+          "kind": "str",
+          "many": false,
+          "name": "preset",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
           "flag": "--setup",
           "kind": "str",
           "many": false,
@@ -1458,6 +1583,94 @@
       ],
       "rents": false,
       "verb": "wait"
+    },
+    {
+      "args": [
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "name",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": null,
+          "flag": null,
+          "kind": "str",
+          "many": false,
+          "name": "job",
+          "required": true,
+          "rest": false
+        },
+        {
+          "default": 30.0,
+          "flag": "--every",
+          "kind": "float",
+          "many": false,
+          "name": "every",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 20.0,
+          "flag": "--unreachable-min",
+          "kind": "float",
+          "many": false,
+          "name": "unreachable_min",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--webhook",
+          "kind": "str",
+          "many": false,
+          "name": "webhook",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": "",
+          "flag": "--webhook-secret",
+          "kind": "str",
+          "many": false,
+          "name": "webhook_secret",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": false,
+          "flag": "--down",
+          "kind": "bool",
+          "many": false,
+          "name": "down",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "job_phase",
+        "job_exit"
+      ],
+      "mcp_tool": null,
+      "mode": "write",
+      "outcomes": [
+        "ok",
+        "job_failed",
+        "job_lost",
+        "box_unreachable",
+        "download_failed",
+        "budget_exceeded",
+        "close_unconfirmed",
+        "not_found",
+        "box_unreachable",
+        "invalid_input",
+        "corrupt_state"
+      ],
+      "rents": false,
+      "verb": "watch"
     }
   ],
   "exit_codes": {
@@ -1770,6 +1983,11 @@
             "description": "persistent /w size, e.g. 50Gi",
             "type": "string"
           },
+          "preset": {
+            "default": "",
+            "description": "image preset: vllm, pytorch, or whisper",
+            "type": "string"
+          },
           "require_pilot": {
             "default": false,
             "type": "boolean"
@@ -1947,6 +2165,11 @@
           "persist": {
             "default": "",
             "description": "persistent /w size, e.g. 50Gi",
+            "type": "string"
+          },
+          "preset": {
+            "default": "",
+            "description": "image preset: vllm, pytorch, or whisper",
             "type": "string"
           },
           "require_pilot": {
