@@ -12,6 +12,7 @@ from ...kernel.outcome import (
     BoxUnreachable,
     BudgetExceeded,
     CloseUnconfirmed,
+    DeadlineExceeded,
     DownloadFailed,
     Failure,
     JobFailed,
@@ -156,6 +157,16 @@ def watch(
         now = env.clock.now()
         if record.ended is not None or record.ready is None:
             return Waited(job_transition(phase, JobEvent.BOX_CLOSED), None, reason="the box closed")
+        if now >= record.deadline:
+            result = close_verified(
+                env, record.run, record.ready.epoch, budget, BoxEvent.DEADLINE_REACHED
+            )
+            if result.verified:
+                finish_run(env, record.run, "closed at the --hours limit")
+            raise DeadlineExceeded(
+                f"the {record.spec.hours:g}h limit ran out while the job was running",
+                [f"barge receipt {record.name}"],
+            )
         if budget_exhausted(record.cost(), rates, now + every):
             result = close_verified(
                 env, record.run, record.ready.epoch, budget, BoxEvent.BUDGET_EXHAUSTED
@@ -234,6 +245,13 @@ def wait(
         failure = _job_failure(job, waited)
     except (BudgetExceeded, BoxUnreachable) as exc:
         failure = exc
+    except BaseException:
+        if close:
+            try:
+                close_box(env, find(env, name), budget, "wait cleanup", [])
+            except BaseException:
+                pass
+        raise
     outputs: list[str] = []
     download_errors: list[str] = []
     if not isinstance(failure, BudgetExceeded):

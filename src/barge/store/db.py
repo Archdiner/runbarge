@@ -264,6 +264,11 @@ class WriteTx(_Reader):
         )
 
     def add_attempt(self, run: RunId, created: float, runtime_deadline: float) -> int:
+        run_row = self._one("SELECT ended FROM runs WHERE run_id = ?", (run,))
+        if run_row is None:
+            raise CorruptState(f"run {run} does not exist; cannot add an attempt")
+        if run_row["ended"] is not None:
+            raise CorruptState(f"run {run} is already ended; cannot add an attempt")
         row = self._one(
             "SELECT COALESCE(MAX(epoch), -1) AS e FROM attempts WHERE run_id = ?", (run,)
         )
@@ -313,7 +318,14 @@ class WriteTx(_Reader):
             raise InvalidInput(f"no attempt {epoch} for run {run}")
         before = _attempt(row)
         after, effects = transition(before.state, event)
-        if update is not None and not before.terminal:
+        if (
+            update is not None
+            and not before.terminal
+            and (
+                after.phase is not before.phase
+                or before.phase not in (BoxPhase.CLOSING, BoxPhase.CLOSE_UNCONFIRMED)
+            )
+        ):
             self.update_attempt(run, epoch, update)
         self.conn.execute(
             "UPDATE attempts SET phase = ?, chain = ?, provider_obs = ?, cancel = ? "

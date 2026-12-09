@@ -79,4 +79,20 @@ def owner_running(root: Path, run: RunId) -> bool:
     if lease is None:
         return True
     lease.release()
-    return False
+    return bool(":" in run and _lock_held(root / LOCKS / f"{run}.lock"))
+
+
+def _lock_held(path: Path) -> bool:
+    try:
+        fd = os.open(path, os.O_RDWR)
+    except OSError:
+        return False
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return True
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return False
+    finally:
+        os.close(fd)
