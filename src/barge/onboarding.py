@@ -372,7 +372,11 @@ def update(cfg: Config, *, check: bool = False, quiet: bool = False) -> dict[str
     current = __version__
     latest = latest_version(cfg)
     available = bool(latest and is_newer(latest, current))
-    say = (lambda *args: print(*args, file=sys.stderr, flush=True)) if quiet else print
+    say = (
+        (lambda *args: print(*args, file=sys.stderr, flush=True))
+        if quiet
+        else (lambda *args: print(*args, flush=True))
+    )
     if latest is None:
         say(f"current {current}; could not reach PyPI")
     elif available:
@@ -415,7 +419,10 @@ def update(cfg: Config, *, check: bool = False, quiet: bool = False) -> dict[str
     info["updated"] = rc == 0
     info["installed"] = installed_version()
     info["exit"] = rc
-    say(f"finished in {info['seconds']}s, installed {info['installed'] or 'unknown'}")
+    if rc == 0:
+        say(f"finished in {info['seconds']}s, installed {info['installed'] or 'unknown'}")
+    else:
+        say(f"installer failed in {info['seconds']}s (exit {rc}); still on {current}")
     return info
 
 
