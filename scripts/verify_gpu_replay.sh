@@ -524,8 +524,8 @@ BALANCE_BEFORE=""
 BALANCE_BEFORE="$(json_get "$OUT_DIR/doctor-before.json" balance_usd)"
 trap on_exit EXIT
 
-run_json quote quote --gpu "$GPU" --max-usd-hr "$MAX_USD_HR"
-run_json up up "$BOX" --gpu "$GPU" --hours 1 --max-usd-hr "$MAX_USD_HR" --budget "$BUDGET"
+run_json quote quote --gpu "$GPU" --cpu 4 --mem 16Gi --disk 20Gi --image "${BARGE_REPLAY_IMAGE:-python:3.12-slim}" --max-usd-hr "$MAX_USD_HR"
+run_json up up "$BOX" --gpu "$GPU" --cpu 4 --mem 16Gi --disk 20Gi --image "${BARGE_REPLAY_IMAGE:-python:3.12-slim}" --hours 1 --max-usd-hr "$MAX_USD_HR" --budget "$BUDGET"
 run_json put put "$BOX" "$MOCK_SOURCE"
 run_json files files "$BOX"
 run_json exec exec "$BOX" serve --resume "python3 mock_vllm.py --port 8081"
@@ -580,6 +580,7 @@ if [ "$(json_get "$OUT_DIR/canary.json" ours)" != "0" ]; then
     exit 1
 fi
 
+"${CLI[@]}" doctor --json >"$OUT_DIR/doctor-after.json" 2>"$OUT_DIR/doctor-after.err" || true
 write_live_summary 0
 trap - EXIT
 echo "verify_gpu_replay: live run passed, wrote $OUT_DIR/summary.json"
