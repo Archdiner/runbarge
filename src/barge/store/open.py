@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import fcntl
 import json
+import os
 import secrets
 import time
 from dataclasses import dataclass, field
@@ -231,12 +233,46 @@ def _import_legacy(tx: WriteTx, root: Path, installation: InstallId) -> dict[str
                 legacy = RunId(f"legacy:{n}")
                 if tx.append_ledger(LedgerRow(legacy, 0, row), float(row.get("closed") or 0)):
                     report["ledger_rows"] += 1
-    for name in (*LEGACY_DIRS, "locks", LEGACY_LEDGER, LEGACY_ID):
+    for name in (*LEGACY_DIRS, LEGACY_LEDGER, LEGACY_ID):
         path = root / name
         if path.exists():
             quarantine(path, home)
+    _quarantine_locks(root, home)
     report["moved_to"] = str(home)
     return report
+
+
+def _lock_held(path: Path) -> bool:
+    try:
+        fd = os.open(path, os.O_RDWR)
+    except OSError:
+        return False
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return True
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return False
+    finally:
+        os.close(fd)
+
+
+def _quarantine_locks(root: Path, home: Path) -> None:
+    locks = root / "locks"
+    if not locks.is_dir():
+        return
+    held = False
+    for path in sorted(locks.iterdir()):
+        if path.is_file() and _lock_held(path):
+            held = True
+            continue
+        quarantine(path, home / "locks")
+    if not held:
+        try:
+            locks.rmdir()
+        except OSError:
+            pass
 
 
 def repair(root: Path, explicit: InstallId | None) -> dict[str, Any]:
