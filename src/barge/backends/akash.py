@@ -200,20 +200,21 @@ deployment:
         if not os.environ.get("AKASH_BLOCK_SECONDS"):
             cached = getattr(self, "_block_s", None)
             if cached:
-                return cached
+                return float(cached)
             try:
-                rows = self.api("GET", "/blocks?limit=2")
-                if isinstance(rows, dict):
-                    rows = rows.get("data") or []
+                payload: Any = self.api("GET", "/blocks?limit=2")
+                rows: list[Any] = (
+                    payload if isinstance(payload, list) else list(payload.get("data") or [])
+                )
                 times = [
                     datetime.datetime.fromisoformat(str(row["datetime"]).replace("Z", "+00:00"))
                     for row in rows
-                    if row.get("datetime")
+                    if isinstance(row, dict) and row.get("datetime")
                 ]
                 if len(times) >= 2:
-                    gap = abs((times[1] - times[0]).total_seconds())
+                    gap = float(abs((times[1] - times[0]).total_seconds()))
                     if 3 <= gap <= 15:
-                        self._block_s = gap
+                        self._block_s: float = gap
                         self.cfg.block_seconds = gap
                         return gap
             except Exception:

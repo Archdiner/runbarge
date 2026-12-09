@@ -58,7 +58,7 @@ keychain entry and the state directory.
 
 ## Invariants
 
-Runtime guarantees G1 to G7 are in `docs/GUARANTEES.md`; read it before
+Runtime guarantees G1 to G7 are in `docs/GUARANTEES.md`; the automation and lifecycle contracts are in `docs/INVARIANTS.md`; read it before
 changing lifecycle code. The short version:
 
 - intent before `POST /deployments`, verified close after `DELETE`

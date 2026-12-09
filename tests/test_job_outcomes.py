@@ -65,15 +65,11 @@ class JobOutcomeTest(unittest.TestCase):
         self.agent.stop()
         self.agent.start()
         self.agent.wait_ready()
-        deadline = time.time() + 15
-        while time.time() < deadline:
-            info = self.client.job("r")
-            if "resuming job" in info.get("log", ""):
-                break
-            time.sleep(0.1)
+        time.sleep(1)
         info = self.client.job("r")
-        self.assertIn("resuming job", info.get("log", ""))
-        self.assertGreaterEqual(info.get("restarts", 0), 1)
+        self.assertNotIn("resuming job", info.get("log", ""))
+        runs = open(f"{self.tmp.name}/runs.txt").read().strip().splitlines()
+        self.assertEqual(len(runs), 1, "the job ran twice after an agent restart")
         self.client.kill("r")
 
     def test_download_retries_503_without_partial_file(self):
