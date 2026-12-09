@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import statistics
 from dataclasses import dataclass
 from typing import Any
 
@@ -26,6 +27,9 @@ class Offer:
 
 WARM_PREMIUM = 1.25
 HISTORY_DAYS = 14
+RESTART_PENALTY_USD_HR = 0.05
+CLOSE_UNCONFIRMED_PENALTY_USD_HR = 0.10
+READY_S_PENALTY_USD_HR = 0.0005
 
 
 @dataclass(frozen=True)
@@ -33,6 +37,9 @@ class ProviderHistory:
     started: int = 0
     failed_last: bool = False
     boot_s: float | None = None
+    restarts_per_hour: float = 0.0
+    close_unconfirmed: int = 0
+    ready_s: float | None = None
 
 
 def provider_history(
@@ -56,12 +63,48 @@ def provider_history(
         items.sort(key=lambda r: float(r.get("closed") or r.get("created") or 0))
         ok = [r for r in items if not r.get("start_failed")]
         boots = sorted(float(r["boot_s"]) for r in ok if r.get("boot_s"))
+        readies = sorted(
+            float(r["ready_after_s"]) for r in ok if r.get("ready_after_s") is not None
+        )
+        restarts = sum(int(r.get("restarts") or 0) for r in items)
+        hours = sum(
+            max(0.0, float(r["closed"]) - float(r["created"])) / 3600.0
+            for r in items
+            if r.get("closed") is not None and r.get("created") is not None
+        )
+        restarts_per_hour = (
+            (restarts / hours if hours > 0.0 else float(restarts)) if restarts > 0 else 0.0
+        )
+        close_unconfirmed = sum(1 for r in items if r.get("phase") == "close_unconfirmed")
         out[provider] = ProviderHistory(
             started=len(ok),
             failed_last=bool(items[-1].get("start_failed")),
             boot_s=boots[len(boots) // 2] if boots else None,
+            restarts_per_hour=restarts_per_hour,
+            close_unconfirmed=close_unconfirmed,
+            ready_s=float(statistics.median(readies)) if readies else None,
         )
     return out
+
+
+def provider_score(
+    offer: Offer, cheapest: float, history: ProviderHistory | None
+) -> tuple[int, float]:
+    """Score an offer as (tier, adjusted_usd_hr); lower is better."""
+    if history is None:
+        return (1, offer.usd_hr)
+    if history.failed_last:
+        tier = 2
+    elif history.started and offer.usd_hr <= cheapest * WARM_PREMIUM + 1e-9:
+        tier = 0
+    else:
+        tier = 1
+    penalty = (
+        RESTART_PENALTY_USD_HR * max(0.0, history.restarts_per_hour)
+        + CLOSE_UNCONFIRMED_PENALTY_USD_HR * max(0, history.close_unconfirmed)
+        + READY_S_PENALTY_USD_HR * max(0.0, history.ready_s or 0.0)
+    )
+    return (tier, offer.usd_hr + penalty)
 
 
 def rank_offers(
@@ -79,18 +122,10 @@ def rank_offers(
         return []
     history = history or {}
     cheapest = min(offer.usd_hr for offer in usable)
-
-    def tier(offer: Offer) -> int:
-        past = history.get(offer.provider)
-        if past is None:
-            return 1
-        if past.failed_last:
-            return 2
-        if past.started and offer.usd_hr <= cheapest * WARM_PREMIUM + 1e-9:
-            return 0
-        return 1
-
-    return sorted(usable, key=lambda offer: (tier(offer), offer.usd_hr))
+    return sorted(
+        usable,
+        key=lambda offer: provider_score(offer, cheapest, history.get(offer.provider)),
+    )
 
 
 def choose_offer(
