@@ -254,7 +254,7 @@ def human(verb: str, outcome: Outcome) -> tuple[Lines, Lines]:
     stdout: Lines = []
     stderr: Lines = []
     if data:
-        if data.get("already"):
+        if data.get("already") and outcome.message:
             stdout.append(outcome.message)
         else:
             stdout = RENDERERS.get(verb, _keyvals)(data)

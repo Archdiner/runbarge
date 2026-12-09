@@ -4,7 +4,7 @@ from typing import Any
 
 from ...akash.clock import utc_day
 from ...akash.console import NotFoundOnConsole
-from ...akash.ops import DefinitiveError, retry
+from ...akash.ops import DefinitiveError, TransientError, retry
 from ...kernel import ledger as ledger_stats
 from ...kernel.accounting import worst_case_spend
 from ...kernel.budget import ExecutionBudget
@@ -118,7 +118,16 @@ def status(env: ReadEnv, name: BoxName, budget: ExecutionBudget) -> Outcome:
             else f"the starter is gone; barge down {name} closes it and frees the name"
         )
     if record.ended is None and cur is not None and cur.dseq:
-        view["chain_now"] = _chain(env, cur.dseq, budget.within(30))
+        try:
+            view["chain_now"] = _chain(env, cur.dseq, budget.within(30))
+        except (DeadlineExceeded, TransientError) as exc:
+            view["chain_now"] = "unreachable"
+            return Outcome(
+                Kind.PARTIAL_INVENTORY,
+                view,
+                f"could not check Akash, showing local status only: {exc}",
+                ("barge doctor",),
+            )
     if record.ended is None and cur is not None and cur.phase is BoxPhase.READY:
         health = env.box(cur.url, cur.token).probe(15)
         view["agent"] = "answering" if health is not None else "not answering"
@@ -191,7 +200,12 @@ def ledger(env: ReadEnv, providers: bool) -> Outcome:
 
 def canary(env: ReadEnv, budget: ExecutionBudget) -> Outcome:
     console = env.console()
-    active = retry(console.active(), budget)
+    try:
+        active = retry(console.active(), budget)
+    except (DeadlineExceeded, TransientError) as exc:
+        raise AkashRejected(
+            f"could not reach Akash Console for canary: {exc}", ["barge doctor"]
+        ) from None
     reader = env.reader()
     try:
         runs = reader.runs_since(env.clock.now() - WEEK_S)

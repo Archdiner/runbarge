@@ -104,7 +104,8 @@ def main() -> int:
     try:
         box.put(args.client_script, str(plan["client_script"]))
         server = box.run("serve", str(plan["serve_cmd"]), resume=True)
-        wait_for_health(box, str(plan["health_cmd"]))
+        if not wait_for_health(box, str(plan["health_cmd"])):
+            raise RuntimeError("vLLM did not become healthy on port 8081")
         client = box.run("client", str(plan["client_cmd"]))
         gets = plan["gets"]
         assert isinstance(gets, list)

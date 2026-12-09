@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from types import FrameType
 from typing import Any, NoReturn
 
-from ...kernel.outcome import signal_exit
+from ...kernel.outcome import InvalidInput, signal_exit
 
 HANDLED_SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 
@@ -70,7 +70,13 @@ def write_message(document: Any, framed: bool) -> None:
 def prompt_secret(label: str) -> str:
     import getpass
 
-    return getpass.getpass(label, stream=sys.stderr)
+    try:
+        return getpass.getpass(label, stream=sys.stderr)
+    except (EOFError, OSError):
+        raise InvalidInput(
+            "no interactive terminal available for API key prompt; "
+            "set AKASH_API_KEY or run in a TTY"
+        ) from None
 
 
 def _raise(signum: int, frame: FrameType | None) -> NoReturn:

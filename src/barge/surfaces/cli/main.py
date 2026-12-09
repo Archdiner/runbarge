@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from ... import __version__
-from ...kernel.outcome import EXIT_CODES, Failure, Kind, Outcome
+from ...kernel.outcome import EXIT_CODES, Failure, InvalidInput, Kind, Outcome
 from ..registry import COMMAND_REGISTRY, NOTICE_EXEMPT, Arg, Command
 from . import io
 
@@ -116,6 +116,10 @@ def execute(verb: str, values: Mapping[str, Any], env_vars: Mapping[str, str]) -
             from ...store import config as store_config
             from ...workflows.write import account
 
+            if verb == "uninstall" and values.get("purge") and not values.get("yes"):
+                raise InvalidInput(
+                    "pass --yes to confirm removing the API key and state directory"
+                ) from None
             settings: Settings = store_config.load_settings(env=env_vars)
             if verb == "uninstall":
                 return account.uninstall(settings.state_dir, bool(values.get("purge")))

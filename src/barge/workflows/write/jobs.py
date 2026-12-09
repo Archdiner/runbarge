@@ -15,8 +15,10 @@ from ...kernel.outcome import (
     DeadlineExceeded,
     DownloadFailed,
     Failure,
+    InvalidInput,
     JobFailed,
     JobLost,
+    NotFound,
     Outcome,
     ok,
 )
@@ -62,7 +64,7 @@ def submit(
             )
         )
     if job.idempotency_key != key:
-        raise Failure(
+        raise InvalidInput(
             f"job {name} already exists on {box.record.name} with another command",
             [f"barge job {box.record.name} {name}", "pick another job name"],
         )
@@ -70,7 +72,7 @@ def submit(
         answer = box.client.run(name, cmd, resume, key, budget)
     except AgentError as exc:
         if exc.status == 409:
-            raise Failure(
+            raise InvalidInput(
                 f"job {name} already exists on {box.record.name} with another command",
                 [f"barge job {box.record.name} {name}"],
             ) from None
@@ -97,14 +99,16 @@ def kill(env: WriteEnv, name: BoxName, job: JobName, budget: ExecutionBudget) ->
     answer = box.client.kill(job, budget)
     if answer.get("state") == "killing":
         _set_phase(env, box.record, job, JobPhase.KILLING, None)
-    return ok(
-        {
-            "box": name,
-            "job": job,
-            "state": answer.get("state"),
-            "already": bool(answer.get("already")),
-        }
-    )
+    data = {
+        "box": name,
+        "job": job,
+        "state": answer.get("state"),
+        "already": bool(answer.get("already")),
+    }
+    if data["already"]:
+        state = data["state"] or "ended"
+        return ok(data, f"job {job} on {box.record.name} is already {state}")
+    return ok(data)
 
 
 @dataclass
@@ -193,6 +197,13 @@ def watch(
             budget.sleep(every)
             continue
         if info is None:
+            reader = env.reader()
+            try:
+                recorded = any(item.name == job for item in reader.jobs(record.run))
+            finally:
+                reader.close()
+            if not recorded:
+                raise NotFound(f"no job {job} on {record.name}", [f"barge jobs {record.name}"])
             return Waited(
                 job_transition(phase, JobEvent.REPORT_LOST),
                 None,
