@@ -3,10 +3,12 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import random
 import re
 import tempfile
 from collections.abc import Mapping
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -85,7 +87,7 @@ class SimAkash:
         json_body: Any = None,
         data: bytes | None = None,
     ) -> Response:
-        if url.startswith("http://sim.box/"):
+        if url.startswith("http://127.0.0.1:8000"):
             if url.endswith("/health"):
                 return self._json(200, {"agent": "barge", "boot_id": "boot-1", "boots": 1})
             return self._json(404, {"agent": "barge", "error": "not found"})
@@ -124,7 +126,7 @@ class SimAkash:
             dep = self.deployments[str(lease["dseq"])]
             dep.provider = str(lease["provider"])
             dep.lease_state = "active"
-            dep.url = "http://sim.box"
+            dep.url = "http://127.0.0.1:8000"
             return self._json(200, {"data": {}})
         if route.startswith("/deployments/"):
             which = route.rsplit("/", 1)[1]
@@ -238,10 +240,7 @@ def one(seed: int, settings: Settings, installation: Any) -> None:
             assert dep.state == "closed", (seed, dseq, dep)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--seeds", type=int, default=2000)
-    args = parser.parse_args()
+def _run_shard(seeds: list[int]) -> None:
     with tempfile.TemporaryDirectory() as root:
         settings = Settings(
             state_dir=Path(root) / "state",
@@ -254,10 +253,19 @@ def main() -> int:
             gpu_start_timeout_min=1.0,
         )
         opened = open_store(settings.state_dir)
-        for seed in range(args.seeds):
+        for seed in seeds:
             one(seed, settings, opened.installation)
-            if seed and seed % 1000 == 0:
-                print(seed, flush=True)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seeds", type=int, default=2000)
+    args = parser.parse_args()
+    workers = min(4, os.cpu_count() or 1)
+    seeds = list(range(args.seeds))
+    shards = [seeds[i::workers] for i in range(workers)]
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(_run_shard, shards))
     print(f"{args.seeds} seeds ok")
     return 0
 
