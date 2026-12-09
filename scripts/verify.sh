@@ -37,33 +37,33 @@ section() {
     printf '\n============================ %s ============================\n' "$1"
 }
 
-section "1/11 ruff check"
-ruff check src tests scripts
+section "1/14 ruff check"
+ruff check src tests scripts recipes
 
-section "2/11 ruff format check"
-ruff format --check src tests scripts
+section "2/14 ruff format check"
+ruff format --check src tests scripts recipes
 
-section "3/11 architectural lint"
+section "3/14 architectural lint"
 "$PY" scripts/lint.py
 
-section "4/11 mypy strict"
+section "4/14 mypy strict"
 mypy --strict src/barge
 
-section "5/11 statechart drift"
+section "5/14 statechart drift"
 if [ -f "$ROOT/scripts/statechart.py" ]; then
     "$PY" scripts/statechart.py --check
 else
     echo "scripts/statechart.py not present, skipping"
 fi
 
-section "6/11 feature map drift"
+section "6/14 feature map drift"
 if [ -f "$ROOT/scripts/feature_map.py" ]; then
     "$PY" scripts/feature_map.py --check
 else
     echo "scripts/feature_map.py not present, skipping"
 fi
 
-section "7/11 pytest"
+section "7/14 pytest"
 PYTEST_XML="$WORK/pytest.xml"
 pytest tests -v --timeout=120 --junitxml="$PYTEST_XML"
 "$PY" - "$PYTEST_XML" <<'PY'
@@ -90,10 +90,13 @@ if unexpected:
 print("pytest: 0 failures, only test_live_contract.py may skip")
 PY
 
-section "8/11 lifecycle simulator"
+section "8/14 lifecycle simulator"
 "$PY" scripts/simulate.py --seeds 2000
 
-section "9/11 TLC"
+section "9/14 G11 chaos simulator"
+"$PY" scripts/simulate_g11.py --seeds 5000
+
+section "10/14 TLC"
 JAR=""
 if [ -f /tmp/tla2tools.jar ]; then
     JAR="/tmp/tla2tools.jar"
@@ -104,21 +107,40 @@ if command -v java >/dev/null 2>&1 && [ -n "$JAR" ]; then
     echo "Barge.tla must pass"
     (
         cd "$ROOT/spec"
-        java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -config Barge.cfg Barge.tla
+        java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -metadir "$WORK/tlc-barge" -config Barge.cfg Barge.tla
     )
     echo "BargeBroken.tla must fail"
     if (
         cd "$ROOT/spec"
-        java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -config BargeBroken.cfg BargeBroken.tla
+        java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -metadir "$WORK/tlc-barge-broken" -config BargeBroken.cfg BargeBroken.tla
     ); then
         echo "broken model passed, so the property is vacuous" >&2
+        exit 1
+    fi
+    echo "BargeG11.tla must pass"
+    (
+        cd "$ROOT/spec"
+        java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -metadir "$WORK/tlc-g11" -config BargeG11.cfg BargeG11.tla
+    )
+    echo "BargeG11Broken.tla must fail"
+    if (
+        cd "$ROOT/spec"
+        java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -metadir "$WORK/tlc-g11-broken" -config BargeG11Broken.cfg BargeG11Broken.tla
+    ); then
+        echo "broken G11 model passed, so the property is vacuous" >&2
         exit 1
     fi
 else
     echo "java or tla2tools.jar not available, skipping TLC"
 fi
 
-section "10/11 wheel venv smoke and CLI cold start"
+section "11/14 AST mutation gate"
+"$PY" scripts/mutate.py --limit 80 --min-kill-rate 0.90
+
+section "12/14 offline cold-agent evals"
+"$PY" scripts/eval_cold_agent.py
+
+section "13/14 wheel venv smoke and CLI cold start"
 PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" "$PY" -c '
 import scripts.delta as delta
 
@@ -132,7 +154,7 @@ if cold_ms >= 250.0:
     raise SystemExit("cli cold start is %s ms, over the 250 ms limit" % cold_ms)
 '
 
-section "11/11 GPU replay dry run"
+section "14/14 GPU replay dry run"
 "$ROOT/scripts/verify_gpu_replay.sh" --dry-run --out-dir "$WORK/gpu-replay"
 
-section "verify: all gates passed"
+section "verify: all 14 gates passed"

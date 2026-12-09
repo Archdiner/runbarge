@@ -49,6 +49,10 @@ PYTEST_FILES: tuple[str, ...] = (
     "tests/test_formal.py",
     "tests/test_watcher_usability.py",
     "tests/test_durable_failover.py",
+    "tests/test_redteam_lifecycle.py",
+    "tests/test_redteam_r2_money_state.py",
+    "tests/test_redteam_r2_remote.py",
+    "tests/test_redteam_r3.py",
 )
 
 _CMP_FLIP: dict[type[ast.cmpop], type[ast.cmpop]] = {

@@ -329,14 +329,67 @@ def check_verify_sh(run_verify: bool = False) -> tuple[bool, dict[str, Any]]:
     return res.returncode == 0, {"syntax_ok": True, "ran": True, "returncode": res.returncode}
 
 
+def check_g11_formal_and_chaos() -> tuple[bool, dict[str, Any]]:
+    test_file = REPO / "tests" / "test_g11_formal_chaos.py"
+    sim_script = REPO / "scripts" / "simulate_g11.py"
+    if not (test_file.exists() and sim_script.exists()):
+        return False, {
+            "test_g11_formal_chaos": test_file.exists(),
+            "simulate_g11": sim_script.exists(),
+        }
+    res = run([PYTEST, str(test_file), "-q", "--timeout=120"], timeout=240)
+    m = re.search(r"(\d+) passed", res.stdout)
+    return res.returncode == 0 and bool(m), {
+        "g11_tests_passed": int(m.group(1)) if m else 0,
+    }
+
+
+def check_mutation_gate(fast: bool = False) -> tuple[bool, dict[str, Any]]:
+    script = REPO / "scripts" / "mutate.py"
+    if not script.exists():
+        return False, {"reason": "scripts/mutate.py missing"}
+    if fast:
+        return True, {"skipped": True}
+    res = run(
+        [PYTHON, str(script), "--limit", "80", "--min-kill-rate", "0.90", "--json"], timeout=420
+    )
+    detail: dict[str, Any] = {"returncode": res.returncode}
+    try:
+        parsed = json.loads(res.stdout)
+        detail["killed"] = parsed.get("killed")
+        detail["total"] = parsed.get("total")
+        detail["kill_rate"] = parsed.get("kill_rate")
+    except ValueError:
+        detail["stdout_tail"] = res.stdout[-300:]
+    return res.returncode == 0, detail
+
+
+def check_cold_agent_evals() -> tuple[bool, dict[str, Any]]:
+    script = REPO / "scripts" / "eval_cold_agent.py"
+    if not script.exists():
+        return False, {"reason": "scripts/eval_cold_agent.py missing"}
+    res = run([PYTHON, str(script), "--json"], timeout=240)
+    detail: dict[str, Any] = {"returncode": res.returncode}
+    try:
+        parsed = json.loads(res.stdout)
+        detail["passed"] = parsed.get("passed")
+        detail["total"] = parsed.get("total")
+    except ValueError:
+        detail["stdout_tail"] = res.stdout[-300:]
+    return res.returncode == 0, detail
+
+
 def compute_delta(*, fast: bool = False, run_verify: bool = False) -> dict[str, Any]:
     git_ok, git_d = check_git_clean()
     static_ok, static_d = check_static_gates()
     parity_ok, parity_d = check_parity_audit(skip_full_pytest=fast)
     mig_ok, mig_d = check_migration_suite()
     sc_ok, sc_d = check_statechart_and_bfs()
+    g11_ok, g11_d = check_g11_formal_and_chaos()
     fuzz_ok, fuzz_d = check_fuzzer(run_sim=not fast)
     cli_ok, cli_d = check_feature_map_and_cli()
+    mut_ok, mut_d = check_mutation_gate(fast=fast)
+    cold_eval_ok, cold_eval_d = check_cold_agent_evals()
     wheel_ok, wheel_d = (True, {"skipped": True}) if fast else check_wheel_venv_smoke()
     cold_ms = measure_cli_cold_start_ms()
     replay_ok, replay_d = check_gpu_replay_dry_run()
@@ -347,8 +400,11 @@ def compute_delta(*, fast: bool = False, run_verify: bool = False) -> dict[str, 
             parity_ok,
             mig_ok,
             sc_ok,
+            g11_ok,
             fuzz_ok,
             cli_ok,
+            mut_ok,
+            cold_eval_ok,
             wheel_ok,
             cold_ms < 250.0,
             replay_ok,
@@ -366,8 +422,11 @@ def compute_delta(*, fast: bool = False, run_verify: bool = False) -> dict[str, 
         "parity_audit_complete": parity_ok,
         "migration_suite_pass": mig_ok,
         "statechart_and_bfs_pass": sc_ok,
+        "g11_formal_chaos_pass": g11_ok,
         "full_stack_fuzzer_pass": fuzz_ok,
         "feature_map_and_cli_contract_pass": cli_ok,
+        "mutation_gate_pass": mut_ok,
+        "cold_agent_eval_pass": cold_eval_ok,
         "wheel_venv_smoke_pass": wheel_ok,
         "cli_cold_start_ms": cold_ms,
         "gpu_replay_dry_run_pass": replay_ok,
@@ -379,8 +438,11 @@ def compute_delta(*, fast: bool = False, run_verify: bool = False) -> dict[str, 
             "parity": parity_d,
             "migration": mig_d,
             "statechart_bfs": sc_d,
+            "g11_formal_chaos": g11_d,
             "fuzzer": fuzz_d,
             "feature_map_cli": cli_d,
+            "mutation": mut_d,
+            "cold_agent_eval": cold_eval_d,
             "wheel_venv": wheel_d,
             "gpu_replay_dry_run": replay_d,
             "verify_sh": verify_d,
