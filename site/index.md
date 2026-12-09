@@ -15,8 +15,7 @@ The one human step: an Akash account with prepaid credit and an API key. The use
 Paste into Claude Code, Codex, Cursor or OpenCode:
 
 ```
-Set me up with Barge so you can run GPU jobs for me.
-Follow https://runbarge.com/setup.md
+set up https://runbarge.com/setup.md
 ```
 
 By hand: `pipx install runbarge`, then `barge login`.

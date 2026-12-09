@@ -26,9 +26,12 @@
           area.remove();
         }
         button.classList.add("copied");
+        const label = button.dataset.done && button.querySelector("span");
+        const was = label ? label.textContent : "";
+        if (label) label.textContent = button.dataset.done;
         say("Copied");
         if (button.classList.contains("primary-copy")) celebrate();
-        setTimeout(() => button.classList.remove("copied"), 1500);
+        setTimeout(() => { button.classList.remove("copied"); if (label) label.textContent = was; }, 1600);
       } catch {
         say("Copy failed. Select the text instead.");
       }
