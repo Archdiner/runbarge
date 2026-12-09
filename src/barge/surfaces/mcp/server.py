@@ -54,8 +54,23 @@ def handle(ctx: Context, msg: dict[str, Any]) -> dict[str, Any] | None:
     if method == "tools/list":
         return _result(mid, {"tools": LISTED})
     if method == "tools/call":
-        params = msg.get("params") or {}
-        doc, failed = call_tool(ctx, str(params.get("name")), dict(params.get("arguments") or {}))
+        params = msg.get("params")
+        if not isinstance(params, dict):
+            return {
+                "jsonrpc": "2.0",
+                "id": mid,
+                "error": {"code": -32602, "message": "tools/call params must be an object"},
+            }
+        raw_args = params.get("arguments")
+        if raw_args is None:
+            raw_args = {}
+        if not isinstance(raw_args, dict):
+            return {
+                "jsonrpc": "2.0",
+                "id": mid,
+                "error": {"code": -32602, "message": "tools/call arguments must be an object"},
+            }
+        doc, failed = call_tool(ctx, str(params.get("name")), dict(raw_args))
         text = json.dumps(doc, indent=1, sort_keys=True, default=str)
         return _result(mid, {"content": [{"type": "text", "text": text}], "isError": failed})
     return {
@@ -67,11 +82,30 @@ def handle(ctx: Context, msg: dict[str, Any]) -> dict[str, Any] | None:
 
 def serve(ctx: Context) -> None:
     while True:
-        got = io.read_message()
+        try:
+            got = io.read_message()
+        except (ValueError, json.JSONDecodeError) as exc:
+            io.write_message(
+                {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32700, "message": f"invalid JSON-RPC frame: {exc}"},
+                },
+                framed=False,
+            )
+            continue
         if got is None:
             return
         msg, framed = got
         if not isinstance(msg, dict):
+            io.write_message(
+                {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32600, "message": "JSON-RPC request must be an object"},
+                },
+                framed,
+            )
             continue
         reply = handle(ctx, msg)
         if reply is not None:

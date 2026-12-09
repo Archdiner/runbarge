@@ -45,6 +45,8 @@ def init_config(
     force: bool = False,
 ) -> Outcome:
     """Write a validated config.toml atomically at 0o600, refusing overwrite unless forced."""
+    if config_path.is_dir():
+        raise InvalidInput(f"{config_path} is a directory; pass a config file path")
     if config_path.exists() and not force:
         raise InvalidInput(f"{config_path} already exists; pass force=True to overwrite")
 
@@ -55,7 +57,10 @@ def init_config(
     )
     parsed = tomllib.loads(text)
     settings = parse_settings(parsed, {}, DEFAULT_STATE)
-    atomic_write(config_path, text.encode("utf-8"), mode=0o600)
+    try:
+        atomic_write(config_path, text.encode("utf-8"), mode=0o600)
+    except OSError as exc:
+        raise InvalidInput(f"cannot write config file {config_path}: {exc}") from None
     return ok(
         {
             "path": str(config_path),

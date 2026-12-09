@@ -73,33 +73,40 @@ def repair(root: Path, explicit: InstallId | None) -> Outcome:
 
 def skill_install(root: Path, force: bool) -> Outcome:
     root = root.resolve()
+    if root.exists() and not root.is_dir():
+        raise InvalidInput(f"{root} is not a directory; pass a project folder path")
     written: dict[str, str] = {}
     skill_path = root / ".claude" / "skills" / "barge" / "SKILL.md"
-    if force or not skill_path.exists():
-        atomic_write(skill_path, SKILL.encode(), 0o644)
-        written["skill"] = str(skill_path)
-    else:
-        written["skill"] = f"{skill_path} (unchanged)"
-    if root.name == "opencode" and (root / "skills").is_dir():
-        opencode_path = root / "skills" / "barge" / "SKILL.md"
-        if force or not opencode_path.exists():
-            atomic_write(opencode_path, SKILL.encode(), 0o644)
-            written["opencode"] = str(opencode_path)
+    try:
+        if force or not skill_path.exists():
+            atomic_write(skill_path, SKILL.encode(), 0o644)
+            written["skill"] = str(skill_path)
         else:
-            written["opencode"] = f"{opencode_path} (unchanged)"
-    agents_path = root / "AGENTS.md"
-    if agents_path.exists():
-        text = agents_path.read_text()
-        if SKILL_SECTION not in text:
+            written["skill"] = f"{skill_path} (unchanged)"
+        if root.name == "opencode" and (root / "skills").is_dir():
+            opencode_path = root / "skills" / "barge" / "SKILL.md"
+            if force or not opencode_path.exists():
+                atomic_write(opencode_path, SKILL.encode(), 0o644)
+                written["opencode"] = str(opencode_path)
+            else:
+                written["opencode"] = f"{opencode_path} (unchanged)"
+        agents_path = root / "AGENTS.md"
+        if agents_path.exists():
+            text = agents_path.read_text()
+            if SKILL_SECTION not in text:
+                atomic_write(
+                    agents_path, (text.rstrip() + f"\n\n{SKILL_SECTION}\n\n{SKILL}").encode(), 0o644
+                )
+                written["agents"] = str(agents_path)
+            else:
+                written["agents"] = f"{agents_path} (unchanged)"
+        else:
             atomic_write(
-                agents_path, (text.rstrip() + f"\n\n{SKILL_SECTION}\n\n{SKILL}").encode(), 0o644
+                agents_path, f"# Agent notes\n\n{SKILL_SECTION}\n\n{SKILL}".encode(), 0o644
             )
             written["agents"] = str(agents_path)
-        else:
-            written["agents"] = f"{agents_path} (unchanged)"
-    else:
-        atomic_write(agents_path, f"# Agent notes\n\n{SKILL_SECTION}\n\n{SKILL}".encode(), 0o644)
-        written["agents"] = str(agents_path)
+    except OSError as exc:
+        raise InvalidInput(f"cannot install skill into {root}: {exc}") from None
     return ok(written)
 
 

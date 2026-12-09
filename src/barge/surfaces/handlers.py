@@ -12,7 +12,7 @@ from ..kernel.outcome import BudgetExceeded, InvalidInput, Outcome, ok
 from ..kernel.presets import apply_preset
 from ..kernel.sdl import render
 from ..kernel.spec import DEFAULT_IMAGE, BoxSpec, parse_list, parse_models
-from ..store.config import CONFIG_PATH
+from ..store.config import config_path
 from ..workflows.env import WriteEnv
 from ..workflows.read import boxes, doctor, remote
 from ..workflows.views import box_view
@@ -313,7 +313,7 @@ def h_watch(ctx: Context, v: Values) -> Outcome:
 
 def h_init(ctx: Context, v: Values) -> Outcome:
     raw_path = str(v.get("config_path") or "").strip()
-    target = Path(raw_path).expanduser() if raw_path else CONFIG_PATH
+    target = Path(raw_path).expanduser() if raw_path else config_path(ctx.env_vars)
     budget = v.get("budget_per_day")
     return init_cmd.init_config(
         target,

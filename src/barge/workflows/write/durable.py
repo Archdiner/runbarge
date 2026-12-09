@@ -14,7 +14,7 @@ from ...akash.ops import DefinitiveError, TransientError, retry
 from ...kernel import images
 from ...kernel.accounting import AttemptCost, Rates, RunCost, attempt_spend, worst_case_spend
 from ...kernel.budget import ExecutionBudget
-from ...kernel.checkpoint import CheckpointManifest, can_accept_manifest
+from ...kernel.checkpoint import CheckpointManifest, can_accept_manifest, validate_rel_path
 from ...kernel.decisions import provider_history
 from ...kernel.failover import FailureClass, classify_failure, decide_failover, fenced_epoch_valid
 from ...kernel.ids import (
@@ -129,6 +129,7 @@ def _parse_manifest_entries(raw_files: Any) -> dict[str, tuple[int | None, str]]
         if not isinstance(raw_path, str) or not isinstance(raw_sha, str):
             raise InvalidInput("checkpoint manifest file path and sha256 must be strings")
         rel = rel_remote_path(raw_path)
+        validate_rel_path(rel)
         sha = commit_sha(raw_sha.strip().lower())
         out[rel] = (size, sha)
     return out
