@@ -8,7 +8,7 @@ If that URL does not resolve yet, use `docs/setup.md` from the checkout.
 
 ## For the agent
 
-1. Install the CLI.
+1. Install the CLI (macOS, Linux, or WSL; native Windows is not supported).
 
    ```bash
    pipx install runbarge

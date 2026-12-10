@@ -297,5 +297,87 @@ class McpContractTest(unittest.TestCase):
             self.assertEqual(-32601, bad_m["error"]["code"])
 
 
+class HeadlessKeyringAndFollowLogsTest(unittest.TestCase):
+    def test_headless_keyring_failure_raises_clean_invalid_input_without_key_leak(self) -> None:
+        from unittest.mock import patch
+
+        from fakes import KEY
+
+        from barge.kernel.outcome import InvalidInput
+        from barge.store import config as store_config
+        from barge.workflows.write import account
+
+        def broken_keyring(service: str, user: str, key: str) -> None:
+            raise RuntimeError("No recommended backend was available")
+
+        with world() as w, patch("keyring.set_password", side_effect=broken_keyring):
+            with self.assertRaises(InvalidInput) as ctx:
+                account.login(w.env, KEY, from_env=False, budget=w.env.budget(60))
+            msg = str(ctx.exception)
+            self.assertIn("AKASH_API_KEY", msg)
+            self.assertNotIn(KEY, msg)
+
+        with patch("keyring.set_password", side_effect=broken_keyring):
+            with self.assertRaises(InvalidInput) as ctx2:
+                store_config.store_keyring_key("never-leak-this-secret")
+            self.assertNotIn("never-leak-this-secret", str(ctx2.exception))
+
+    def test_logs_follow_streams_chunks_and_rejects_json_combo(self) -> None:
+        import sys
+
+        from barge.kernel.ids import box_name, job_name
+        from barge.kernel.outcome import InvalidInput
+        from barge.kernel.spec import BoxSpec
+        from barge.surfaces.cli.main import parse
+        from barge.surfaces.handlers import HANDLERS, Context
+        from barge.workflows.write import down, jobs, up
+
+        verb, vals, as_json, _ = parse(["logs", "b1", "j1", "-f", "--every", "0.2"], {})
+        self.assertEqual("logs", verb)
+        self.assertTrue(vals["follow"])
+        self.assertEqual(0.2, vals["every"])
+        self.assertFalse(as_json)
+
+        with world() as w:
+            spec = BoxSpec(gpu_models=("rtx4090",), max_usd_hr=1.0, hours=1.0)
+            up.start_box(w.env, box_name("logbox"), spec, w.env.budget(600))
+            py = sys.executable
+            cmd = (
+                f'{py} -u -c \'import time; print("line-one"); '
+                'time.sleep(0.15); print("line-two")\''
+            )
+            jobs.exec_job(
+                w.env, box_name("logbox"), job_name("stream"), cmd, False, w.env.budget(60)
+            )
+            streamed: list[str] = []
+            ctx = Context(
+                w.env,
+                "env",
+                {},
+                lambda: "",
+                write_out=streamed.append,
+                as_json=False,
+            )
+            res = HANDLERS["logs"](
+                ctx, {"name": "logbox", "job": "stream", "tail": 4000, "follow": True, "every": 0.1}
+            )
+            self.assertEqual(Kind.OK, res.kind)
+            self.assertTrue(res.data["followed"])
+            self.assertEqual(0, res.data["exit"])
+            joined = "".join(streamed)
+            self.assertIn("line-one", joined)
+            self.assertIn("line-two", joined)
+
+            json_ctx = Context(
+                w.env, "env", {}, lambda: "", write_out=streamed.append, as_json=True
+            )
+            with self.assertRaises(InvalidInput):
+                HANDLERS["logs"](
+                    json_ctx,
+                    {"name": "logbox", "job": "stream", "tail": 4000, "follow": True, "every": 0.1},
+                )
+            down.down(w.env, box_name("logbox"), w.env.budget(60))
+
+
 if __name__ == "__main__":
     unittest.main()

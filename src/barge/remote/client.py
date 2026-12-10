@@ -255,6 +255,21 @@ class BoxClient:
 
         return download(fetch, size, want, target, DOWNLOAD_STEP)
 
+    def read_bytes(
+        self, remote: RelRemotePath, offset: int, length: int, budget: ExecutionBudget
+    ) -> bytes:
+        query = urlencode({"offset": max(0, offset), "len": max(1, length)})
+
+        def call(timeout: float) -> bytes:
+            return self._send("GET", f"/f/{quote(remote)}?{query}", timeout).body
+
+        try:
+            return retry(IdempotentOp(f"read {remote}@{offset}", call), budget)
+        except DeadlineExceeded as exc:
+            raise ProviderUnreachable(
+                ProviderObs.TIMEOUT, f"box did not answer reading {remote}: {exc}"
+            ) from None
+
 
 def idempotency_key(run: str, name: str, cmd: str) -> str:
     return hashlib.sha256(json.dumps([run, name, cmd]).encode()).hexdigest()[:32]

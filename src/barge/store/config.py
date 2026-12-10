@@ -65,9 +65,16 @@ def keyring_key() -> str:
 
 
 def store_keyring_key(key: str) -> None:
-    import keyring
+    try:
+        import keyring
 
-    keyring.set_password(SERVICE, USER, key)
+        keyring.set_password(SERVICE, USER, key)
+    except Exception as exc:
+        raise InvalidInput(
+            f"no OS keychain is available ({type(exc).__name__}); "
+            "set AKASH_API_KEY in your shell or add api_key to "
+            "~/.config/barge/config.toml (chmod 600)"
+        ) from None
 
 
 def delete_keyring_key() -> bool:

@@ -40,7 +40,8 @@ def _add(p: argparse.ArgumentParser, arg: Arg, *, include_experimental: bool = F
         return
     dest = arg.name
     if arg.kind == "bool":
-        p.add_argument(arg.flag, dest=dest, action="store_true", help=help_text)
+        flags = ("-f", arg.flag) if arg.flag == "--follow" else (arg.flag,)
+        p.add_argument(*flags, dest=dest, action="store_true", help=help_text)
     elif arg.many:
         p.add_argument(arg.flag, dest=dest, action="append", default=[], help=help_text)
     else:
@@ -198,7 +199,9 @@ def recover_without_env(
     return account.repair(settings.state_dir, install_id(raw) if raw else None)
 
 
-def execute(verb: str, values: Mapping[str, Any], env_vars: Mapping[str, str]) -> Outcome:
+def execute(
+    verb: str, values: Mapping[str, Any], env_vars: Mapping[str, str], *, as_json: bool = False
+) -> Outcome:
     from ..handlers import HANDLERS, Context
 
     command: Command = COMMAND_REGISTRY[verb]
@@ -213,7 +216,14 @@ def execute(verb: str, values: Mapping[str, Any], env_vars: Mapping[str, str]) -
         notice = update_notice(env, env_vars)
         if notice:
             io.err(notice)
-    ctx = Context(env, source, env_vars, lambda: io.prompt_secret("Akash API key (hidden): "))
+    ctx = Context(
+        env,
+        source,
+        env_vars,
+        lambda: io.prompt_secret("Akash API key (hidden): "),
+        write_out=io.write_raw,
+        as_json=as_json,
+    )
     if command.verb == "mcp":
         from ..mcp.server import serve
 
@@ -237,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     with io.signals():
         try:
-            outcome = execute(verb, values, run_env)
+            outcome = execute(verb, values, run_env, as_json=as_json)
         except io.Interrupted as exc:
             io.err(f"barge: stopped by signal {exc.signum}")
             return exc.exit_code

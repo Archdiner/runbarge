@@ -597,6 +597,26 @@
           "name": "tail",
           "required": false,
           "rest": false
+        },
+        {
+          "default": false,
+          "experimental": false,
+          "flag": "--follow",
+          "kind": "bool",
+          "many": false,
+          "name": "follow",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 2.0,
+          "experimental": false,
+          "flag": "--every",
+          "kind": "float",
+          "many": false,
+          "name": "every",
+          "required": false,
+          "rest": false
         }
       ],
       "data_keys": [

@@ -25,7 +25,7 @@ Paste this into Claude Code, Codex, Cursor, or OpenCode:
 set up https://runbarge.com/setup.md
 ```
 
-Or install directly:
+Or install directly (macOS, Linux, or WSL; native Windows is not supported):
 
 ```bash
 pipx install runbarge           # or: uv tool install runbarge
@@ -33,6 +33,8 @@ barge login                     # hidden prompt; key goes to the OS keychain
 barge init                      # writes ~/.config/barge/config.toml (mode 0600)
 barge doctor
 ```
+
+On headless Linux without an OS keychain, set `export AKASH_API_KEY=...` instead of `barge login`.
 
 Upgrade explicitly with `barge update` (`barge update --check` checks PyPI without installing; `BARGE_NO_UPDATE_CHECK=1` disables session update notices).
 
@@ -57,6 +59,7 @@ barge sh  exp1 'tar xzf data.tgz && nvidia-smi'
 barge exec exp1 train --resume 'python train.py --epochs 40'
 barge job exp1 train --json
 barge logs exp1 train --tail 6000
+barge logs exp1 train --follow      # stream live logs until the job ends
 barge cost exp1
 barge wait exp1 train --every 120 --get out/:./out --down
 barge canary --json

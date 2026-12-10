@@ -271,7 +271,7 @@ RENDERERS: Mapping[str, Callable[[Mapping[str, Any]], Lines]] = {
     "status": _status,
     "sh": _sh,
     "job": _job,
-    "logs": lambda d: [str(d.get("log") or "")],
+    "logs": lambda d: [] if d.get("followed") else [str(d.get("log") or "")],
 }
 
 

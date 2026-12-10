@@ -1,13 +1,21 @@
 from __future__ import annotations
 
-import fcntl
 import os
 import socket
 import subprocess
 from pathlib import Path
 
 from ..kernel.ids import RunId
+from ..kernel.outcome import InvalidInput
 from ..kernel.records import Owner
+
+try:
+    import fcntl
+except ImportError:
+    raise InvalidInput(
+        "barge requires macOS, Linux, or WSL "
+        "(POSIX file locking is not available on native Windows)"
+    ) from None
 
 LOCKS = "locks"
 

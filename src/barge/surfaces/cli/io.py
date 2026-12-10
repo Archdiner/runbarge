@@ -28,6 +28,12 @@ def out(text: str) -> None:
     sys.stdout.flush()
 
 
+def write_raw(text: str) -> None:
+    if text:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+
+
 def err(text: str) -> None:
     sys.stderr.write(text if text.endswith("\n") or not text else text + "\n")
     sys.stderr.flush()

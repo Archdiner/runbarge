@@ -32,12 +32,18 @@ from ..workflows.write import (
 Values = Mapping[str, Any]
 
 
+def _noop_write(_: str) -> None:
+    return None
+
+
 @dataclass(frozen=True)
 class Context:
     env: WriteEnv
     key_source: str
     env_vars: Mapping[str, str]
     prompt_key: Callable[[], str]
+    write_out: Callable[[str], None] = _noop_write
+    as_json: bool = False
 
 
 def spec_from(values: Values) -> BoxSpec:
@@ -207,9 +213,23 @@ def h_sh(ctx: Context, v: Values) -> Outcome:
 
 
 def h_logs(ctx: Context, v: Values) -> Outcome:
-    found = remote.job(
-        ctx.env, _name(v), job_name(str(v["job"])), int(v.get("tail", 4000)), ctx.env.budget(120)
-    )
+    tail = int(v.get("tail", 4000))
+    if bool(v.get("follow")):
+        if ctx.as_json:
+            raise InvalidInput(
+                "--follow cannot be combined with --json; omit --follow to fetch one JSON document"
+            )
+        every = float(v.get("every", 2.0))
+        return remote.logs_follow(
+            ctx.env,
+            _name(v),
+            job_name(str(v["job"])),
+            tail,
+            every,
+            ctx.write_out,
+            ctx.env.budget(30 * 86400),
+        )
+    found = remote.job(ctx.env, _name(v), job_name(str(v["job"])), tail, ctx.env.budget(120))
     return ok({"log": found.data.get("log", "")})
 
 
