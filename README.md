@@ -15,7 +15,7 @@ barge canary --json
 
 `up` and `run` rent a box, and both require `--max-usd-hr` (always pass `--hours`, prefer `--budget`). `exec`, `put`, `get`, `files`, `sh`, `logs`, `job`, `jobs`, `kill`, `wait`, `cost`, `status`, `receipt`, `down`, `ls`, `canary`, `gc`, `ledger`, and `doctor` attach or read and never rent a box.
 
-The CLI is `barge`. The PyPI distribution is `runbarge` (`0.2.0`).
+The CLI is `barge`. The PyPI distribution is `runbarge` (`0.2.1`).
 
 ## Install
 

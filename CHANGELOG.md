@@ -2,6 +2,23 @@
 
 All notable changes to `runbarge` (`barge`) are documented in this file.
 
+## 0.2.1
+
+### Features
+
+- **`barge inventory` (CLI and MCP):** Read-only command that inspects Akash GPU pricing and online provider capacity (`gpus`, `cpu`, `mem_gi`, `disk_gi`, `persist_gi`) without creating a deployment.
+- **`barge logs --follow`:** Streams remote job output until the job finishes.
+- **Cached post-teardown logs and `--keep-on-fail`:** `barge wait --down` and `barge run` now cache full job logs (and boot-time `--setup` failure logs) to `~/.local/share/barge/logs/<box>-<job>.log` before closing the deployment, embed a head+tail preview and `log_path` on `JobFailed`, and let `barge logs NAME JOB` read the cached log after teardown. Pass `--keep-on-fail` to `wait` or `run` to keep a box open on job failure.
+- **`--preset pytorch-devel` and updated `pytorch` preset:** Added `pytorch-devel` (`pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel` with `gcc` and `nvcc` for Triton and C extensions) and updated `pytorch` to `2.5.1-cuda12.4-cudnn9-runtime`.
+
+### Fixes & Reliability
+
+- **Upload-before-setup lifecycle (`BOX_SETUP_DEFER=1`):** When `barge run` combines `--put` with `--setup`, Python images wait for all `--put` uploads before running `--setup`, while Python-less images still run bootstrap setup in the container boot script.
+- **VRAM and capacity `no_offer` diagnosis:** Split VRAM-qualified GPU requests (such as `a100:40Gi`) when diagnosing `no_offer`, surface untagged (`ram_gi=null`) and alternate-VRAM supply, and report the largest free `(gpus, cpu, mem, disk, persist)` provider slot in one call.
+- **Stale `create_unknown` reconciliation:** `barge gc` and `barge doctor` now sweep all non-terminal attempts on dead runs, separate stale dead `create_unknown` and `intent` rows from live boxes, and prune them cleanly on `barge gc --yes`.
+- **Thin-market early bid settling:** `barge up` leases once at least one usable bid has settled for 25 seconds after 30 seconds elapsed, instead of waiting the full 90 seconds on thin markets.
+- **CLI and platform polish:** Echo a single-line `barge: <outcome>: <message>` summary to stderr on non-zero `--json` exits while keeping stdout a single JSON document; align receipt `ours` and `ours_unconfirmed` counts with `barge canary`; show `--json` in every subcommand `--help`; remove the doubled `"job job failed"` wording; handle headless keyring errors cleanly; and fail fast on unsupported native Windows with a clear WSL/POSIX message.
+
 ## 0.2.0
 
 ### Breaking Changes

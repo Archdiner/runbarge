@@ -262,7 +262,13 @@ class FuzzMachine(RuleBasedStateMachine):
 
     @rule(name=st.one_of(st.none(), st.sampled_from(NAMES)))
     def list_jobs(self, name: str | None) -> None:
-        ready = [r for r in self._live() if r.ready is not None]
+        ready = [
+            r
+            for r in self._live()
+            if (name is None or r.name == name)
+            and r.current is not None
+            and r.current.phase is BoxPhase.READY
+        ]
         try:
             outcome = read_remote.jobs(
                 self.env, None if name is None else box_name(name), self.env.budget(60)
