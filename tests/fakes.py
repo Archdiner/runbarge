@@ -267,7 +267,7 @@ class FakeAkash:
                     root / "runtime",
                     dep.env_value("BOX_TOKEN"),
                     dep.env_value("BARGE_RUN_ID"),
-                    setup=dep.env_value("BOX_SETUP"),
+                    setup="" if dep.env_value("BOX_SETUP_DEFER") else dep.env_value("BOX_SETUP"),
                 )
                 dep.box.start(fresh_boot=True)
             return self._json(200, {"data": {}})
@@ -306,7 +306,42 @@ class FakeAkash:
                 200, {"gpus": {"details": {"nvidia": [{"model": m} for m in models]}}}
             )
         if route == "/gpu-prices":
-            return self._json(200, {"models": []})
+            models = [
+                {
+                    "vendor": "nvidia",
+                    "model": p.gpu,
+                    "ram": "40Gi",
+                    "availability": {"total": 2, "available": 2},
+                    "price": {
+                        "min": round(p.uact * 3600 / BLOCK_S / 1_000_000, 4),
+                        "avg": round(p.uact * 3600 / BLOCK_S / 1_000_000, 4),
+                    },
+                }
+                for p in self.providers
+            ]
+            return self._json(200, {"models": models})
+        if route == "/providers":
+            return self._json(
+                200,
+                [
+                    {
+                        "owner": p.address,
+                        "isOnline": True,
+                        "featPersistentStorage": True,
+                        "gpuModels": [{"vendor": "nvidia", "model": p.gpu, "ram": "40Gi"}],
+                        "stats": {
+                            "gpu": {"available": 2},
+                            "cpu": {"available": 16000},
+                            "memory": {"available": 64 * 1024**3},
+                            "storage": {
+                                "ephemeral": {"available": 120 * 1024**3},
+                                "persistent": {"available": 100 * 1024**3},
+                            },
+                        },
+                    }
+                    for p in self.providers
+                ],
+            )
         if route == "/deployment-spend":
             deps = [{"dseq": d, "consumedUsd": amt} for d, amt in self.faults.spend_by_dseq.items()]
             days = [{"date": d, "consumedUsd": amt} for d, amt in self.faults.spend_by_day.items()]

@@ -98,6 +98,14 @@ def job_command(argv: list[str]) -> str:
     return rest[0] if len(rest) == 1 else shlex.join(rest)
 
 
+def h_inventory(ctx: Context, v: Values) -> Outcome:
+    raw_gpu = str(v.get("gpu") or "").strip()
+    models = parse_models(raw_gpu) if raw_gpu else ()
+    raw_cap = float(v.get("max_usd_hr") or 0.0)
+    cap = raw_cap if raw_cap > 0 else None
+    return boxes.inventory(ctx.env, models, cap, ctx.env.budget(60))
+
+
 def h_quote(ctx: Context, v: Values) -> Outcome:
     spec = spec_from(v)
     return fleet.quote(_with_timeout(ctx, v).env, spec, ctx.env.budget(900))
@@ -177,6 +185,7 @@ def h_run(ctx: Context, v: Values) -> Outcome:
         float(v.get("every", 60.0)),
         float(v.get("unreachable_min", 20.0)),
         _budget_for(ctx, spec),
+        keep_on_fail=bool(v.get("keep_on_fail")),
     )
 
 
@@ -229,8 +238,7 @@ def h_logs(ctx: Context, v: Values) -> Outcome:
             ctx.write_out,
             ctx.env.budget(30 * 86400),
         )
-    found = remote.job(ctx.env, _name(v), job_name(str(v["job"])), tail, ctx.env.budget(120))
-    return ok({"log": found.data.get("log", "")})
+    return remote.logs(ctx.env, _name(v), job_name(str(v["job"])), tail, ctx.env.budget(120))
 
 
 def h_job(ctx: Context, v: Values) -> Outcome:
@@ -258,6 +266,7 @@ def h_wait(ctx: Context, v: Values) -> Outcome:
         float(v.get("every", 60.0)),
         float(v.get("unreachable_min", 20.0)),
         ctx.env.budget(30 * 86400),
+        keep_on_fail=bool(v.get("keep_on_fail")),
     )
 
 
@@ -361,6 +370,7 @@ def h_init(ctx: Context, v: Values) -> Outcome:
 
 
 HANDLERS: Mapping[str, Callable[[Context, Values], Outcome]] = {
+    "inventory": h_inventory,
     "quote": h_quote,
     "up": h_up,
     "run": h_run,

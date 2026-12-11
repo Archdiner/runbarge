@@ -30,6 +30,7 @@ so it works in sandboxes that block other ports and WebSockets.
 
 ```bash
 barge init
+barge inventory --gpu a100,h100 --json              # instant free GPUs and largest provider slots; no deployment
 barge quote --gpu a100,h100 --max-usd-hr 1.0       # bids, then closed; costs nothing
 barge up exp1 --gpu a100:80Gi --preset pytorch --hours 3 --max-usd-hr 1.0 \
   --budget 2.50 --persist 50Gi --setup 'pip install -q pandas timm'
@@ -41,6 +42,7 @@ barge exec exp1 train --resume 'python train.py --epochs 40'
 barge job exp1 train --json                         # state, exit code, log tail
 barge cost exp1
 barge wait exp1 train --every 120 --get out/:/tmp/out --down
+barge logs exp1 train                               # works even after --down (served from local cache)
 barge canary --json                                 # verify ours == 0 and active == 0
 ```
 
@@ -52,7 +54,12 @@ barge run --gpu a100 --max-usd-hr 0.6 --hours 1 --budget 0.6 \
 ```
 
 After `--`, several words run as that exact argv. One quoted argument runs as a
-shell line, so `-- "pip install -r req.txt && python train.py"` works.
+shell line, so `-- "pip install -r req.txt && python train.py"` works. When
+`barge run` combines `--put` with `--setup`, all `--put` uploads finish before
+`--setup` runs (unless the image lacked Python and bootstrapped it at container
+boot). Pass `--keep-on-fail` to `wait` or `run` to keep the box open if the job
+exits non-zero; otherwise `--down` caches the full job log locally so
+`barge logs NAME JOB` still works after teardown.
 
 CPU smoke first, for fractions of a cent:
 
@@ -138,8 +145,13 @@ project saw 18 restarts in 45 minutes, even with an idle container.
 
 ## Choosing a provider
 
+- `barge inventory --gpu a100 --json` inspects live Akash GPU prices and online
+  provider free slots (`gpus`, `cpu`, `mem_gi`, `disk_gi`, `persist_gi`) in one
+  read-only call without creating a deployment.
 - `barge quote` shows every bid with provider address, GPU model, `ram_gi`, and
-  price, then closes. Use it before a big run.
+  price, then closes. Use it before a big run. If a VRAM-qualified filter like
+  `a100:40Gi` returns no offers, check untagged (`ram_gi=null`) providers with
+  `--gpu a100`.
 - Always pin GPU models (`--gpu a100,h100` or `--gpu a100:80Gi`). `--gpu any`
   resolves to the nvidia models listed right now, then takes the cheapest,
   which may be an 8 GB one.

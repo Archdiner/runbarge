@@ -1,7 +1,13 @@
 import unittest
 
 from barge.kernel.decisions import Offer
-from barge.kernel.diagnose import MarketModel, Variant, diagnose, market_from_prices
+from barge.kernel.diagnose import (
+    MarketModel,
+    Variant,
+    diagnose,
+    market_from_prices,
+    providers_from_api,
+)
 from barge.kernel.spec import BoxSpec
 
 
@@ -103,6 +109,74 @@ class DiagnoseTest(unittest.TestCase):
     def test_market_payload_reads_memory(self):
         payload = {"models": [{"model": "a100", "ram": "80Gi", "availability": {"available": 1}}]}
         self.assertEqual(80.0, market_from_prices(payload)["a100"].ram_gi)
+
+    def test_vram_qualified_gpu_surfaces_untagged_and_other_vram_variants(self):
+        market = {
+            "a100": model("a100", (0, 1, 0.61), (80, 4, 1.15)),
+        }
+        found = diagnose(spec(gpu_models=("a100:40Gi",), max_usd_hr=1.0), [], set(), market)
+        msg = found.message()
+        self.assertIn("0 free a100:40Gi", msg)
+        self.assertIn("1 untagged a100 (ram_gi=null)", msg)
+        self.assertIn("4 a100:80Gi", msg)
+        self.assertTrue(any(step.startswith("--gpu a100") for step in found.next_steps))
+
+    def test_provider_capacity_hints_report_largest_free_tuple_and_cpu(self):
+        raw_providers = [
+            {
+                "owner": "akash1small",
+                "isOnline": True,
+                "featPersistentStorage": False,
+                "gpuModels": [{"vendor": "nvidia", "model": "a100", "ram": None}],
+                "stats": {
+                    "gpu": {"available": 1},
+                    "cpu": {"available": 4000},
+                    "memory": {"available": 16 * 1024**3},
+                    "storage": {
+                        "ephemeral": {"available": 30 * 1024**3},
+                        "persistent": {"available": 0},
+                    },
+                },
+            }
+        ]
+        provs = providers_from_api(raw_providers)
+        market = {"a100": model("a100", (0, 1, 0.61))}
+        req = spec(
+            gpu_models=("a100",),
+            cpu=8.0,
+            mem="48Gi",
+            disk="60Gi",
+            persist="20Gi",
+            max_usd_hr=1.0,
+        )
+        found = diagnose(req, [], set(), market, provs)
+        msg = found.message()
+        self.assertIn("gpus=1, cpu=4, mem=16Gi, disk=30Gi, persist=none", msg)
+        self.assertIn("--cpu 4 --mem 16Gi --disk 30Gi (drop --persist)", found.next_steps)
+
+    def test_cpu_only_capacity_hints_include_cpu_only_providers(self):
+        raw_providers = [
+            {
+                "owner": "akash1cpuonly",
+                "isOnline": True,
+                "featPersistentStorage": False,
+                "gpuModels": [],
+                "stats": {
+                    "gpu": {"available": 0},
+                    "cpu": {"available": 2000},
+                    "memory": {"available": 8 * 1024**3},
+                    "storage": {
+                        "ephemeral": {"available": 20 * 1024**3},
+                        "persistent": {"available": 0},
+                    },
+                },
+            }
+        ]
+        provs = providers_from_api(raw_providers)
+        req = spec(gpus=0, gpu_models=(), cpu=8.0, mem="16Gi", disk="40Gi", max_usd_hr=0.5)
+        found = diagnose(req, [], set(), None, provs)
+        self.assertIn("cpu=2, mem=8Gi, disk=20Gi", found.message())
+        self.assertIn("--cpu 2 --mem 8Gi --disk 20Gi", found.next_steps)
 
 
 if __name__ == "__main__":

@@ -63,9 +63,12 @@ def render(
     run: RunId | None,
     uact_ceiling: int,
     agent_source: bytes,
+    defer_setup: bool = False,
 ) -> str:
     boot = boot_script(agent_source)
     setup_env = f"\n      - {json.dumps('BOX_SETUP=' + spec.setup)}" if spec.setup else ""
+    if defer_setup and spec.setup:
+        setup_env += "\n      - BOX_SETUP_DEFER=1"
     gpu = ""
     if spec.gpus:
         models_list = list(spec.gpu_models)

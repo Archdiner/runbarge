@@ -542,6 +542,176 @@ class BetaFeedbackRegressionTest(unittest.TestCase):
             self.assertLess(elapsed, 60.0)
             down.down(w.env, box_name("thin-box"), w.env.budget(60))
 
+    def test_closed_box_logs_served_from_local_cache_and_keep_on_fail(self) -> None:
+        from barge.kernel.ids import box_name, job_name
+        from barge.kernel.outcome import JobFailed
+        from barge.kernel.spec import BoxSpec
+        from barge.workflows.read import remote as read_remote
+        from barge.workflows.write import down, jobs, up
+
+        with world() as w:
+            spec = BoxSpec(gpu_models=("rtx4090",), max_usd_hr=1.0, hours=1.0)
+            up.start_box(w.env, box_name("cached-log-box"), spec, w.env.budget(600))
+            jobs.exec_job(
+                w.env,
+                box_name("cached-log-box"),
+                job_name("train"),
+                "echo FIRST_LINE && echo SECOND_LINE && exit 3",
+                False,
+                w.env.budget(60),
+            )
+            with self.assertRaises(JobFailed) as ctx:
+                jobs.wait(
+                    w.env,
+                    box_name("cached-log-box"),
+                    job_name("train"),
+                    [],
+                    True,
+                    0.2,
+                    20.0,
+                    w.env.budget(60),
+                )
+            self.assertEqual([], w.akash.active())
+            self.assertIn("FIRST_LINE", str(ctx.exception.data.get("log") or ""))
+
+            cached = read_remote.logs(
+                w.env, box_name("cached-log-box"), job_name("train"), 4000, w.env.budget(30)
+            )
+            self.assertEqual(Kind.OK, cached.kind)
+            self.assertTrue(cached.data["cached"])
+            self.assertIn("FIRST_LINE", cached.data["log"])
+            self.assertIn("SECOND_LINE", cached.data["log"])
+
+            tailed = read_remote.logs(
+                w.env, box_name("cached-log-box"), job_name("train"), 12, w.env.budget(30)
+            )
+            self.assertIn("SECOND_LINE", tailed.data["log"])
+            self.assertNotIn("FIRST_LINE", tailed.data["log"])
+
+            up.start_box(w.env, box_name("keep-box"), spec, w.env.budget(600))
+            jobs.exec_job(
+                w.env,
+                box_name("keep-box"),
+                job_name("failjob"),
+                "echo KEEP_ME_OPEN && exit 2",
+                False,
+                w.env.budget(60),
+            )
+            with self.assertRaises(JobFailed) as keep_ctx:
+                jobs.wait(
+                    w.env,
+                    box_name("keep-box"),
+                    job_name("failjob"),
+                    [],
+                    True,
+                    0.2,
+                    20.0,
+                    w.env.budget(60),
+                    keep_on_fail=True,
+                )
+            self.assertTrue(keep_ctx.exception.data.get("kept_open"))
+            self.assertEqual(1, len(w.akash.active()))
+            live_log = read_remote.logs(
+                w.env, box_name("keep-box"), job_name("failjob"), 4000, w.env.budget(30)
+            )
+            self.assertFalse(live_log.data["cached"])
+            self.assertIn("KEEP_ME_OPEN", live_log.data["log"])
+            down.down(w.env, box_name("keep-box"), w.env.budget(60))
+            self.assertEqual([], w.akash.active())
+
+    def test_run_defers_setup_via_env_flag_without_filename_match(self) -> None:
+        import tarfile
+
+        from barge.kernel.ids import box_name
+        from barge.kernel.sdl import render
+        from barge.kernel.spec import BoxSpec
+        from barge.workflows.write import fleet
+
+        with world() as w:
+            pkg = w.root / "pkg_src"
+            pkg.mkdir()
+            (pkg / "init.sh").write_text("#!/bin/sh\necho DEFER_DIR_OK > ran.txt\n")
+            bundle = w.root / "payload.tgz"
+            with tarfile.open(bundle, "w:gz") as tf:
+                tf.add(pkg / "init.sh", arcname="init.sh")
+            out_file = w.root / "ran.txt"
+            spec = BoxSpec(
+                gpu_models=("rtx4090",),
+                max_usd_hr=1.0,
+                hours=1.0,
+                setup="tar xzf *.tgz && sh ./init.sh",
+            )
+            sdl_text = render(
+                spec,
+                token="t",
+                run=None,
+                uact_ceiling=100,
+                agent_source=b"",
+                defer_setup=True,
+            )
+            self.assertIn("BOX_SETUP_DEFER=1", sdl_text)
+            self.assertIn("BOX_SETUP=", sdl_text)
+
+            res = fleet.run(
+                w.env,
+                box_name("defer-dir-box"),
+                spec,
+                [f"{bundle}:payload.tgz"],
+                "cat ran.txt",
+                [f"ran.txt:{out_file}"],
+                False,
+                0.2,
+                20.0,
+                w.env.budget(600),
+            )
+            self.assertEqual(Kind.OK, res.kind)
+            self.assertEqual("DEFER_DIR_OK", out_file.read_text().strip())
+            self.assertEqual([], w.akash.active())
+
+    def test_inventory_cli_and_mcp_return_models_and_max_free(self) -> None:
+        from barge.surfaces.handlers import HANDLERS, Context
+        from barge.surfaces.mcp import server as mcp_server
+
+        with world() as w:
+            ctx = Context(w.env, "env", {}, lambda: "")
+            res = HANDLERS["inventory"](ctx, {"gpu": "rtx4090", "max_usd_hr": 2.0})
+            self.assertEqual(Kind.OK, res.kind)
+            self.assertTrue(res.data["models"])
+            self.assertTrue(res.data["providers"])
+            self.assertGreaterEqual(res.data["max_free"]["cpu"], 1.0)
+
+            reply = mcp_server.handle(
+                ctx,
+                {
+                    "jsonrpc": "2.0",
+                    "id": 99,
+                    "method": "tools/call",
+                    "params": {"name": "inventory", "arguments": {"gpu": "rtx4090"}},
+                },
+            )
+            assert reply is not None
+            self.assertFalse(reply["result"]["isError"])
+            doc = json.loads(reply["result"]["content"][0]["text"])
+            self.assertEqual("ok", doc["outcome"])
+            self.assertIn("max_free", doc)
+
+    def test_json_error_echoes_summary_to_stderr_with_single_json_stdout(self) -> None:
+        import contextlib
+        import io as pyio
+
+        from barge.kernel.outcome import Outcome
+        from barge.surfaces.cli.main import deliver
+
+        out_buf = pyio.StringIO()
+        err_buf = pyio.StringIO()
+        outcome = Outcome(Kind.NO_OFFER, {}, "no free a100:40Gi\nsecond line", ("--gpu a100",))
+        with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
+            code = deliver("quote", outcome, as_json=True)
+        self.assertEqual(10, code)
+        parsed = json.loads(out_buf.getvalue())
+        self.assertEqual("no_offer", parsed["outcome"])
+        self.assertIn("barge: no_offer: no free a100:40Gi", err_buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

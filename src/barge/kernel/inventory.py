@@ -59,6 +59,17 @@ def local_rows(
             note = "Akash says closed; `barge gc --yes` frees the name"
         elif cur is not None and cur.phase is BoxPhase.CLOSE_UNCONFIRMED:
             note = "close not confirmed; it may still bill"
+        elif (
+            not starting.get(record.run)
+            and not which
+            and all(
+                a.dseq is None
+                and a.phase in (BoxPhase.INTENT, BoxPhase.CREATING, BoxPhase.CREATE_UNKNOWN)
+                for a in record.attempts
+                if not a.terminal
+            )
+        ):
+            note = "interrupted start; `barge gc --yes` prunes it"
         if cur is not None and cur.phase is BoxPhase.READY:
             owner = "this machine"
         elif starting.get(record.run):

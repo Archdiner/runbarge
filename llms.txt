@@ -10,6 +10,7 @@ barge init
 
 ## Commands
 
+barge inventory --gpu a100,h100 --json
 barge quote --gpu a100,h100 --max-usd-hr 1.0
 barge up NAME --gpu a100:80Gi --preset pytorch --hours 3 --max-usd-hr 1.0 --budget 2.50 --persist 50Gi
 barge put NAME local [remote]
@@ -20,7 +21,8 @@ barge exec NAME JOB --resume "long command"
 barge job NAME JOB --json
 barge jobs [NAME] --json
 barge kill NAME JOB
-barge wait NAME JOB --get out/:./out --down
+barge wait NAME JOB --get out/:./out --down         # pass --keep-on-fail to debug failed jobs
+barge logs NAME JOB [--follow]                      # falls back to local cache after --down
 barge cost [NAME]
 barge status NAME
 barge receipt NAME

@@ -99,6 +99,13 @@ WAIT_ARGS = (
     Arg("get", flag="--get", many=True, help="REMOTE[:LOCAL] to fetch after the job ends"),
     Arg("every", "float", "--every", default=60.0, help="seconds between checks"),
     Arg("unreachable_min", "float", "--unreachable-min", default=20.0),
+    Arg(
+        "keep_on_fail",
+        "bool",
+        "--keep-on-fail",
+        default=False,
+        help="keep the box open on job failure instead of closing",
+    ),
 )
 START_FAILURES = (
     Kind.NO_OFFER,
@@ -122,6 +129,29 @@ JOB_ENDINGS = (
 )
 
 _COMMANDS: tuple[Command, ...] = (
+    Command(
+        "inventory",
+        "fast read-only GPU market prices and provider free capacity (no deployment)",
+        "read",
+        (
+            Arg(
+                "gpu",
+                flag="--gpu",
+                default="",
+                help="comma list of GPU models to filter, e.g. a100,h100 or a100:80Gi",
+            ),
+            Arg(
+                "max_usd_hr",
+                "float",
+                "--max-usd-hr",
+                default=0.0,
+                help="optional max USD/hr filter on reported market prices",
+            ),
+        ),
+        (Kind.OK, Kind.AKASH_REJECTED, Kind.INVALID_INPUT),
+        mcp="inventory",
+        data_keys=("models", "providers", "max_free"),
+    ),
     Command(
         "quote",
         "show bids for this request, then close; costs nothing",

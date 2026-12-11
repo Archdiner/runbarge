@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 import secrets
-from dataclasses import replace
-from pathlib import Path
 from typing import Any
 
 from ...akash.ops import DefinitiveError, TransientError, retry
 from ...kernel.budget import ExecutionBudget
-from ...kernel.diagnose import diagnose, market_from_prices
+from ...kernel.diagnose import diagnose, market_from_prices, providers_from_api
 from ...kernel.ids import BoxName, JobName, run_id, run_token
 from ...kernel.outcome import (
     AkashRejected,
@@ -66,6 +64,7 @@ def gc(env: WriteEnv, yes: bool, budget: ExecutionBudget) -> Outcome:
         "applied": yes,
         "closed": found.closed + closed_now,
         "would_close": [] if yes else found.orphans + [r.name for r in expired],
+        "stale_starts": [] if yes else found.stale_starts,
         "freed_names": found.freed,
         "unconfirmed": found.unconfirmed,
         "foreign": found.foreign,
@@ -140,31 +139,18 @@ def quote(env: WriteEnv, spec: BoxSpec, budget: ExecutionBudget) -> Outcome:
     if usable:
         return ok(data, f"{len(usable)} usable bid(s)")
     market = None
+    provs = None
     if spec.gpus:
         try:
             market = market_from_prices(retry(env.console().gpu_prices(), budget.within(30)))
         except (DeadlineExceeded, DefinitiveError):
             market = None
-    found = diagnose(spec, offers, deny, market)
+    try:
+        provs = providers_from_api(retry(env.console().providers(), budget.within(15)))
+    except (DeadlineExceeded, DefinitiveError):
+        provs = None
+    found = diagnose(spec, offers, deny, market, provs)
     raise NoOffer(found.message(), found.next_steps, data)
-
-
-def _setup_needs_puts(setup: str, puts: list[str]) -> bool:
-    """True when --setup references a file uploaded via --put in `barge run`."""
-    if not setup.strip() or not puts:
-        return False
-    for pair in puts:
-        local, _, remote = pair.partition(":")
-        candidates = {Path(local).name}
-        if remote:
-            cleaned = remote.strip("/")
-            if cleaned:
-                candidates.add(cleaned)
-                candidates.add(Path(cleaned).name)
-        for token in candidates:
-            if token and token in setup:
-                return True
-    return False
 
 
 def run(
@@ -178,16 +164,17 @@ def run(
     every: float,
     unreachable_min: float,
     budget: ExecutionBudget,
+    *,
+    keep_on_fail: bool = False,
 ) -> Outcome:
-    defer_setup = _setup_needs_puts(spec.setup, puts)
-    boot_spec = replace(spec, setup="") if defer_setup else spec
-    record = start_box(env, name, boot_spec, budget)
+    defer_setup = bool(spec.setup.strip() and puts)
+    record = start_box(env, name, spec, budget, defer_setup=defer_setup)
     try:
         for pair in puts:
             local, _, remote = pair.partition(":")
             put(env, name, local, remote or None, budget)
         box = attach(env, name)
-        if defer_setup:
+        if defer_setup and not box.client.health(budget.within(30)).setup_done:
             env.say(f"{name}: running --setup after --put uploads")
             submit(env, box, JobName("setup"), spec.setup, False, budget)
             setup_res = watch(env, box, JobName("setup"), budget, min(every, 5.0), unreachable_min)
@@ -218,4 +205,14 @@ def run(
         except Failure as close_exc:
             env.say(f"could not confirm the close after a failed run: {close_exc.message}")
         raise
-    return wait(env, name, JobName("job"), gets, True, every, unreachable_min, budget)
+    return wait(
+        env,
+        name,
+        JobName("job"),
+        gets,
+        True,
+        every,
+        unreachable_min,
+        budget,
+        keep_on_fail=keep_on_fail,
+    )

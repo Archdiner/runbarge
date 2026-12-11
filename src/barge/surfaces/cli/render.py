@@ -134,6 +134,38 @@ def _cost(d: Mapping[str, Any]) -> Lines:
     return lines
 
 
+def _inventory(d: Mapping[str, Any]) -> Lines:
+    lines: Lines = []
+    models = d.get("models") or []
+    if models:
+        lines.append(f"{'model':14s} {'vram':8s} {'free':>10s} {'min $/h':>9s} {'avg $/h':>9s}")
+        for m in models:
+            ram = f"{m['ram_gi']:g}Gi" if m.get("ram_gi") else "-"
+            free = f"{m['free']}/{m['total']}"
+            lo = f"${m['min_usd_hr']:.3f}" if m.get("min_usd_hr") is not None else "-"
+            avg = f"${m['avg_usd_hr']:.3f}" if m.get("avg_usd_hr") is not None else "-"
+            lines.append(f"{m['model']!s:14s} {ram:8s} {free:>10s} {lo:>9s} {avg:>9s}")
+    else:
+        lines.append("no matching GPU models reported")
+    provs = d.get("providers") or []
+    mf = d.get("max_free") or {}
+    if provs:
+        lines.append(
+            f"\n{len(provs)} online provider(s) with free GPUs; largest free slot: "
+            f"{mf.get('gpus', 0)} gpu, {mf.get('cpu', 0)} cpu, {mf.get('mem_gi', 0)}Gi mem, "
+            f"{mf.get('disk_gi', 0)}Gi disk, {mf.get('persist_gi', 0)}Gi persist"
+        )
+    else:
+        lines.append("\n0 online providers with free matching GPUs")
+    untagged = int(d.get("untagged_or_other_ram_providers") or 0)
+    if untagged > 0:
+        lines.append(
+            f"note: {untagged} additional online provider(s) advertise this GPU without a matching "
+            "VRAM tag (ram_gi=null); pass --gpu MODEL without :VRAM to include them"
+        )
+    return lines
+
+
 def _quote(d: Mapping[str, Any]) -> Lines:
     lines = []
     for bid in d.get("bids") or []:
@@ -206,6 +238,9 @@ def _doctor(d: Mapping[str, Any]) -> Lines:
         f"install    {d.get('installation')}",
         f"active     {d.get('active')} on the account, {d.get('ours')} tracked",
     ]
+    stale = d.get("stale_starts") or []
+    if stale:
+        lines.append(f"stale      {len(stale)} interrupted start(s) ({', '.join(stale)})")
     if d.get("balance_usd") is not None:
         lines.insert(2, f"balance    ${d['balance_usd']:.2f}")
     if d.get("block_seconds") is not None:
@@ -253,17 +288,37 @@ def _job(d: Mapping[str, Any]) -> Lines:
     return [json.dumps(head, indent=1, sort_keys=True, default=str), log]
 
 
+def _gc(d: Mapping[str, Any]) -> Lines:
+    lines = [f"applied: {d.get('applied')}"]
+    for key in (
+        "closed",
+        "would_close",
+        "stale_starts",
+        "freed_names",
+        "unconfirmed",
+        "foreign",
+        "unknown_owner",
+        "errors",
+    ):
+        items = d.get(key) or []
+        if items:
+            lines.append(f"{key}: {', '.join(str(x) for x in items)}")
+    return lines
+
+
 def _keyvals(d: Mapping[str, Any]) -> Lines:
     return [f"{k}: {v}" for k, v in sorted(d.items()) if not isinstance(v, (dict, list))]
 
 
 RENDERERS: Mapping[str, Callable[[Mapping[str, Any]], Lines]] = {
+    "inventory": _inventory,
     "up": _up,
     "ls": _ls,
     "jobs": _jobs,
     "files": _files,
     "cost": _cost,
     "quote": _quote,
+    "gc": _gc,
     "wait": _wait,
     "run": _run,
     "down": _receipt,

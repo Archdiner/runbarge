@@ -81,6 +81,28 @@ def job(env: ReadEnv, name: BoxName, which: JobName, tail: int, budget: Executio
     return ok(info)
 
 
+def logs(
+    env: ReadEnv, name: BoxName, which: JobName, tail: int, budget: ExecutionBudget
+) -> Outcome:
+    try:
+        found = job(env, name, which, tail, budget)
+        return ok({"log": found.data.get("log", ""), "cached": False})
+    except (NotFound, BoxUnreachable):
+        cached = env.root / "logs" / f"{name}-{which}.log"
+        if not cached.is_file():
+            raise
+        raw = cached.read_bytes()
+        if tail > 0 and len(raw) > tail:
+            raw = raw[-tail:]
+        return ok(
+            {
+                "log": raw.decode("utf-8", "replace"),
+                "cached": True,
+                "log_path": str(cached),
+            }
+        )
+
+
 def _drain_log(
     client: BoxClient,
     log_rel: RelRemotePath,

@@ -24,7 +24,7 @@ from ...kernel.decisions import (
     rank_offers,
     why_chosen,
 )
-from ...kernel.diagnose import diagnose, market_from_prices
+from ...kernel.diagnose import diagnose, market_from_prices, providers_from_api
 from ...kernel.ids import BoxName, Dseq, RunId, run_id, run_token
 from ...kernel.outcome import (
     AkashRejected,
@@ -45,6 +45,7 @@ from ...kernel.spec import ANY_GPU, BoxSpec
 from ...kernel.state import BoxEvent, BoxPhase
 from ...kernel.tags import Owner, read_tag
 from ...store.db import NameTaken
+from ...store.files import atomic_write
 from ...store.liveness import hold, owner_running, this_owner
 from ..env import WriteEnv
 from ..views import clock
@@ -320,11 +321,26 @@ def _wait_setup(s: Starter, epoch: int, url: str, token: str) -> None:
                 tail = "\n".join(str(info.get("log") or "").strip().splitlines()[-10:])
                 s.say("setup finished" + (f", last 10 lines:\n{tail}" if tail else ""))
                 return
+            full_log = str(info.get("log") or "")
+            try:
+                bigger = client.job(job_name("setup"), s.budget.within(15), tail=262144)
+                if bigger and str(bigger.get("log") or ""):
+                    full_log = str(bigger.get("log") or "")
+            except (DeadlineExceeded, TransientError):
+                pass
+            log_path = s.env.root / "logs" / f"{s.record.name}-setup.log"
+            if full_log:
+                try:
+                    atomic_write(log_path, full_log.encode("utf-8", "replace"))
+                except OSError:
+                    pass
             close = close_verified(s.env, s.record.run, epoch, s.budget, BoxEvent.CLOSE_REQUESTED)
+            extra = {"log_path": str(log_path)} if full_log else {}
             raise SetupFailed(
                 f"--setup exited {info.get('exit')}; the box is "
                 f"{'closed' if close.verified else 'closing, not yet confirmed'}. Last output:\n"
-                f"{str(info.get('log') or '').strip()[-1500:]}"
+                f"{full_log.strip()[-1500:]}",
+                data=extra,
             )
         if s.env.clock.now() - last > 30:
             s.say(f"running setup ({info.get('elapsed', 0)}s)")
@@ -339,6 +355,8 @@ def _attempt(
     prefer: str | None,
     timeout_min: float,
     history: dict[str, ProviderHistory],
+    *,
+    defer_setup: bool = False,
 ) -> AttemptRecord:
     record = s.fresh()
     now = s.env.clock.now()
@@ -365,6 +383,7 @@ def _attempt(
         run=record.run,
         uact_ceiling=s.rates.uact_ceiling(spec.max_usd_hr),
         agent_source=s.env.agent_source,
+        defer_setup=defer_setup,
     )
     attempt = s.fresh().attempts[epoch]
     which = _post(s, attempt, sdl, round(runtime, 4))
@@ -376,6 +395,7 @@ def _attempt(
         chosen = choose_offer(offers, spec.max_usd_hr, deny, prefer, history)
         if chosen is None:
             market = None
+            provs = None
             if spec.gpus:
                 try:
                     market = market_from_prices(
@@ -383,7 +403,11 @@ def _attempt(
                     )
                 except (DeadlineExceeded, DefinitiveError):
                     market = None
-            found = diagnose(spec, offers, deny, market)
+            try:
+                provs = providers_from_api(retry(s.env.console().providers(), s.budget.within(15)))
+            except (DeadlineExceeded, DefinitiveError):
+                provs = None
+            found = diagnose(spec, offers, deny, market, provs)
             result = close_verified(s.env, record.run, epoch, s.budget, BoxEvent.NO_OFFER)
             if not result.verified:
                 raise CloseUnconfirmed(result.detail, ["barge ls", "barge gc --yes"])
@@ -436,7 +460,7 @@ def _attempt(
         ).attempt
         if ready.phase is not BoxPhase.READY:
             raise Cancelled("box was closed while becoming ready")
-        if spec.setup:
+        if spec.setup and not defer_setup:
             _wait_setup(s, epoch, url, token)
         return ready
     except Retryable as exc:
@@ -474,7 +498,13 @@ def _attempt(
         raise
 
 
-def _start(env: WriteEnv, record: RunRecord, budget: ExecutionBudget) -> RunRecord:
+def _start(
+    env: WriteEnv,
+    record: RunRecord,
+    budget: ExecutionBudget,
+    *,
+    defer_setup: bool = False,
+) -> RunRecord:
     s = Starter(env, record, env.rates(), budget, env.clock.now())
     spec = _resolve_models(env, record.spec, budget)
     deny = _deny(env, spec)
@@ -493,7 +523,15 @@ def _start(env: WriteEnv, record: RunRecord, budget: ExecutionBudget) -> RunReco
     try:
         for _ in range(spec.retries + 1):
             try:
-                _attempt(s, spec, deny, None, timeout_min, dict(history))
+                _attempt(
+                    s,
+                    spec,
+                    deny,
+                    None,
+                    timeout_min,
+                    dict(history),
+                    defer_setup=defer_setup,
+                )
             except Retryable as exc:
                 last = str(exc)
                 failed = s.fresh().current
@@ -565,7 +603,14 @@ def _wait_for_other(env: WriteEnv, record: RunRecord, budget: ExecutionBudget) -
     return _ready_existing(env, found)
 
 
-def start_box(env: WriteEnv, name: BoxName, spec: BoxSpec, budget: ExecutionBudget) -> RunRecord:
+def start_box(
+    env: WriteEnv,
+    name: BoxName,
+    spec: BoxSpec,
+    budget: ExecutionBudget,
+    *,
+    defer_setup: bool = False,
+) -> RunRecord:
     for _ in range(4):
         reader = env.reader()
         try:
@@ -604,7 +649,7 @@ def start_box(env: WriteEnv, name: BoxName, spec: BoxSpec, budget: ExecutionBudg
             lease.release()
             raise
         try:
-            return _start(env, record, budget)
+            return _start(env, record, budget, defer_setup=defer_setup)
         finally:
             lease.release()
     raise StartFailed(f"could not claim the name {name}; another process keeps taking it")

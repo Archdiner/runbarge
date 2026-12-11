@@ -276,6 +276,13 @@ class Console:
     def gpu_prices(self) -> IdempotentOp[dict[str, Any]]:
         return self._read("GET gpu prices", "/gpu-prices", _dict)
 
+    def providers(self) -> IdempotentOp[list[dict[str, Any]]]:
+        return self._read(
+            "GET providers",
+            "/providers",
+            lambda raw: [item for item in _list(raw) if isinstance(item, dict)],
+        )
+
     def spend(self, start: str, end: str) -> IdempotentOp[Spend]:
         def parse(raw: Any) -> Spend:
             data = _dict(_dict(raw).get("data"))

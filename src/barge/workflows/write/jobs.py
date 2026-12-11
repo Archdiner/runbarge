@@ -301,6 +301,8 @@ def wait(
     every: float,
     unreachable_min: float,
     budget: ExecutionBudget,
+    *,
+    keep_on_fail: bool = False,
 ) -> Outcome:
     box = attach(env, name)
     failure: Failure | None = None
@@ -319,8 +321,13 @@ def wait(
             if log_path is not None:
                 data["log_path"] = str(log_path)
                 env.say(f"full log saved to {log_path}")
-        elif waited.log:
-            env.say(waited.log.rstrip())
+        else:
+            if close:
+                _, log_path = save_failure_log(env, box, job, waited.log, budget)
+                if log_path is not None:
+                    data["log_path"] = str(log_path)
+            if waited.log:
+                env.say(waited.log.rstrip())
     except (BudgetExceeded, BoxUnreachable) as exc:
         failure = exc
     except BaseException:
@@ -344,7 +351,11 @@ def wait(
     data["outputs"] = outputs
     if download_errors:
         data["download_errors"] = download_errors
-    if close:
+    should_close = close and not (keep_on_fail and failure is not None)
+    if close and not should_close:
+        data["kept_open"] = True
+        env.say(f"box {name} kept open (--keep-on-fail); run `barge down {name}` when done")
+    if should_close:
         try:
             closed = close_box(env, find(env, name), budget, "wait --down", outputs)
             data["receipt"] = dict(closed.data)

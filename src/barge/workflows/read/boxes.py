@@ -8,6 +8,7 @@ from ...akash.ops import DefinitiveError, TransientError, retry
 from ...kernel import ledger as ledger_stats
 from ...kernel.accounting import worst_case_spend
 from ...kernel.budget import ExecutionBudget
+from ...kernel.diagnose import market_from_prices, matching_providers, providers_from_api
 from ...kernel.ids import BoxName, Dseq
 from ...kernel.inventory import CHAIN_MISSING, foreign_rows, local_rows
 from ...kernel.outcome import (
@@ -19,6 +20,7 @@ from ...kernel.outcome import (
 )
 from ...kernel.presets import status_risk_metrics
 from ...kernel.records import RunRecord
+from ...kernel.sdl import split_gpu_model
 from ...kernel.state import BoxPhase
 from ...kernel.tags import Owner, Tag, read_tag
 from ...store.files import read_json
@@ -258,3 +260,73 @@ def canary(env: ReadEnv, budget: ExecutionBudget) -> Outcome:
             ("barge ls", "barge gc --yes"),
         )
     return ok(data, f"{len(active)} active, all expected")
+
+
+def inventory(
+    env: ReadEnv,
+    gpu_models: tuple[str, ...],
+    max_usd_hr: float | None,
+    budget: ExecutionBudget,
+) -> Outcome:
+    import math
+
+    console = env.console()
+    try:
+        raw_prices = retry(console.gpu_prices(), budget.within(30))
+        raw_providers = retry(console.providers(), budget.within(30))
+    except (DeadlineExceeded, DefinitiveError, TransientError) as exc:
+        raise AkashRejected(
+            f"could not fetch live Akash inventory: {exc}", ["barge doctor"]
+        ) from None
+    market = market_from_prices(raw_prices)
+    provs = providers_from_api(raw_providers)
+    wanted_bases = {split_gpu_model(m.lower())[0] for m in gpu_models if m != "any"}
+    model_rows: list[dict[str, Any]] = []
+    for name in sorted(market):
+        if wanted_bases and name not in wanted_bases:
+            continue
+        info = market[name]
+        for v in sorted(info.variants, key=lambda x: (x.ram_gi, x.min_usd_hr)):
+            if max_usd_hr is not None and math.isfinite(v.min_usd_hr) and v.min_usd_hr > max_usd_hr:
+                continue
+            model_rows.append(
+                {
+                    "model": name,
+                    "ram_gi": None if v.ram_gi <= 0 else round(v.ram_gi, 1),
+                    "free": v.free,
+                    "total": v.total,
+                    "min_usd_hr": round(v.min_usd_hr, 4) if math.isfinite(v.min_usd_hr) else None,
+                    "avg_usd_hr": round(v.avg_usd_hr, 4) if math.isfinite(v.avg_usd_hr) else None,
+                }
+            )
+    matched = matching_providers(
+        provs,
+        gpu_models,
+        deny=set(env.settings.deny_providers),
+        require_free_gpus=1,
+        strict_ram=True,
+    )
+    untagged_matched = matching_providers(
+        provs,
+        gpu_models,
+        deny=set(env.settings.deny_providers),
+        require_free_gpus=1,
+        strict_ram=False,
+    )
+    max_free = {
+        "gpus": max((p.free_gpus for p in matched), default=0),
+        "cpu": round(max((p.free_cpu for p in matched), default=0.0), 1),
+        "mem_gi": round(max((p.free_mem_gi for p in matched), default=0.0), 1),
+        "disk_gi": round(max((p.free_disk_gi for p in matched), default=0.0), 1),
+        "persist_gi": round(max((p.free_persist_gi for p in matched), default=0.0), 1),
+    }
+    data: dict[str, Any] = {
+        "models": model_rows,
+        "providers": [p.to_dict() for p in matched],
+        "untagged_or_other_ram_providers": len(untagged_matched) - len(matched),
+        "max_free": max_free,
+    }
+    return ok(
+        data,
+        f"{len(model_rows)} GPU variant(s), {len(matched)} online provider(s) with free GPUs",
+    )

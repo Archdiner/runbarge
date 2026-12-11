@@ -5,9 +5,24 @@ from typing import Any
 from ...akash.ops import DefinitiveError, retry
 from ...kernel.budget import ExecutionBudget
 from ...kernel.outcome import DeadlineExceeded, Kind, Outcome, ok
+from ...kernel.records import RunRecord
+from ...kernel.state import BoxPhase
 from ...kernel.version import is_newer
+from ...store.liveness import owner_running
 from ..env import ReadEnv
 from ..pypi import fetch_latest, network_ok
+
+
+def _is_stale_start(env: ReadEnv, record: RunRecord) -> bool:
+    if owner_running(env.root, record.run):
+        return False
+    non_terminal = [a for a in record.attempts if not a.terminal]
+    if not non_terminal:
+        return True
+    return all(
+        a.dseq is None and a.phase in (BoxPhase.INTENT, BoxPhase.CREATING, BoxPhase.CREATE_UNKNOWN)
+        for a in non_terminal
+    )
 
 
 def doctor(env: ReadEnv, key_source: str, budget: ExecutionBudget) -> Outcome:
@@ -26,13 +41,18 @@ def doctor(env: ReadEnv, key_source: str, budget: ExecutionBudget) -> Outcome:
         "block_source": None,
         "active": 0,
         "ours": 0,
+        "stale_starts": [],
     }
     steps: list[str] = []
     reader = env.reader()
     try:
-        data["ours"] = sum(1 for r in reader.live_runs() if r.kind == "box")
+        live_boxes = [r for r in reader.live_runs() if r.kind == "box"]
     finally:
         reader.close()
+    stale = [r.name for r in live_boxes if _is_stale_start(env, r)]
+    live_open = len(live_boxes) - len(stale)
+    data["ours"] = len(live_boxes)
+    data["stale_starts"] = stale
     if key_source == "missing":
         steps.append("run `barge login` (or set AKASH_API_KEY) to add an Akash Console API key")
     else:
@@ -59,9 +79,14 @@ def doctor(env: ReadEnv, key_source: str, budget: ExecutionBudget) -> Outcome:
         steps.append("cannot reach https://console-api.akash.network on 443; check the network")
     if data["balance_usd"] is not None and data["balance_usd"] < 1:
         steps.append("balance is low; add a card or top up at https://console.akash.network")
-    if data["ours"]:
+    if live_open:
         steps.append(
-            f"{data['ours']} tracked box(es) still open; run `barge ls` and `barge down NAME`"
+            f"{live_open} tracked box(es) still open; run `barge ls` and `barge down NAME`"
+        )
+    if stale:
+        steps.append(
+            f"{len(stale)} stale interrupted start(s) ({', '.join(stale)}); "
+            "run `barge gc --yes` to prune"
         )
     if data["update_available"]:
         steps.append(f"{latest} is available; run `barge update`")

@@ -52,6 +52,7 @@ class Health:
     box_id: str
     gpu: str | None
     setup: dict[str, Any] | None
+    setup_done: bool = False
 
 
 def _from_agent(resp: Response) -> dict[str, Any] | None:
@@ -127,6 +128,7 @@ class BoxClient:
             box_id=str(data.get("box_id") or ""),
             gpu=data.get("gpu"),
             setup=data.get("setup") if isinstance(data.get("setup"), dict) else None,
+            setup_done=bool(data.get("setup_done")),
         )
 
     def probe(self, timeout: float) -> Health | None:
@@ -144,6 +146,7 @@ class BoxClient:
             box_id=str(data.get("box_id") or ""),
             gpu=data.get("gpu"),
             setup=data.get("setup") if isinstance(data.get("setup"), dict) else None,
+            setup_done=bool(data.get("setup_done")),
         )
 
     def stat(self, remote: RelRemotePath, budget: ExecutionBudget) -> dict[str, Any] | None:

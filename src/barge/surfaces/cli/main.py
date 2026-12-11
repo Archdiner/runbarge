@@ -120,6 +120,9 @@ def parse(
 def deliver(verb: str, outcome: Outcome, as_json: bool) -> int:
     if as_json:
         io.emit_json(outcome.to_json())
+        if not outcome.ok:
+            first = outcome.message.splitlines()[0] if outcome.message else outcome.kind.value
+            io.err(f"barge: {outcome.kind.value}: {first}")
     else:
         from .render import human
 

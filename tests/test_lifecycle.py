@@ -670,6 +670,67 @@ class OnboardingWorkflowTest(unittest.TestCase):
             self.assertTrue(un.data["state_removed"])
             self.assertFalse(w.env.root.exists())
 
+    def test_stale_create_unknown_single_and_multi_attempt_gc_and_doctor(self) -> None:
+        with world() as w:
+            old_t = w.clock.now() - 3600.0
+            single = RunRecord(
+                run=run_id(w.env.installation, run_token("1111111111111111")),
+                name=box_name("stale-single"),
+                kind="box",
+                spec=CPU,
+                created=old_t,
+                deadline=old_t + 3600.0,
+                owner=Owner(999991, "", "h"),
+            )
+            multi = RunRecord(
+                run=run_id(w.env.installation, run_token("2222222222222222")),
+                name=box_name("stale-multi"),
+                kind="box",
+                spec=CPU,
+                created=old_t,
+                deadline=old_t + 3600.0,
+                owner=Owner(999992, "", "h"),
+            )
+            with w.env.writer().write_tx() as tx:
+                tx.create_run(single)
+                ep0 = tx.add_attempt(single.run, old_t, old_t + 3600.0)
+                tx.apply(single.run, ep0, BoxEvent.POST_SENT)
+                tx.apply(single.run, ep0, BoxEvent.POST_AMBIGUOUS)
+
+                tx.create_run(multi)
+                m0 = tx.add_attempt(multi.run, old_t, old_t + 3600.0)
+                tx.apply(multi.run, m0, BoxEvent.POST_SENT)
+                tx.apply(multi.run, m0, BoxEvent.POST_AMBIGUOUS)
+            with w.env.writer().write_tx() as tx:
+                tx.conn.execute(
+                    "INSERT INTO attempts "
+                    "(run_id, epoch, phase, chain, provider_obs, created, runtime_deadline) "
+                    "VALUES (?, 1, 'abandoned', 'unknown', 'unseen', ?, ?)",
+                    (multi.run, old_t + 10.0, old_t + 3600.0),
+                )
+
+            doc = read_doctor.doctor(w.env, "AKASH_API_KEY", w.env.budget(60))
+            self.assertEqual(Kind.PARTIAL_INVENTORY, doc.kind)
+            self.assertEqual({"stale-single", "stale-multi"}, set(doc.data["stale_starts"]))
+            self.assertTrue(any("barge gc --yes" in step for step in doc.next_steps))
+
+            listed = read_boxes.ls(w.env, w.env.budget(60))
+            notes = {b["name"]: b["note"] for b in listed.data["boxes"]}
+            self.assertIn("barge gc --yes", notes["stale-single"])
+
+            dry = fleet.gc(w.env, False, w.env.budget(60))
+            self.assertEqual({"stale-single", "stale-multi"}, set(dry.data["stale_starts"]))
+            self.assertEqual([], dry.data["freed_names"])
+
+            applied = fleet.gc(w.env, True, w.env.budget(60))
+            self.assertEqual({"stale-single", "stale-multi"}, set(applied.data["freed_names"]))
+
+            after_ls = read_boxes.ls(w.env, w.env.budget(60))
+            self.assertEqual([], after_ls.data["boxes"])
+            after_doc = read_doctor.doctor(w.env, "AKASH_API_KEY", w.env.budget(60))
+            self.assertEqual(Kind.OK, after_doc.kind)
+            self.assertEqual([], after_doc.data["stale_starts"])
+
 
 if __name__ == "__main__":
     unittest.main()

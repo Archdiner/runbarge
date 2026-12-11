@@ -168,6 +168,7 @@ class Reconciled:
     closed: list[str] = field(default_factory=list)
     unconfirmed: list[str] = field(default_factory=list)
     orphans: list[str] = field(default_factory=list)
+    stale_starts: list[str] = field(default_factory=list)
     freed: list[str] = field(default_factory=list)
     foreign: list[str] = field(default_factory=list)
     unknown: list[str] = field(default_factory=list)
@@ -256,63 +257,72 @@ def reconcile(env: WriteEnv, budget: ExecutionBudget, apply_changes: bool) -> Re
         if owner_running(env.root, record.run):
             tagged.pop(record.run, None)
             continue
-        cur = record.current
-        if cur is None:
-            if apply_changes and now > record.created + env.settings.orphan_grace_s:
-                with env.writer().write_tx() as tx:
-                    if tx.end_run(record.run, now, "start never made an attempt"):
-                        out.freed.append(record.name)
+        if not record.attempts:
+            if now > record.created + env.settings.orphan_grace_s:
+                if record.name not in out.stale_starts:
+                    out.stale_starts.append(record.name)
+                if apply_changes:
+                    with env.writer().write_tx() as tx:
+                        if tx.end_run(record.run, now, "start never made an attempt"):
+                            out.freed.append(record.name)
             continue
-        if cur.terminal:
+        non_terminal = [a for a in record.attempts if not a.terminal]
+        if not non_terminal:
             if apply_changes and finish_run(env, record.run, "all attempts closed"):
                 out.freed.append(record.name)
             continue
-        if cur.phase in (BoxPhase.CREATING, BoxPhase.CREATE_UNKNOWN):
-            found = tagged.pop(record.run, None)
-            if found is not None:
-                out.orphans.append(found)
+        has_live_ready = any(
+            a.phase is BoxPhase.READY and (a.dseq is None or a.dseq in active_dseqs)
+            for a in non_terminal
+        )
+        for att in non_terminal:
+            if att.phase in (BoxPhase.CREATING, BoxPhase.CREATE_UNKNOWN):
+                found = tagged.pop(record.run, None)
+                if found is not None:
+                    out.orphans.append(found)
+                    if apply_changes:
+                        apply(env, record.run, att.epoch, BoxEvent.POST_AMBIGUOUS)
+                        apply(
+                            env,
+                            record.run,
+                            att.epoch,
+                            BoxEvent.DEPLOYMENT_CREATED,
+                            AttemptUpdate(dseq=found),
+                        )
+                        _close_stale(env, record, att.epoch, budget, out)
+                elif now > att.created + env.settings.orphan_grace_s:
+                    if not has_live_ready and record.name not in out.stale_starts:
+                        out.stale_starts.append(record.name)
+                    if apply_changes:
+                        apply(env, record.run, att.epoch, BoxEvent.POST_AMBIGUOUS)
+                        apply(env, record.run, att.epoch, BoxEvent.DEPLOYMENT_ABSENT)
+                continue
+            duplicate = tagged.pop(record.run, None)
+            if duplicate is not None and duplicate != att.dseq:
+                out.orphans.append(duplicate)
                 if apply_changes:
-                    apply(env, record.run, cur.epoch, BoxEvent.POST_AMBIGUOUS)
-                    apply(
-                        env,
-                        record.run,
-                        cur.epoch,
-                        BoxEvent.DEPLOYMENT_CREATED,
-                        AttemptUpdate(dseq=found),
-                    )
-                    _close_stale(env, record, cur.epoch, budget, out)
-            elif apply_changes and now > cur.created + env.settings.orphan_grace_s:
-                apply(env, record.run, cur.epoch, BoxEvent.POST_AMBIGUOUS)
-                apply(env, record.run, cur.epoch, BoxEvent.DEPLOYMENT_ABSENT)
-                if finish_run(env, record.run, "deployment was never created"):
-                    out.freed.append(record.name)
-            continue
-        duplicate = tagged.pop(record.run, None)
-        if duplicate is not None and duplicate != cur.dseq:
-            out.orphans.append(duplicate)
+                    verified = close_orphan(env, record.run, duplicate, budget)
+                    (out.closed if verified else out.unconfirmed).append(duplicate)
+            if att.phase is BoxPhase.INTENT:
+                if not has_live_ready and record.name not in out.stale_starts:
+                    out.stale_starts.append(record.name)
+                if apply_changes:
+                    apply(env, record.run, att.epoch, BoxEvent.CLOSE_REQUESTED)
+                continue
+            if att.phase is BoxPhase.READY:
+                gone = att.dseq is not None and att.dseq not in active_dseqs
+                if gone and apply_changes and att.dseq is not None:
+                    observe_closed(env, record.run, att.epoch, att.dseq, budget)
+                continue
+            out.orphans.append(att.dseq or record.name)
             if apply_changes:
-                verified = close_orphan(env, record.run, duplicate, budget)
-                (out.closed if verified else out.unconfirmed).append(duplicate)
-        if cur.phase is BoxPhase.INTENT:
-            if apply_changes:
-                apply(env, record.run, cur.epoch, BoxEvent.CLOSE_REQUESTED)
-                if finish_run(env, record.run, "start died before renting"):
-                    out.freed.append(record.name)
-            continue
-        if cur.phase is BoxPhase.READY:
-            gone = cur.dseq is not None and cur.dseq not in active_dseqs
-            if (
-                gone
-                and apply_changes
-                and cur.dseq is not None
-                and observe_closed(env, record.run, cur.epoch, cur.dseq, budget)
-                and finish_run(env, record.run, "closed on Akash")
-            ):
-                out.freed.append(record.name)
-            continue
-        out.orphans.append(cur.dseq or record.name)
-        if apply_changes:
-            _close_stale(env, record, cur.epoch, budget, out)
+                _close_stale(env, record, att.epoch, budget, out)
+        if (
+            apply_changes
+            and finish_run(env, record.run, "reconciled")
+            and record.name not in out.freed
+        ):
+            out.freed.append(record.name)
     for run, which in tagged.items():
         if RunId(run) in live_ids:
             continue

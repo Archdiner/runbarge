@@ -125,12 +125,14 @@ class Agent:
         runtime: str,
         box_id: str = "",
         setup: str = "",
+        setup_done: bool = False,
     ) -> None:
         os.makedirs(root, exist_ok=True)
         self.root = os.path.realpath(root)
         self.token = token
         self.box_id = box_id
         self.setup = setup
+        self.setup_done = setup_done
         self.shell = shutil.which("bash") or "/bin/sh"
         self.lock = threading.Lock()
         self.committed: OrderedDict[str, None] = OrderedDict()
@@ -496,6 +498,7 @@ class Agent:
             "time": time.time(),
             "gpu": gpu(),
             "setup": setup,
+            "setup_done": self.setup_done,
         }
 
     def handler(self) -> type[BaseHTTPRequestHandler]:
@@ -679,13 +682,17 @@ def main() -> int:
     if not token:
         log("BOX_TOKEN is required")
         return 2
-    setup = "" if os.environ.get("BOX_SETUP_DONE") else os.environ.get("BOX_SETUP", "")
+    setup_done = bool(os.environ.get("BOX_SETUP_DONE"))
+    setup = (
+        "" if (setup_done or os.environ.get("BOX_SETUP_DEFER")) else os.environ.get("BOX_SETUP", "")
+    )
     agent = Agent(
         root=os.environ.get("BOX_ROOT", "/w"),
         token=token,
         runtime=os.environ.get("BOX_RUNTIME", "/tmp/.barge-runtime"),
         box_id=os.environ.get("BARGE_RUN_ID", ""),
         setup=setup,
+        setup_done=setup_done,
     )
     port = int(os.environ.get("BOX_PORT", "8000"))
     log(f"serving on :{port}, root {agent.root}, boot {agent.boot_id}")

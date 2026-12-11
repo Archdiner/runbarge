@@ -404,6 +404,45 @@
     {
       "args": [
         {
+          "default": "",
+          "experimental": false,
+          "flag": "--gpu",
+          "kind": "str",
+          "many": false,
+          "name": "gpu",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": 0.0,
+          "experimental": false,
+          "flag": "--max-usd-hr",
+          "kind": "float",
+          "many": false,
+          "name": "max_usd_hr",
+          "required": false,
+          "rest": false
+        }
+      ],
+      "data_keys": [
+        "models",
+        "providers",
+        "max_free"
+      ],
+      "experimental": false,
+      "mcp_tool": "inventory",
+      "mode": "read",
+      "outcomes": [
+        "ok",
+        "akash_rejected",
+        "invalid_input"
+      ],
+      "rents": false,
+      "verb": "inventory"
+    },
+    {
+      "args": [
+        {
           "default": null,
           "experimental": false,
           "flag": null,
@@ -982,6 +1021,16 @@
           "kind": "float",
           "many": false,
           "name": "unreachable_min",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": false,
+          "experimental": false,
+          "flag": "--keep-on-fail",
+          "kind": "bool",
+          "many": false,
+          "name": "keep_on_fail",
           "required": false,
           "rest": false
         },
@@ -1714,6 +1763,16 @@
         {
           "default": false,
           "experimental": false,
+          "flag": "--keep-on-fail",
+          "kind": "bool",
+          "many": false,
+          "name": "keep_on_fail",
+          "required": false,
+          "rest": false
+        },
+        {
+          "default": false,
+          "experimental": false,
           "flag": "--down",
           "kind": "bool",
           "many": false,
@@ -1983,6 +2042,27 @@
       },
       "name": "get",
       "verb": "get"
+    },
+    {
+      "description": "fast read-only GPU market prices and provider free capacity (no deployment)",
+      "inputSchema": {
+        "properties": {
+          "gpu": {
+            "default": "",
+            "description": "comma list of GPU models to filter, e.g. a100,h100 or a100:80Gi",
+            "type": "string"
+          },
+          "max_usd_hr": {
+            "default": 0.0,
+            "description": "optional max USD/hr filter on reported market prices",
+            "type": "number"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "inventory",
+      "verb": "inventory"
     },
     {
       "description": "a job's state, exit code and log tail",
@@ -2392,6 +2472,11 @@
           "job": {
             "description": "job name",
             "type": "string"
+          },
+          "keep_on_fail": {
+            "default": false,
+            "description": "keep the box open on job failure instead of closing",
+            "type": "boolean"
           },
           "name": {
             "description": "box name",
