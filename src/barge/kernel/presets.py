@@ -32,11 +32,19 @@ IMAGE_PRESETS: Mapping[str, ImagePreset] = {
     ),
     "pytorch": ImagePreset(
         name="pytorch",
-        image="pytorch/pytorch:2.4.1-cuda12.4-cudnn9-runtime",
+        image="pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime",
         default_gpus=1,
         default_mem="32Gi",
         default_disk="50Gi",
         notes="Slim CUDA PyTorch runtime for training and evals",
+    ),
+    "pytorch-devel": ImagePreset(
+        name="pytorch-devel",
+        image="pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel",
+        default_gpus=1,
+        default_mem="32Gi",
+        default_disk="60Gi",
+        notes="CUDA PyTorch with gcc and nvcc for Triton, torch.compile, and C extensions",
     ),
     "whisper": ImagePreset(
         name="whisper",

@@ -26,15 +26,26 @@ def _funding(env: WriteEnv, budget: ExecutionBudget) -> str:
 
 def _accounting(env: WriteEnv, budget: ExecutionBudget) -> dict[str, Any]:
     try:
-        active = len(retry(env.console().active(), budget.within(30)))
+        active_list = retry(env.console().active(), budget.within(30))
     except (DeadlineExceeded, DefinitiveError):
-        active = None
+        active_list = None
     reader = env.reader()
     try:
-        ours = sum(1 for r in reader.live_runs() if r.kind == "box")
+        live_boxes = [r for r in reader.live_runs() if r.kind == "box"]
     finally:
         reader.close()
-    return {"account_active": active, "ours_open": ours}
+    if active_list is None:
+        return {"account_active": None, "ours_open": len(live_boxes), "ours_unconfirmed": 0}
+    active_dseqs = {item.dseq for item in active_list}
+    expected_dseqs = {
+        a.dseq for r in live_boxes for a in r.attempts if a.dseq is not None and not a.terminal
+    }
+    matched_ours = sum(1 for d in active_dseqs if d in expected_dseqs)
+    return {
+        "account_active": len(active_list),
+        "ours_open": matched_ours,
+        "ours_unconfirmed": len(expected_dseqs) - matched_ours,
+    }
 
 
 def _fresh(env: WriteEnv, record: RunRecord) -> RunRecord:

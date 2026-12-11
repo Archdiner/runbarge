@@ -81,7 +81,7 @@ barge up cpu1 --gpus 0 --image python:3.12-slim --cpu 1 --mem 1Gi --disk 2Gi \
 
 ## Presets, GPU Variants, and Serving
 
-- Curated slim image presets: `--preset vllm` (`vllm/vllm-openai:v0.6.4.post1`), `--preset pytorch` (`pytorch/pytorch:2.4.1-cuda12.4-cudnn9-runtime`), `--preset whisper` (`python:3.12-slim` + `faster-whisper`).
+- Curated image presets: `--preset vllm` (`vllm/vllm-openai:v0.6.4.post1`), `--preset pytorch` (`pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime`), `--preset pytorch-devel` (`pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel`, includes `gcc` and `nvcc` for Triton/`torch.compile`), `--preset whisper` (`python:3.12-slim` + `faster-whisper`).
 - Pin GPU VRAM variants with `model:ram`, e.g. `--gpu a100:80Gi` or `--gpu a100:40Gi`.
 - Port `8000` is reserved for the box agent. Serve models on `localhost:8081`:
 

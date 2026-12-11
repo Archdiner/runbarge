@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from ...akash.ops import TransientError
 from ...kernel.accounting import budget_exhausted
 from ...kernel.budget import ExecutionBudget
-from ...kernel.ids import BoxName, JobName
+from ...kernel.ids import BoxName, JobName, rel_remote_path
 from ...kernel.outcome import (
     BoxUnreachable,
     BudgetExceeded,
@@ -32,6 +33,7 @@ from ...kernel.state import (
     job_transition,
 )
 from ...remote.client import AgentError, ProviderUnreachable, idempotency_key
+from ...store.files import atomic_write
 from ..attach import Attached, attach, find
 from ..env import WriteEnv
 from .down import close_box
@@ -39,6 +41,10 @@ from .lifecycle import apply, close_verified, finish_run
 from .transfer import get_one
 
 UNREACHABLE_MIN = 20.0
+FAILURE_LOG_MAX = 256 * 1024
+FAILURE_PREVIEW_MAX = 8000
+FAILURE_HEAD_CHARS = 3500
+FAILURE_TAIL_CHARS = 4500
 
 
 def _set_phase(
@@ -184,7 +190,7 @@ def watch(
             )
         try:
             restarts = _check_boot(env, box, budget)
-            info = box.client.job(job, budget.within(60), tail=600)
+            info = box.client.job(job, budget.within(60), tail=4000)
             unreachable_since = None
         except (ProviderUnreachable, TransientError) as exc:
             unreachable_since = unreachable_since or now
@@ -218,17 +224,70 @@ def watch(
         budget.sleep(every)
 
 
+def _job_label(job: JobName) -> str:
+    return "job" if job == "job" else f"job {job}"
+
+
+def _format_failure_preview(text: str, saved_path: Path | None) -> str:
+    if len(text) <= FAILURE_PREVIEW_MAX:
+        return text
+    omitted = len(text) - (FAILURE_HEAD_CHARS + FAILURE_TAIL_CHARS)
+    note = f"; full log saved to {saved_path}" if saved_path is not None else ""
+    return (
+        f"{text[:FAILURE_HEAD_CHARS]}\n"
+        f"... ({omitted} chars omitted{note}) ...\n"
+        f"{text[-FAILURE_TAIL_CHARS:]}"
+    )
+
+
+def save_failure_log(
+    env: WriteEnv, box: Attached, job: JobName, fallback: str, budget: ExecutionBudget
+) -> tuple[str, Path | None]:
+    raw_bytes: bytes | None = None
+    log_rel = rel_remote_path(f"jobs/{job}.log")
+    try:
+        stat = box.client.stat(log_rel, budget.within(30))
+        if stat is not None and not bool(stat.get("isdir")):
+            size = int(stat.get("size") or 0)
+            if size > 0:
+                start = max(0, size - FAILURE_LOG_MAX)
+                chunks: list[bytes] = []
+                offset = start
+                while offset < size:
+                    piece = box.client.read_bytes(
+                        log_rel, offset, min(FAILURE_LOG_MAX, size - offset), budget.within(30)
+                    )
+                    if not piece:
+                        break
+                    chunks.append(piece)
+                    offset += len(piece)
+                raw_bytes = b"".join(chunks)
+    except (ProviderUnreachable, TransientError, AgentError, DeadlineExceeded):
+        raw_bytes = None
+    full_text = raw_bytes.decode("utf-8", "replace") if raw_bytes is not None else fallback
+    saved: Path | None = None
+    if full_text:
+        target = env.root / "logs" / f"{box.record.name}-{job}.log"
+        try:
+            atomic_write(target, full_text.encode("utf-8"), 0o600)
+            saved = target
+        except OSError:
+            saved = None
+    return _format_failure_preview(full_text, saved), saved
+
+
 def _job_failure(job: JobName, waited: Waited) -> Failure | None:
+    label = _job_label(job)
     if waited.phase is JobPhase.SUCCEEDED:
         return None
     if waited.phase is JobPhase.FAILED:
         return JobFailed(
-            f"job {job} failed with exit {waited.exit_code}", data={"job_exit": waited.exit_code}
+            f"{label} failed with exit {waited.exit_code}", data={"job_exit": waited.exit_code}
         )
     if waited.phase is JobPhase.KILLED:
-        return JobFailed(f"job {job} was killed", data={"job_exit": waited.exit_code})
+        return JobFailed(f"{label} was killed", data={"job_exit": waited.exit_code})
     return JobLost(
-        f"job {job} is gone ({waited.reason or 'most likely the container restarted'})",
+        f"{label} is gone ({waited.reason or 'most likely the container restarted'})",
         ["use --persist and exec --resume for long jobs"],
     )
 
@@ -251,9 +310,17 @@ def wait(
         data.update(
             job_phase=waited.phase.value, job_exit=waited.exit_code, restarts=waited.restarts
         )
-        if waited.log:
-            env.say(waited.log.rstrip())
         failure = _job_failure(job, waited)
+        if waited.phase in (JobPhase.FAILED, JobPhase.KILLED):
+            preview, log_path = save_failure_log(env, box, job, waited.log, budget)
+            if preview:
+                data["log"] = preview
+                env.say(preview.rstrip())
+            if log_path is not None:
+                data["log_path"] = str(log_path)
+                env.say(f"full log saved to {log_path}")
+        elif waited.log:
+            env.say(waited.log.rstrip())
     except (BudgetExceeded, BoxUnreachable) as exc:
         failure = exc
     except BaseException:
@@ -289,4 +356,4 @@ def wait(
         raise failure
     if download_errors:
         raise DownloadFailed("; ".join(download_errors), [f"barge files {name}"], data)
-    return ok(data, f"job {job} succeeded")
+    return ok(data, f"{_job_label(job)} succeeded")

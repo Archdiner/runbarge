@@ -73,6 +73,7 @@ def build_parser(*, include_experimental: bool | None = None) -> argparse.Argume
         if command.experimental and not include_experimental:
             continue
         sp = sub.add_parser(command.verb, help=command.help, description=command.help)
+        sp.add_argument("--json", action="store_true", help="one JSON document on stdout")
         for arg in command.args:
             _add(sp, arg, include_experimental=include_experimental)
     return p

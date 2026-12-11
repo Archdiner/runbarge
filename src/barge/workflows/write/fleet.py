@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import secrets
+from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 from ...akash.ops import DefinitiveError, TransientError, retry
@@ -15,17 +17,18 @@ from ...kernel.outcome import (
     InvalidInput,
     NoOffer,
     Outcome,
+    SetupFailed,
     ok,
 )
 from ...kernel.records import RunRecord
 from ...kernel.sdl import render
 from ...kernel.spec import BoxSpec
-from ...kernel.state import BoxEvent, BoxPhase
+from ...kernel.state import BoxEvent, BoxPhase, JobPhase
 from ...store.liveness import hold, this_owner
 from ..attach import attach
 from ..env import WriteEnv
 from .down import close_box
-from .jobs import submit, wait
+from .jobs import save_failure_log, submit, wait, watch
 from .lifecycle import close_verified, finish_run, reconcile
 from .transfer import put
 from .up import Starter, _bids, _post, _resolve_models, start_box
@@ -146,6 +149,24 @@ def quote(env: WriteEnv, spec: BoxSpec, budget: ExecutionBudget) -> Outcome:
     raise NoOffer(found.message(), found.next_steps, data)
 
 
+def _setup_needs_puts(setup: str, puts: list[str]) -> bool:
+    """True when --setup references a file uploaded via --put in `barge run`."""
+    if not setup.strip() or not puts:
+        return False
+    for pair in puts:
+        local, _, remote = pair.partition(":")
+        candidates = {Path(local).name}
+        if remote:
+            cleaned = remote.strip("/")
+            if cleaned:
+                candidates.add(cleaned)
+                candidates.add(Path(cleaned).name)
+        for token in candidates:
+            if token and token in setup:
+                return True
+    return False
+
+
 def run(
     env: WriteEnv,
     name: BoxName,
@@ -158,16 +179,43 @@ def run(
     unreachable_min: float,
     budget: ExecutionBudget,
 ) -> Outcome:
-    record = start_box(env, name, spec, budget)
+    defer_setup = _setup_needs_puts(spec.setup, puts)
+    boot_spec = replace(spec, setup="") if defer_setup else spec
+    record = start_box(env, name, boot_spec, budget)
     try:
         for pair in puts:
             local, _, remote = pair.partition(":")
             put(env, name, local, remote or None, budget)
-        submit(env, attach(env, name), JobName("job"), cmd, resume, budget)
-    except BaseException:
+        box = attach(env, name)
+        if defer_setup:
+            env.say(f"{name}: running --setup after --put uploads")
+            submit(env, box, JobName("setup"), spec.setup, False, budget)
+            setup_res = watch(env, box, JobName("setup"), budget, min(every, 5.0), unreachable_min)
+            if setup_res.phase is not JobPhase.SUCCEEDED:
+                preview, log_path = save_failure_log(
+                    env, box, JobName("setup"), setup_res.log, budget
+                )
+                if preview:
+                    env.say(preview.rstrip())
+                if log_path is not None:
+                    env.say(f"full setup log saved to {log_path}")
+                extra: dict[str, Any] = {"setup_exit": setup_res.exit_code}
+                if log_path is not None:
+                    extra["log_path"] = str(log_path)
+                raise SetupFailed(
+                    f"setup failed with exit {setup_res.exit_code}",
+                    data=extra,
+                )
+            tail = [ln for ln in setup_res.log.splitlines() if ln.strip()][-10:]
+            for line in tail:
+                env.say(f"  {line}")
+        submit(env, box, JobName("job"), cmd, resume, budget)
+    except BaseException as exc:
         try:
-            close_box(env, record, budget, "run cleanup", [])
-        except Failure as exc:
-            env.say(f"could not confirm the close after a failed run: {exc.message}")
+            closed = close_box(env, record, budget, "run cleanup", [])
+            if isinstance(exc, Failure):
+                exc.data["receipt"] = dict(closed.data)
+        except Failure as close_exc:
+            env.say(f"could not confirm the close after a failed run: {close_exc.message}")
         raise
     return wait(env, name, JobName("job"), gets, True, every, unreachable_min, budget)

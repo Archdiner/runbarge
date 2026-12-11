@@ -35,7 +35,9 @@ def _receipt(r: Mapping[str, Any]) -> Lines:
     lines += [f"          {p}" for p in outputs]
     if "account_active" in r:
         active = "unknown" if r["account_active"] is None else r["account_active"]
-        lines.append(f"account   {active} active, {r.get('ours_open')} ours")
+        unconfirmed = int(r.get("ours_unconfirmed") or 0)
+        suffix = f", {unconfirmed} unconfirmed" if unconfirmed > 0 else ""
+        lines.append(f"account   {active} active, {r.get('ours_open')} ours{suffix}")
     lines.append("Akash's billed amount appears in `barge cost` after a few minutes")
     return lines
 

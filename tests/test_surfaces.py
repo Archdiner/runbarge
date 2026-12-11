@@ -5,6 +5,7 @@ import io as stdio
 import json
 import signal
 import unittest
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -377,6 +378,169 @@ class HeadlessKeyringAndFollowLogsTest(unittest.TestCase):
                     {"name": "logbox", "job": "stream", "tail": 4000, "follow": True, "every": 0.1},
                 )
             down.down(w.env, box_name("logbox"), w.env.budget(60))
+
+
+class BetaFeedbackRegressionTest(unittest.TestCase):
+    def test_run_setup_referencing_put_file_uploads_before_setup(self) -> None:
+        from barge.kernel.ids import box_name
+        from barge.kernel.outcome import SetupFailed
+        from barge.kernel.spec import BoxSpec
+        from barge.workflows.write import fleet
+
+        with world() as w:
+            setup_sh = w.root / "setup.sh"
+            setup_sh.write_text("#!/bin/sh\necho SETUP_MARKER > setup_done.txt\n")
+            out_file = w.root / "setup_done.txt"
+            spec = BoxSpec(
+                gpu_models=("rtx4090",),
+                max_usd_hr=1.0,
+                hours=1.0,
+                setup="sh setup.sh",
+            )
+            res = fleet.run(
+                w.env,
+                box_name("run-setup-ok"),
+                spec,
+                [f"{setup_sh}:setup.sh"],
+                "cat setup_done.txt",
+                [f"setup_done.txt:{out_file}"],
+                False,
+                0.2,
+                20.0,
+                w.env.budget(600),
+            )
+            self.assertEqual(Kind.OK, res.kind)
+            self.assertEqual("SETUP_MARKER", out_file.read_text().strip())
+            self.assertEqual([], w.akash.active())
+
+            bad_sh = w.root / "bad_setup.sh"
+            bad_sh.write_text("#!/bin/sh\necho BAD_SETUP_DETAIL\nexit 7\n")
+            bad_spec = BoxSpec(
+                gpu_models=("rtx4090",),
+                max_usd_hr=1.0,
+                hours=1.0,
+                setup="sh bad_setup.sh",
+            )
+            with self.assertRaises(SetupFailed) as ctx:
+                fleet.run(
+                    w.env,
+                    box_name("run-setup-fail"),
+                    bad_spec,
+                    [f"{bad_sh}:bad_setup.sh"],
+                    "echo never",
+                    [],
+                    False,
+                    0.2,
+                    20.0,
+                    w.env.budget(600),
+                )
+            self.assertEqual([], w.akash.active())
+            log_path = ctx.exception.data.get("log_path")
+            self.assertIsNotNone(log_path)
+            self.assertIn("BAD_SETUP_DETAIL", Path(str(log_path)).read_text())
+
+    def test_wait_down_saves_full_failure_log_and_avoids_doubled_job_word(self) -> None:
+        import sys
+
+        from barge.kernel.ids import box_name
+        from barge.kernel.outcome import JobFailed
+        from barge.kernel.spec import BoxSpec
+        from barge.workflows.write import fleet
+
+        with world() as w:
+            py = sys.executable
+            cmd = (
+                f'{py} -c \'print("TRACEBACK_HEAD_MARKER"); '
+                'print("x" * 12000); '
+                'print("TRACEBACK_TAIL_MARKER"); '
+                "raise SystemExit(1)'"
+            )
+            spec = BoxSpec(gpu_models=("rtx4090",), max_usd_hr=1.0, hours=1.0)
+            with self.assertRaises(JobFailed) as ctx:
+                fleet.run(
+                    w.env,
+                    box_name("fail-log"),
+                    spec,
+                    [],
+                    cmd,
+                    [],
+                    False,
+                    0.2,
+                    20.0,
+                    w.env.budget(600),
+                )
+            msg = str(ctx.exception)
+            self.assertIn("job failed with exit 1", msg)
+            self.assertNotIn("job job", msg)
+            self.assertEqual([], w.akash.active())
+            log_path = ctx.exception.data.get("log_path")
+            self.assertIsNotNone(log_path)
+            saved = Path(str(log_path)).read_text()
+            self.assertIn("TRACEBACK_HEAD_MARKER", saved)
+            self.assertIn("TRACEBACK_TAIL_MARKER", saved)
+            preview = str(ctx.exception.data.get("log") or "")
+            self.assertIn("TRACEBACK_HEAD_MARKER", preview)
+            self.assertIn("TRACEBACK_TAIL_MARKER", preview)
+
+    def test_receipt_ours_open_matches_canary_with_unconfirmed_box(self) -> None:
+        from barge.kernel.ids import box_name
+        from barge.kernel.outcome import CloseUnconfirmed
+        from barge.kernel.spec import BoxSpec
+        from barge.workflows.read import boxes as read_boxes
+        from barge.workflows.write import down, up
+
+        with world() as w:
+            spec = BoxSpec(gpu_models=("rtx4090",), max_usd_hr=1.0, hours=1.0)
+            up.start_box(w.env, box_name("stuck-box"), spec, w.env.budget(600))
+            w.akash.faults.close_stuck = True
+            with self.assertRaises(CloseUnconfirmed):
+                down.down(w.env, box_name("stuck-box"), w.env.budget(600))
+            # Simulate the deployment disappearing from Akash active list while local record
+            # stays CLOSE_UNCONFIRMED (not yet ended).
+            w.akash.faults.close_stuck = False
+            for dep in list(w.akash.deployments.values()):
+                dep.state = "closed"
+            up.start_box(w.env, box_name("clean-box"), spec, w.env.budget(600))
+            closed = down.down(w.env, box_name("clean-box"), w.env.budget(600))
+            can = read_boxes.canary(w.env, w.env.budget(60))
+            self.assertEqual(can.data["active"], closed.data["account_active"])
+            self.assertEqual(can.data["ours"], closed.data["ours_open"])
+            self.assertEqual(can.data["ours_unconfirmed"], closed.data["ours_unconfirmed"])
+            self.assertEqual(0, closed.data["ours_open"])
+            self.assertEqual(1, closed.data["ours_unconfirmed"])
+
+    def test_quote_help_advertises_json_flag(self) -> None:
+        import contextlib
+        import io as pyio
+
+        from barge.surfaces.cli.main import build_parser
+
+        buf = pyio.StringIO()
+        with contextlib.redirect_stdout(buf), self.assertRaises(SystemExit) as ctx:
+            build_parser().parse_args(["quote", "--help"])
+        self.assertEqual(0, ctx.exception.code)
+        self.assertIn("--json", buf.getvalue())
+
+    def test_thin_market_bids_settle_early_before_full_bid_wait(self) -> None:
+        from dataclasses import replace
+
+        from fakes import Provider
+
+        from barge.kernel.ids import box_name
+        from barge.kernel.spec import BoxSpec
+        from barge.workflows.write import down, up
+
+        with world() as w:
+            w.akash.providers = [Provider("akash1thinprovider000000000000000000000", uact=100.0)]
+            w.env = replace(
+                w.env, settings=replace(w.env.settings, bid_wait_s=90.0, bid_poll_s=5.0)
+            )
+            t0 = w.clock.now()
+            spec = BoxSpec(gpu_models=("rtx4090",), max_usd_hr=1.0, hours=1.0)
+            up.start_box(w.env, box_name("thin-box"), spec, w.env.budget(600))
+            elapsed = w.clock.now() - t0
+            self.assertLess(elapsed, 60.0)
+            down.down(w.env, box_name("thin-box"), w.env.budget(60))
 
 
 if __name__ == "__main__":

@@ -76,9 +76,10 @@ boxes; they report them.
 
 ## Presets and GPU variants
 
-- `--preset vllm|pytorch|whisper` selects a curated slim image and setup:
+- `--preset vllm|pytorch|pytorch-devel|whisper` selects a curated image and setup:
   - `vllm`: `vllm/vllm-openai:v0.6.4.post1`
-  - `pytorch`: `pytorch/pytorch:2.4.1-cuda12.4-cudnn9-runtime`
+  - `pytorch`: `pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime` (slim CUDA runtime)
+  - `pytorch-devel`: `pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel` (includes `gcc` and `nvcc` for Triton, `torch.compile`, and C extensions)
   - `whisper`: `python:3.12-slim` with `pip install -q faster-whisper`
 - `--gpu a100:80Gi` (or `a100:40Gi`, `a100,h100`) pins the GPU model and optional
   VRAM size (`model:ram`). `barge quote` reports `ram_gi` when providers
@@ -198,8 +199,14 @@ project saw 18 restarts in 45 minutes, even with an idle container.
 
 ## Experiment habits that work
 
+- **Debug with `up` once + `put`/`exec`; use `run` for finished scripts.**
+  Renting once and iterating with `barge put` and `barge exec` avoids paying a
+  fresh bid wait and image pull on every debug cycle.
 - Test the whole flow on a CPU box first, then on the GPU with a tiny run.
   Only then spend real money.
+- On job failure, Barge saves the full log under `~/.local/share/barge/logs/`
+  (reported as `log_path` in `--json`) before closing the box, so you can read
+  the top of a traceback even after `--down`.
 - Pack inputs into one archive, upload once, and check the checksum (the tool
   does).
 - Rely on the exit code, not on marker lines. Make the job fail loudly on bad

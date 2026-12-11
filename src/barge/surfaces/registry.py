@@ -69,7 +69,12 @@ BOX_SPEC: tuple[Arg, ...] = (
     Arg("disk", flag="--disk", default="60Gi"),
     Arg("persist", flag="--persist", default="", help="persistent /w size, e.g. 50Gi"),
     Arg("image", flag="--image", default=""),
-    Arg("preset", flag="--preset", default="", help="image preset: vllm, pytorch, or whisper"),
+    Arg(
+        "preset",
+        flag="--preset",
+        default="",
+        help="image preset: vllm, pytorch, pytorch-devel, or whisper",
+    ),
     Arg("setup", flag="--setup", default=""),
     Arg("hours", "float", "--hours", default=3.0, help="hard runtime limit"),
     Arg("max_uact", "int", "--max-uact", default=0),

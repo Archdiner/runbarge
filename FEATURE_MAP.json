@@ -2155,7 +2155,7 @@
           },
           "preset": {
             "default": "",
-            "description": "image preset: vllm, pytorch, or whisper",
+            "description": "image preset: vllm, pytorch, pytorch-devel, or whisper",
             "type": "string"
           },
           "require_pilot": {
@@ -2339,7 +2339,7 @@
           },
           "preset": {
             "default": "",
-            "description": "image preset: vllm, pytorch, or whisper",
+            "description": "image preset: vllm, pytorch, pytorch-devel, or whisper",
             "type": "string"
           },
           "require_pilot": {

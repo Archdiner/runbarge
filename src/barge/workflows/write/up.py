@@ -57,6 +57,8 @@ FIND_BY_TAG_S = 60.0
 READY_PROBE_S = 30.0
 MIN_BIDS = 3
 EARLY_BIDS_S = 20.0
+THIN_MIN_ELAPSED_S = 30.0
+THIN_SETTLE_S = 25.0
 
 
 class Retryable(Exception):
@@ -208,11 +210,26 @@ def _akash_advice(exc: DefinitiveError) -> str:
 def _bids(s: Starter, epoch: int, which: Dseq) -> list[Bid]:
     console = s.env.console()
     started = s.env.clock.now()
+    last_change = started
+    best_count = 0
+    deny = _deny(s.env, s.record.spec)
+    cap = s.record.spec.max_usd_hr + 1e-9
     found: list[Bid] = []
     while s.env.clock.now() - started < s.env.settings.bid_wait_s:
         s.stop_check(epoch)
         found = retry(console.bids(which, s.rates.usd_hr), s.budget.within(60))
-        if len(found) >= MIN_BIDS and s.env.clock.now() - started > EARLY_BIDS_S:
+        now = s.env.clock.now()
+        if len(found) > best_count:
+            best_count = len(found)
+            last_change = now
+        if len(found) >= MIN_BIDS and now - started > EARLY_BIDS_S:
+            break
+        has_usable = any(b.offer.provider not in deny and b.offer.usd_hr <= cap for b in found)
+        if (
+            has_usable
+            and now - started >= THIN_MIN_ELAPSED_S
+            and now - last_change >= THIN_SETTLE_S
+        ):
             break
         s.budget.sleep(s.env.settings.bid_poll_s)
     return found

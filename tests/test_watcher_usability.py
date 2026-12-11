@@ -106,16 +106,18 @@ def verify_signature(body: bytes, header: str, secret: str) -> bool:
 
 class TestPresetsAndRiskMetrics:
     def test_image_presets_catalog(self) -> None:
-        assert set(IMAGE_PRESETS) == {"vllm", "pytorch", "whisper"}
+        assert set(IMAGE_PRESETS) == {"vllm", "pytorch", "pytorch-devel", "whisper"}
         assert IMAGE_PRESETS["vllm"].image == "vllm/vllm-openai:v0.6.4.post1"
         assert IMAGE_PRESETS["vllm"].default_mem == "48Gi"
-        assert IMAGE_PRESETS["pytorch"].image == "pytorch/pytorch:2.4.1-cuda12.4-cudnn9-runtime"
+        assert IMAGE_PRESETS["pytorch"].image == "pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime"
+        assert IMAGE_PRESETS["pytorch-devel"].image == "pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel"
         assert IMAGE_PRESETS["whisper"].image == "python:3.12-slim"
         assert IMAGE_PRESETS["whisper"].setup == "pip install -q faster-whisper"
 
     def test_resolve_preset_case_insensitive_and_unknown(self) -> None:
         assert resolve_preset("VLLM") == IMAGE_PRESETS["vllm"]
         assert resolve_preset("  PyTorch ") == IMAGE_PRESETS["pytorch"]
+        assert resolve_preset("PyTorch-Devel") == IMAGE_PRESETS["pytorch-devel"]
         assert resolve_preset("Whisper") == IMAGE_PRESETS["whisper"]
 
         with pytest.raises(InvalidInput) as exc_info:

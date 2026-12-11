@@ -102,7 +102,7 @@ class ColdAgentEvalTest(unittest.TestCase):
             "active == 0",
             "barge init",
             "config.toml",
-            "--preset vllm|pytorch|whisper",
+            "--preset vllm|pytorch|pytorch-devel|whisper",
             "--gpu a100:80Gi",
             "barge doctor --repair",
             "--install-id",
